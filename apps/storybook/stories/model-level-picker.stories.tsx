@@ -221,6 +221,16 @@ export const StarsSearchAndKeys: Story = {
     await expect(within(first).getByRole("button", { name: "Unstar Studio Large 5" })).toBeVisible()
     await userEvent.click(within(first).getByRole("button", { name: "Unstar Studio Large 5" }))
     await expect(within(dialog).getAllByRole("option")).toHaveLength(3)
+    // A model starred from a search on Starred can be unstarred there and
+    // stays too, once the search is cleared.
+    await userEvent.type(search, "pebble")
+    await userEvent.click(within(dialog).getByRole("button", { name: "Star Pebble" }))
+    await userEvent.clear(search)
+    await expect(within(dialog).getAllByRole("option")).toHaveLength(4)
+    const pebble = within(dialog).getByRole("option", { name: /Pebble/ })
+    await userEvent.click(within(pebble).getByRole("button", { name: "Unstar Pebble" }))
+    await expect(within(dialog).getAllByRole("option")).toHaveLength(4)
+    await expect(pebble).toHaveFocus()
     // Shown again, Starred leaves it out.
     await userEvent.click(within(dialog).getByRole("button", { name: "All models" }))
     await userEvent.click(within(dialog).getByRole("button", { name: "Starred" }))

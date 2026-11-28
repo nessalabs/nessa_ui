@@ -399,6 +399,10 @@ function ModelLevelPicker({
   const toggleStar = (row: Row) => {
     if (!onStarredChange) return
     const ref = { providerId: row.group.id, modelId: row.model.id }
+    // A star given while Starred is up (say from a search on it) joins what
+    // Starred shows, so unstarring it there can be undone too.
+    if (!isStarred(row))
+      setStarredShown((shown) => (shown.includes(row.key) ? shown : [...shown, row.key]))
     onStarredChange(
       isStarred(row)
         ? starred.filter((each) => !sameRef(each, ref.providerId, ref.modelId))
