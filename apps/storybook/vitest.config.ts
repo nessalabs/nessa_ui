@@ -20,8 +20,11 @@ export default defineConfig({
         test: {
           name: "storybook",
           // Async surfaces (Shiki highlighting, Mermaid rendering) can take
-          // several seconds when the full suite runs in parallel.
-          testTimeout: 30000,
+          // several seconds when the full suite runs in parallel. AgentFigure's
+          // Playing story waits up to 15 s for a software-rendered first draw,
+          // 5 s to leave rest and 15 s to settle again: 35 s, so the budget
+          // must hold all three or a slow draw fails as a test timeout.
+          testTimeout: 45000,
           browser: {
             enabled: true,
             provider: playwright({}),
