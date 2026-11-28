@@ -399,9 +399,15 @@ export const Inline: Story = {
     await expect(canvas.getByText("Read split-view-math.ts")).toBeVisible();
     // The chevron settles turned down, not merely on its way there.
     const chevron = cue.querySelector("svg:last-child")!;
-    await waitFor(() => expect(getComputedStyle(chevron).rotate).toBe("90deg"));
+    // The turn is a transition, which advances only as the page draws frames;
+    // a busy runner can draw too few of them in waitFor's default second.
+    await waitFor(() => expect(getComputedStyle(chevron).rotate).toBe("90deg"), {
+      timeout: 5000,
+    });
     await userEvent.click(cue);
     await expect(canvas.queryByText("Read split-view-math.ts")).toBeNull();
-    await waitFor(() => expect(getComputedStyle(chevron).rotate).toBe("none"));
+    await waitFor(() => expect(getComputedStyle(chevron).rotate).toBe("none"), {
+      timeout: 5000,
+    });
   },
 };
