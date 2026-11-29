@@ -1317,7 +1317,7 @@ function KanbanBoard({
           }
         }
       },
-      beginPointerDrag: (cardId, columnId, clientX, clientY, origin) => {
+      beginPointerDrag: (cardId, columnId, _clientX, _clientY, origin) => {
         // One gesture owns the board at a time: a second pointer, a
         // pointer racing a keyboard lift, or a card racing a column move
         // is refused, never a hijack.
@@ -1574,7 +1574,7 @@ function KanbanBoard({
           settle(state)
         }
       },
-      beginColumnDrag: (columnId, clientX, origin) => {
+      beginColumnDrag: (columnId, _clientX, origin) => {
         // Column gestures exist only when the board can report them.
         if (
           readOnly ||
