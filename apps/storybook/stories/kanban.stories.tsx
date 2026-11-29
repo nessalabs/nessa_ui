@@ -1047,14 +1047,28 @@ export const VirtualColumnKeyboard: Story = {
     const card = await canvas.findByRole("listitem", { name: "Card issue-0" })
 
     card.focus()
+    // Lifting takes the card out of the laid-out rows; its node must not
+    // move, or the move blurs it and the blur drops the lift.
+    let blurs = 0
+    const countBlur = () => {
+      blurs += 1
+    }
+    card.addEventListener("blur", countBlur)
     await userEvent.keyboard(" ")
 
     await waitFor(() => {
       expect(card).toHaveAttribute("data-lifted", "true")
     })
+    await userEvent.keyboard("{ArrowDown}")
+    await waitFor(() => {
+      expect(liveRegion?.textContent).toMatch(/position 2 of 3000/)
+    })
+    card.removeEventListener("blur", countBlur)
+    await expect(blurs).toBe(0)
+    await expect(card).toHaveAttribute("data-lifted", "true")
 
     // Twenty rows down is well past the 480px view.
-    for (let step = 0; step < 20; step += 1) {
+    for (let step = 1; step < 20; step += 1) {
       await userEvent.keyboard("{ArrowDown}")
     }
 

@@ -923,8 +923,14 @@ function KanbanVirtualCards({
   }
 
   // Document order follows position, so focus order and the board's
-  // keyboard walk read the cards top to bottom.
-  rows.sort((a, b) => a.slot - b.slot)
+  // keyboard walk read the cards top to bottom. The lifted card keeps its
+  // place before the card that now shares its slot: lifting must not move
+  // its node, since a moved node loses focus and a lost focus drops the lift.
+  rows.sort(
+    (a, b) =>
+      a.slot - b.slot ||
+      Number(b.cardId === draggedCardId) - Number(a.cardId === draggedCardId),
+  )
 
   const total = laidOut.length > 0 ? laidOut.length * pitch - view.spacing : 0
 
