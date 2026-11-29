@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 
 import {
   KanbanColumnContext,
+  KanbanVirtualCardContext,
   composeKanbanRefs,
   useKanban,
 } from "./kanban-context"
@@ -86,6 +87,8 @@ function KanbanCard({
   }
 
   const { columnId } = column
+  // Set only inside a virtual list, which tells the card where its row is.
+  const virtualSlot = React.useContext(KanbanVirtualCardContext)
   const elementRef = React.useRef<HTMLDivElement>(null)
   const composedRef = React.useMemo(
     () => composeKanbanRefs(elementRef, ref),
@@ -394,10 +397,20 @@ function KanbanCard({
       data-dragging={isPointerDragging ? "true" : undefined}
       data-lifted={isLifted ? "true" : undefined}
       data-disabled={disabled || board.readOnly ? "true" : undefined}
+      data-virtual-row={
+        virtualSlot && !isPointerDragging && !isLifted ? "true" : undefined
+      }
+      // A virtual list draws only some of its cards, so each one states
+      // its place in the whole column.
+      aria-posinset={virtualSlot?.position ?? props["aria-posinset"]}
+      aria-setsize={virtualSlot?.count ?? props["aria-setsize"]}
       className={cn(
         // touch-none keeps the browser from claiming touch drags for
         // scrolling; column areas outside cards still scroll by touch.
         "box-border cursor-grab touch-none select-none data-[disabled=true]:cursor-default",
+        // In a virtual list the card sits at its row; once it floats, the
+        // fixed drag placement below takes over.
+        "data-[virtual-row=true]:absolute",
         // A dragged card leaves the flow entirely — its old slot closes and
         // the cards below rise — and floats above every column, clear of
         // any scrollable list that would otherwise clip it.
@@ -414,6 +427,13 @@ function KanbanCard({
       )}
       style={{
         ...style,
+        ...(virtualSlot && !isPointerDragging && !isLifted
+          ? {
+              insetInline: 0,
+              top: virtualSlot.top,
+              height: virtualSlot.height,
+            }
+          : null),
         ...(isPointerDragging || isLifted
           ? {
               // A transformed/filtered ancestor becomes the containing

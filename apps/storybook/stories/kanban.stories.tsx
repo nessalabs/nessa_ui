@@ -9,6 +9,7 @@ import {
   KanbanColumnHandle,
   KanbanColumnList,
   applyKanbanMove,
+  type KanbanColumnAccepts,
 } from "@nessalabs/ui"
 
 import { storyDocumentation } from "./story-documentation"
@@ -113,8 +114,11 @@ function SprintCardContent({ card }: { card: SprintCard }) {
 
 function SprintBoard({
   columns: initialColumns = initialSprint,
+  accepts = {},
 }: {
   columns?: Record<string, readonly string[]>
+  /** Per-column accepts rules; columns not named accept everything. */
+  accepts?: Partial<Record<string, KanbanColumnAccepts>>
 }) {
   const [columns, setColumns] = React.useState(initialColumns)
   const [order, setOrder] = React.useState<string[]>(() =>
@@ -155,7 +159,13 @@ function SprintBoard({
               {columns[column.id]?.length ?? 0}
             </span>
           </span>
-          <KanbanColumnList aria-label={`${column.title} cards`}>
+          <KanbanColumnList
+            aria-label={`${column.title} cards`}
+            accepts={accepts[column.id]}
+            // A refusing column shows it without a new colour: the
+            // destructive ring is the board's existing "no" signal.
+            className="rounded-xl data-[refusing=true]:outline-2 data-[refusing=true]:outline-offset-4 data-[refusing=true]:outline-destructive/50"
+          >
             {(columns[column.id] ?? []).map((cardId) => (
               <KanbanCard
                 key={cardId}
@@ -727,5 +737,358 @@ export const StressBoard: Story = {
       const first = targetList.querySelector('[data-slot="kanban-card"]')
       expect(first?.getAttribute("data-card-id")).toBe("alpha-0")
     })
+  },
+}
+
+/** Waits for the next painted frame, so each pointer step commits alone. */
+function nextFrame() {
+  return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+}
+
+const REVIEW_REASON = "Cards reach Done only through review."
+
+export const RefusedDrop: Story = {
+  parameters: storyDocumentation(
+    "A column's accepts rule can be a function, asked about each move while a card is over the column. Here Done answers with a reason for any card that skipped review: the column carries data-refusing for styling, the reason is announced once when the card enters, and releasing there returns the card instead of dropping it into a neighbour.",
+  ),
+  render: () => (
+    <StoryFrame>
+      <SprintBoard
+        accepts={{
+          done: (move) => (move.fromColumn === "review" ? true : REVIEW_REASON),
+        }}
+      />
+    </StoryFrame>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const card = canvas.getByRole("listitem", { name: "Write launch brief" })
+    const doneList = canvas.getByRole("list", { name: "Done cards" })
+    const liveRegion = canvasElement.querySelector('[aria-live="polite"]')!
+    // Every announcement changes the live region's text (a nonce keeps
+    // repeats distinct), so each distinct text it shows is one announcement.
+    const announced: string[] = []
+    const observer = new MutationObserver(() => {
+      const text = liveRegion.textContent ?? ""
+
+      if (announced.at(-1) !== text) announced.push(text)
+    })
+
+    observer.observe(liveRegion, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    })
+
+    try {
+      const from = card.getBoundingClientRect()
+      const to = doneList.getBoundingClientRect()
+      const startX = from.x + from.width / 2
+      const startY = from.y + from.height / 2
+
+      card.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          clientX: startX,
+          clientY: startY,
+        }),
+      )
+
+      // Several steps inside Done, each committed on its own frame: the
+      // reason must be heard once for the entry, not once per step.
+      for (const offset of [10, 14, 18, 22]) {
+        card.dispatchEvent(
+          new PointerEvent("pointermove", {
+            bubbles: true,
+            clientX: to.x + to.width / 2,
+            clientY: to.y + offset,
+          }),
+        )
+        await nextFrame()
+      }
+
+      await waitFor(() => {
+        expect(doneList).toHaveAttribute("data-refusing", "true")
+      })
+      // Refused, not redirected: no column shows a slot.
+      await expect(
+        canvasElement.querySelector('[data-slot="kanban-drop-indicator"]'),
+      ).toBeNull()
+
+      card.dispatchEvent(
+        new PointerEvent("pointerup", {
+          bubbles: true,
+          clientX: to.x + to.width / 2,
+          clientY: to.y + 22,
+        }),
+      )
+
+      // The card is back where it started and nothing is refusing.
+      await waitFor(() => {
+        expect(card).not.toHaveAttribute("data-dragging")
+        expect(doneList).not.toHaveAttribute("data-refusing")
+      })
+      const backlogOrder = [
+        ...canvas
+          .getByRole("list", { name: "Backlog cards" })
+          .querySelectorAll('[data-slot="kanban-card"]'),
+      ].map((element) => element.getAttribute("data-card-id"))
+
+      await expect(backlogOrder).toEqual([
+        "task-brief",
+        "task-tokens",
+        "task-onboarding",
+      ])
+      await expect(
+        within(doneList).queryByRole("listitem", { name: "Write launch brief" }),
+      ).toBeNull()
+      await waitFor(() => {
+        expect(liveRegion.textContent).toMatch(/cancelled/i)
+      })
+      await expect(
+        announced.filter((text) => text.includes(REVIEW_REASON)),
+      ).toHaveLength(1)
+    } finally {
+      observer.disconnect()
+    }
+  },
+}
+
+const VIRTUAL_CARD_COUNT = 3000
+const VIRTUAL_ITEM_HEIGHT = 40
+/** The list's gap-2 between cards. */
+const VIRTUAL_GAP = 8
+const VIRTUAL_PITCH = VIRTUAL_ITEM_HEIGHT + VIRTUAL_GAP
+const VIRTUAL_OVERSCAN = 4
+const VIRTUAL_VIEW_HEIGHT = 480
+
+function VirtualKanban() {
+  const [columns, setColumns] = React.useState<Record<string, readonly string[]>>(
+    () => ({
+      triage: Array.from(
+        { length: VIRTUAL_CARD_COUNT },
+        (_, index) => `issue-${index}`,
+      ),
+      working: ["incoming-a", "incoming-b"],
+    }),
+  )
+
+  const cardClass =
+    "box-border flex h-10 items-center rounded-lg border border-border bg-card px-3 text-xs text-card-foreground shadow-sm"
+
+  return (
+    <KanbanBoard
+      onCardMove={(move) => setColumns((current) => applyKanbanMove(current, move))}
+    >
+      <KanbanColumn
+        columnId="triage"
+        aria-label="Triage"
+        className="w-64 shrink-0 rounded-2xl border border-border bg-background p-2"
+      >
+        <span className="mb-2 block px-1 text-xs font-medium text-muted-foreground">
+          Triage · {columns.triage.length}
+        </span>
+        <KanbanColumnList
+          aria-label="Triage cards"
+          tabIndex={-1}
+          style={{ height: VIRTUAL_VIEW_HEIGHT }}
+          virtualize={{
+            itemHeight: VIRTUAL_ITEM_HEIGHT,
+            overscan: VIRTUAL_OVERSCAN,
+          }}
+          cardIds={columns.triage}
+          renderCard={(cardId) => (
+            <KanbanCard
+              cardId={cardId}
+              aria-label={`Card ${cardId}`}
+              className={cardClass}
+            >
+              {cardId}
+            </KanbanCard>
+          )}
+        />
+      </KanbanColumn>
+      <KanbanColumn
+        columnId="working"
+        aria-label="Working"
+        className="w-64 shrink-0 rounded-2xl border border-border bg-background p-2"
+      >
+        <span className="mb-2 block px-1 text-xs font-medium text-muted-foreground">
+          Working · {columns.working.length}
+        </span>
+        <KanbanColumnList aria-label="Working cards">
+          {columns.working.map((cardId) => (
+            <KanbanCard
+              key={cardId}
+              cardId={cardId}
+              aria-label={`Card ${cardId}`}
+              className={cardClass}
+            >
+              {cardId}
+            </KanbanCard>
+          ))}
+        </KanbanColumnList>
+      </KanbanColumn>
+    </KanbanBoard>
+  )
+}
+
+/** The card ids a list currently draws, in document order. */
+function drawnCardIds(list: HTMLElement) {
+  return [...list.querySelectorAll('[data-slot="kanban-card"]')].map(
+    (card) => card.getAttribute("data-card-id"),
+  )
+}
+
+/** The most cards a 480px view can ever draw: the view, one partial row, and overscan on both sides. */
+const VIRTUAL_DRAWN_BOUND =
+  Math.ceil(VIRTUAL_VIEW_HEIGHT / VIRTUAL_PITCH) + 1 + 2 * VIRTUAL_OVERSCAN
+
+export const VirtualColumn: Story = {
+  parameters: storyDocumentation(
+    "A column of three thousand cards with virtualize: the list draws only the cards in view plus overscan, keeps the scroll height of every card, and works out a drop's index from the fixed row height and the scroll offset rather than from drawn cards. Pass the column's full ordered cardIds and a renderCard function.",
+  ),
+  render: () => (
+    <StoryFrame>
+      <VirtualKanban />
+    </StoryFrame>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const list = canvas.getByRole("list", { name: "Triage cards" })
+
+    await waitFor(() => {
+      expect(drawnCardIds(list)[0]).toBe("issue-0")
+    })
+    await expect(drawnCardIds(list).length).toBeLessThanOrEqual(
+      VIRTUAL_DRAWN_BOUND,
+    )
+    // The scroll height is every card's, not just the drawn ones'.
+    await expect(list.scrollHeight).toBeGreaterThanOrEqual(
+      VIRTUAL_CARD_COUNT * VIRTUAL_PITCH - VIRTUAL_GAP,
+    )
+
+    for (const row of [400, 1500, 2990, 25]) {
+      list.scrollTop = row * VIRTUAL_PITCH
+
+      await waitFor(() => {
+        const drawn = drawnCardIds(list)
+        expect(drawn).toContain(`issue-${Math.min(row, VIRTUAL_CARD_COUNT - 10)}`)
+        expect(drawn.length).toBeLessThanOrEqual(VIRTUAL_DRAWN_BOUND)
+      })
+    }
+
+    // A drop into the scrolled column lands at the virtual position: scrolled
+    // to row 1000, a card released 30px into the view goes in at index 1000.
+    list.scrollTop = 1000 * VIRTUAL_PITCH
+
+    await waitFor(() => {
+      expect(drawnCardIds(list)).toContain("issue-1000")
+    })
+
+    const card = canvas.getByRole("listitem", { name: "Card incoming-a" })
+    const from = card.getBoundingClientRect()
+    const to = list.getBoundingClientRect()
+    const endX = to.x + to.width / 2
+    const endY = to.y + 30
+
+    card.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        button: 0,
+        clientX: from.x + from.width / 2,
+        clientY: from.y + from.height / 2,
+      }),
+    )
+    for (let step = 0; step < 2; step += 1) {
+      card.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          clientX: endX,
+          clientY: endY,
+        }),
+      )
+    }
+    card.dispatchEvent(
+      new PointerEvent("pointerup", {
+        bubbles: true,
+        clientX: endX,
+        clientY: endY,
+      }),
+    )
+
+    await waitFor(() => {
+      const moved = within(list).getByRole("listitem", {
+        name: "Card incoming-a",
+      })
+      expect(moved).toHaveAttribute("aria-posinset", "1001")
+      expect(moved).toHaveAttribute(
+        "aria-setsize",
+        String(VIRTUAL_CARD_COUNT + 1),
+      )
+    })
+  },
+}
+
+export const VirtualColumnKeyboard: Story = {
+  parameters: storyDocumentation(
+    "Keyboard moves in a virtual column scroll the target into view: lift a card, and each arrow press past the edge of the view scrolls the list so the opened slot stays visible, while the lifted card stays drawn and focused.",
+  ),
+  render: () => (
+    <StoryFrame>
+      <VirtualKanban />
+    </StoryFrame>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const list = canvas.getByRole("list", { name: "Triage cards" })
+    const liveRegion = canvasElement.querySelector('[aria-live="polite"]')
+    const card = await canvas.findByRole("listitem", { name: "Card issue-0" })
+
+    card.focus()
+    await userEvent.keyboard(" ")
+
+    await waitFor(() => {
+      expect(card).toHaveAttribute("data-lifted", "true")
+    })
+
+    // Twenty rows down is well past the 480px view.
+    for (let step = 0; step < 20; step += 1) {
+      await userEvent.keyboard("{ArrowDown}")
+    }
+
+    await waitFor(() => {
+      expect(liveRegion?.textContent).toMatch(
+        /Move Card issue-0 to Triage, position 21 of 3000/,
+      )
+    })
+
+    // The slot is in view: the list scrolled to keep it there.
+    await waitFor(() => {
+      const indicator = list.querySelector<HTMLElement>(
+        '[data-slot="kanban-drop-indicator"]',
+      )
+      expect(indicator).not.toBeNull()
+      const slot = indicator!.getBoundingClientRect()
+      const view = list.getBoundingClientRect()
+      expect(list.scrollTop).toBeGreaterThan(0)
+      expect(slot.top).toBeGreaterThanOrEqual(view.top - 1)
+      expect(slot.bottom).toBeLessThanOrEqual(view.bottom + 1)
+    })
+    // The lifted card stayed drawn and focused even as its row scrolled away.
+    await expect(document.activeElement).toBe(card)
+
+    await userEvent.keyboard(" ")
+
+    await waitFor(() => {
+      const moved = within(list).getByRole("listitem", { name: "Card issue-0" })
+      expect(moved).toHaveAttribute("aria-posinset", "21")
+      expect(moved).not.toHaveAttribute("data-lifted")
+      expect(document.activeElement).toBe(moved)
+    })
+    await expect(drawnCardIds(list).length).toBeLessThanOrEqual(
+      VIRTUAL_DRAWN_BOUND + 1,
+    )
   },
 }

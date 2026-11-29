@@ -4,6 +4,8 @@
 
 import * as React from "react"
 
+import type { KanbanColumnAccepts } from "./kanban-math"
+
 /** Where an in-flight drag would currently drop. */
 interface KanbanDropTarget {
   /** The column the card would land in. */
@@ -46,6 +48,58 @@ interface KanbanDragState {
   fixedOffset: { x: number; y: number }
   /** Where the card would drop right now, or null over no column. */
   over: KanbanDropTarget | null
+  /**
+   * The column whose `accepts` rule is refusing this card right now, with
+   * the reason it gave — or null when no column is refusing. A refusing
+   * column is never the drop target.
+   */
+  refusing: KanbanRefusal | null
+}
+
+/** A column refusing the card being moved. */
+interface KanbanRefusal {
+  /** The refusing column. */
+  columnId: string
+  /** The reason its rule gave, or null when it refused without one. */
+  reason: string | null
+}
+
+/** A virtual column's layout, as its list reports it to the board. */
+interface KanbanVirtualColumnLayout {
+  /** Every card id in the column, in order — drawn or not. */
+  cardIds: readonly string[]
+  /** Every card's fixed height, in pixels. */
+  itemHeight: number
+  /** Where the first card's top sits, in the list's content coordinates. */
+  origin: number
+}
+
+/**
+ * What a column list tells its board. Each field is read when the board
+ * needs it, so the list never has to re-register as its props change.
+ */
+interface KanbanColumnSource {
+  /** The column's current accepts rule. */
+  accepts: () => KanbanColumnAccepts
+  /** The column's virtual layout, or null for a list of measured cards. */
+  virtual: () => KanbanVirtualColumnLayout | null
+  /**
+   * Scrolls the list so a span of its content coordinates is in view.
+   * Only virtual lists scroll; a plain list ignores it.
+   */
+  reveal: (top: number, height: number) => void
+}
+
+/** Where a drawn card sits in a virtual column. */
+interface KanbanVirtualCardSlot {
+  /** The card's top, relative to the column's card area. */
+  top: number
+  /** The card's fixed height. */
+  height: number
+  /** The card's 1-based position in the whole column. */
+  position: number
+  /** How many cards the whole column holds. */
+  count: number
 }
 
 /**
@@ -216,13 +270,13 @@ interface KanbanContextValue {
   /** Abandons the in-flight column drag or lift. */
   cancelColumnDrag: () => void
   /**
-   * Registers a column's card-list element and whether it accepts drops;
-   * returns the disposer.
+   * Registers a column's card-list element and the source the board reads
+   * its accepts rule and virtual layout from; returns the disposer.
    */
   registerColumn: (
     columnId: string,
     element: HTMLElement,
-    accepts: boolean,
+    source: KanbanColumnSource,
   ) => () => void
   /** Registers a card element in a column; returns the disposer. */
   registerCard: (
@@ -261,6 +315,12 @@ interface KanbanContextValue {
   moveLift: (direction: "up" | "down" | "left" | "right") => void
   /** Drops a keyboard-lifted card at its current target. */
   dropLift: () => void
+  /**
+   * Tells the board a column's card order changed without any card
+   * mounting or unmounting — a virtual list's ids changing — so cached
+   * geometry and an in-flight target re-derive.
+   */
+  refreshColumn: (columnId: string) => void
   /** Abandons the in-flight drag or lift. */
   cancelDrag: () => void
 }
@@ -275,6 +335,13 @@ interface KanbanColumnContextValue {
 
 const KanbanColumnContext =
   React.createContext<KanbanColumnContextValue | null>(null)
+
+/**
+ * Set by a virtual column list around each card it draws, so the card
+ * places itself at its row; null everywhere else.
+ */
+const KanbanVirtualCardContext =
+  React.createContext<KanbanVirtualCardSlot | null>(null)
 
 /**
  * Reads the coordination state of the nearest KanbanBoard.
@@ -415,6 +482,7 @@ function composeKanbanRefs<Element>(
 export {
   KanbanColumnContext,
   KanbanContext,
+  KanbanVirtualCardContext,
   composeKanbanRefs,
   createKanbanColumnDragStore,
   createKanbanDragStore,
@@ -431,4 +499,8 @@ export {
   type KanbanDragState,
   type KanbanDragStore,
   type KanbanDropTarget,
+  type KanbanColumnSource,
+  type KanbanRefusal,
+  type KanbanVirtualCardSlot,
+  type KanbanVirtualColumnLayout,
 }
