@@ -230,6 +230,7 @@ const meta = {
   parameters: {
     layout: "fullscreen",
     docs: {
+      story: { inline: false, height: "40rem" },
       description: {
         component:
           "A chat's files: a FileTree, the open files as plain ChatTabs wearing the tree's icons, and the active file through FilePreview, Markdown read like a reply (Words, in ReplyMarkdown's classes). The host owns which files are open and which is active (`openFileTab`, `closeFileTab`, `pruneFileTabs` give it the rules), and loads bytes on request; an answer for a file shows only if it is the latest request for that file as it is now. Pass `children` to place the tree, tabs and preview in a FocusView.",
