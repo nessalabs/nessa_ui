@@ -77,7 +77,9 @@ function FileBrowserMarkdown({ file }: FilePreviewRendererProps) {
   }
   return (
     <div data-slot="file-browser-markdown" className="max-w-[76ch] px-7 pt-5 pb-10 nessa-text-5 text-foreground">
-      <ReplyMarkdown>{state.text}</ReplyMarkdown>
+      <ReplyMarkdown className="text-[length:inherit] leading-[inherit] tracking-[inherit] [&_li:has(>input)]:-ms-[1.2em] [&_li:has(>input)]:list-none [&_li>input]:mr-2 [&_li>input]:align-[-1px]">
+        {state.text}
+      </ReplyMarkdown>
     </div>
   )
 }
