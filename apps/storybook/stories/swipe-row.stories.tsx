@@ -525,6 +525,15 @@ async function wheelSwipe(content: HTMLElement, events: readonly TimedWheel[]) {
   throw new Error(`Every replay of the swipe left a gap of ${wheelQuietLimitMs} ms or more: ${lastWatch}`);
 }
 
+async function expectRestsOpen(content: HTMLElement) {
+  await waitFor(() =>
+    expect(
+      rowOf(content),
+      JSON.stringify(traceEvents(content).slice(-30)),
+    ).toHaveAttribute("data-swipe", "open"),
+  );
+}
+
 /** What the last `watchArmed` saw: the row's width and its trace, said when an assertion fails. */
 let lastWatch = "";
 
@@ -567,9 +576,7 @@ export const TrackpadSwipes: Story = {
     // row never arms and rests open once the deltas turn out to be inertia.
     const flickArmed = await wheelSwipe(notes, [...lightFlick, ...inertia()]);
     await expect(flickArmed, lastWatch).toBe(false);
-    await waitFor(() =>
-      expect(rowOf(notes)).toHaveAttribute("data-swipe", "open"),
-    );
+    await expectRestsOpen(notes);
     await expect(log).toHaveTextContent("");
     await closeWithEscape(notes);
 
@@ -580,9 +587,7 @@ export const TrackpadSwipes: Story = {
       ...inertia().map(([delta], index): TimedWheel => [delta, 30 + ((index * 7) % 11)]),
     ]);
     await expect(slowArmed, lastWatch).toBe(false);
-    await waitFor(() =>
-      expect(rowOf(notes)).toHaveAttribute("data-swipe", "open"),
-    );
+    await expectRestsOpen(notes);
     await expect(log).toHaveTextContent("");
     await closeWithEscape(notes);
 
@@ -590,9 +595,7 @@ export const TrackpadSwipes: Story = {
     for (const flick of ciFlicks) {
       const ciArmed = await wheelSwipe(notes, flick);
       await expect(ciArmed, lastWatch).toBe(false);
-      await waitFor(() =>
-        expect(rowOf(notes)).toHaveAttribute("data-swipe", "open"),
-      );
+      await expectRestsOpen(notes);
       await expect(log).toHaveTextContent("");
       await closeWithEscape(notes);
     }
@@ -608,9 +611,7 @@ export const TrackpadSwipes: Story = {
       ...inertia(),
     ]);
     await expect(backToBackArmed, lastWatch).toBe(false);
-    await waitFor(() =>
-      expect(rowOf(audit)).toHaveAttribute("data-swipe", "open"),
-    );
+    await expectRestsOpen(audit);
     await expect(log).toHaveTextContent("");
     await closeWithEscape(audit);
 
@@ -618,9 +619,7 @@ export const TrackpadSwipes: Story = {
     // content's trailing edge: no gap between the row and its actions.
     const tokens = canvas.getByRole("button", { name: /^motion token audit/i });
     await wheelSwipe(tokens, fingers([2, 4, 6, 9, 7, 9, 7, 9, 7, 9, 7, 9, 7, 9, 7]));
-    await waitFor(() =>
-      expect(rowOf(tokens)).toHaveAttribute("data-swipe", "open"),
-    );
+    await expectRestsOpen(tokens);
     const tray = rowOf(tokens).querySelector<HTMLElement>(
       "[data-slot=swipe-row-actions]",
     )!;
@@ -655,9 +654,7 @@ export const TrackpadSwipes: Story = {
       ]),
     ]);
     await expect(deliberateArmed, lastWatch).toBe(false);
-    await waitFor(() =>
-      expect(panelRow).toHaveAttribute("data-swipe", "open"),
-    );
+    await expectRestsOpen(panel);
     await expect(log).toHaveTextContent("");
     await userEvent.click(
       canvas.getByRole("button", { name: "Archive Panel layout" }),

@@ -35,6 +35,9 @@ const agentFigureKinds: readonly AgentFigureKind[] = Object.freeze([
 /** How quickly a figure comes alive and settles back, per second. */
 const EASE_RATE = 7
 
+/** The longest stretch of time one frame may advance the figure by, in seconds. */
+const MAX_STEP_S = 0.25
+
 export interface AgentFigureProps extends Omit<React.ComponentProps<"span">, "children"> {
   /** Which agent's figure to draw. */
   agent: AgentFigureKind
@@ -115,7 +118,7 @@ function AgentFigure({ agent, lively = false, className, ref, ...props }: AgentF
       figure.begin()
     }
     const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000)
+      const dt = Math.min(MAX_STEP_S, (now - last) / 1000)
       last = now
       state.p += (goal - state.p) * (1 - Math.exp(-dt * EASE_RATE))
       state.t += dt
