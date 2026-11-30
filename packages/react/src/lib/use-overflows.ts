@@ -12,8 +12,6 @@ function useOverflows(node: HTMLElement | null) {
   const [overflows, setOverflows] = React.useState(false)
   React.useLayoutEffect(() => {
     if (!node) return
-    // The 1px tolerance keeps a fractional content height from minting a
-    // tab stop on a body that cannot actually scroll.
     const measure = () => setOverflows(node.scrollHeight - node.clientHeight > 1)
     measure()
     return observeSize(node, measure)

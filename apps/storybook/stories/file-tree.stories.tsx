@@ -176,3 +176,39 @@ export const Icons: Story = {
     await expect(canvasElement.querySelector("[data-icon-token=react]")).not.toBeNull();
   },
 };
+
+function PublishAndOpen() {
+  const [state, setState] = React.useState<{ paths: string[]; selected: string | null }>({
+    paths: outputs,
+    selected: null,
+  });
+  React.useEffect(() => {
+    const timer = setTimeout(
+      () => setState({ paths: [...outputs, "docs/handoff.md"], selected: "docs/handoff.md" }),
+      50,
+    );
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div className="flex h-[22rem] w-[17.5rem] flex-col">
+      <FileTree
+        paths={state.paths}
+        selected={state.selected}
+        onSelect={() => {}}
+        label="Outputs"
+        initialExpansion="closed"
+      />
+    </div>
+  );
+}
+
+export const PublishedAndOpened: Story = {
+  parameters: storyDocumentation(
+    "A file arrives and the host selects it in the same render, inside a folded folder: the tree opens the folder and shows the selected row.",
+  ),
+  render: () => <PublishAndOpen />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(row(canvasElement, "docs/handoff.md")).toHaveAttribute("data-item-selected"));
+    await expect(row(canvasElement, "docs/")).toHaveAttribute("aria-expanded", "true");
+  },
+};

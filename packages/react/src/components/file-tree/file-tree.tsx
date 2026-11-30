@@ -80,13 +80,15 @@ function applySelection(tree: PierreFileTree, selected: string | null) {
   }
 }
 
-function revealSelection(tree: PierreFileTree, selected: string) {
+function revealSelection(tree: PierreFileTree, selected: string): boolean {
+  if (!tree.getItem(selected)) return false
   const parts = selected.split("/")
   for (let end = 1; end < parts.length; end += 1) {
     const folder = tree.getItem(`${parts.slice(0, end).join("/")}/`)
     if (folder && "expand" in folder && !folder.isExpanded()) folder.expand()
   }
   tree.scrollToPath(selected, { focus: false })
+  return true
 }
 
 function FileTree({
@@ -128,14 +130,22 @@ function FileTree({
   })
   treeRef.current = model
 
+  const revealed = React.useRef<string | null>(null)
+  const showSelection = React.useCallback(() => {
+    const current = latest.current.selected
+    applySelection(model, current)
+    if (current === null) revealed.current = null
+    else if (revealed.current !== current && revealSelection(model, current)) revealed.current = current
+  }, [model])
+
   const pathsKey = paths.join("\n")
   const firstPaths = React.useRef(pathsKey)
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (firstPaths.current === pathsKey) return
     firstPaths.current = pathsKey
     model.resetPaths(pathsKey === "" ? [] : pathsKey.split("\n"))
-    applySelection(model, latest.current.selected)
-  }, [model, pathsKey])
+    showSelection()
+  }, [model, pathsKey, showSelection])
 
   const firstStatus = React.useRef(status)
   React.useEffect(() => {
@@ -145,14 +155,15 @@ function FileTree({
   }, [model, status])
 
   React.useLayoutEffect(() => {
-    applySelection(model, selected)
-    if (selected !== null && latest.current.files.has(selected)) revealSelection(model, selected)
-  }, [model, selected])
+    showSelection()
+  }, [selected, showSelection])
 
   const hostRef = React.useRef<HTMLDivElement | null>(null)
   React.useEffect(() => {
     let frame = 0
     const name = () => {
+      cancelAnimationFrame(frame)
+      if (!hostRef.current) return
       const host = [...(hostRef.current?.querySelectorAll("*") ?? [])].find((node) => node.shadowRoot)
       const tree = host?.shadowRoot?.querySelector("[role='tree']")
       if (!tree) {
