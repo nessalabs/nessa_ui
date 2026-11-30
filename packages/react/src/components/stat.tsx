@@ -10,7 +10,7 @@ export type StatSize = "sm" | "md" | "lg"
  * Creates the class names for each part of a stat, by size.
  *
  * `sm` and `md` sit on the coordinated levels. `lg`, the hero figure, is a
- * display size the seven levels do not reach, so it is written as a multiple
+ * display size the levels do not reach, so it is written as a multiple
  * of the level its line carries rather than a fixed rem: the Nessa scale
  * presets still move it, and it stays tied to the ramp instead of standing
  * beside it.
