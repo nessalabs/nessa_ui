@@ -575,13 +575,14 @@ function drawElement(
       return drawMath(content[0], key, true)
   }
   if (tag === "li") {
-    const box = element.children.find((child) => typeof child !== "string" && child.tag === "input")
-    if (box) {
-      const own = element.children.filter(
-        (child) => child !== box && (typeof child === "string" || (child.tag !== "ul" && child.tag !== "ol")),
-      )
-      context = { ...context, taskLabel: own.map(textOf).join("").trim() }
-    }
+    const isBox = (child: ReplyNode) => typeof child !== "string" && child.tag === "input"
+    const holdsBox = element.children.some(
+      (child) => isBox(child) || (typeof child !== "string" && child.tag === "p" && child.children.some(isBox)),
+    )
+    const own = element.children.filter(
+      (child) => typeof child === "string" || (child.tag !== "ul" && child.tag !== "ol"),
+    )
+    context = { ...context, taskLabel: holdsBox ? own.map(textOf).join("").trim() : undefined }
   }
   const props = propsOf(element, context)
   const Host = context.components?.[tag]

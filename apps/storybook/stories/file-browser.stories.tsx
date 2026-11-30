@@ -89,6 +89,7 @@ const files: FileBrowserFile[] = [
   path,
   mimeType: mimeTypes[path.split(".").pop()!]!,
   size: [4200, 2100, 640, 1800, 88000, 96000, 41000, 120000, 3400, 2600, 4800000, 230000][index]!,
+  version: "1",
   meta: `Published by Claude · Today ${times[index]}`,
 }));
 
@@ -160,6 +161,7 @@ const actions = () => (
 );
 
 interface OutputsViewProps {
+  files?: readonly FileBrowserFile[];
   chatShown?: boolean;
   load?: (id: string) => Promise<Blob>;
   onOpen?: (id: string) => void;
@@ -168,6 +170,7 @@ interface OutputsViewProps {
 }
 
 function OutputsView({
+  files: shownFiles = files,
   chatShown = false,
   load = loadFile,
   onOpen,
@@ -182,7 +185,7 @@ function OutputsView({
     <>
       <Button onClick={() => setOpen(true)}>Open outputs</Button>
       <FileBrowser
-        files={files}
+        files={shownFiles}
         total={total}
         open={state.tabs.open}
         active={state.tabs.active}
@@ -308,24 +311,34 @@ export const CloseTab: Story = {
   },
 };
 
+function EditedWhileLoading() {
+  const [version, setVersion] = React.useState(1);
+  React.useEffect(() => {
+    const timer = setTimeout(() => setVersion(2), 100);
+    return () => clearTimeout(timer);
+  }, []);
+  const edited = files.map((file) => (file.id === "output-0" ? { ...file, version: String(version) } : file));
+  const load = (id: string) => {
+    if (id !== "output-0") return loadFile(id);
+    if (version === 1) {
+      return new Promise<Blob>((resolve) => setTimeout(() => resolve(new Blob(["# Stale"], { type: "text/markdown" })), 400));
+    }
+    return Promise.resolve(new Blob(["# Pane layout plan, edited"], { type: "text/markdown" }));
+  };
+  return <OutputsView files={edited} load={load} />;
+}
+
 export const StaleAnswer: Story = {
   parameters: storyDocumentation(
-    "A slow load for one file answers after another file was picked: the late answer is dropped and the picked file's bytes show.",
+    "The file changes while its first load is still out: the new version loads, and the first answer, arriving later, is dropped.",
   ),
-  render: () => {
-    const slow = (id: string) =>
-      id === "output-0"
-        ? new Promise<Blob>((resolve) => setTimeout(() => resolve(new Blob(["# Stale"], { type: "text/markdown" })), 400))
-        : loadFile(id);
-    return <OutputsView load={slow} />;
-  },
+  render: () => <EditedWhileLoading />,
   play: async () => {
     const view = await waitFor(() => dialog());
-    await userEvent.click(within(view).getByRole("tab", { name: "release-notes.md" }));
-    await waitFor(() => expect(within(view).getByRole("heading", { name: "Release notes" })).toBeInTheDocument());
+    await waitFor(() => expect(within(view).getByRole("heading", { name: "Pane layout plan, edited" })).toBeInTheDocument());
     await new Promise((resolve) => setTimeout(resolve, 500));
     await expect(within(view).queryByRole("heading", { name: "Stale" })).toBeNull();
-    await expect(within(view).getByRole("heading", { name: "Release notes" })).toBeInTheDocument();
+    await expect(within(view).getByRole("heading", { name: "Pane layout plan, edited" })).toBeInTheDocument();
   },
 };
 
@@ -359,7 +372,7 @@ export const WithChat: Story = {
   render: () => <OutputsView chatShown />,
   play: async () => {
     const view = await waitFor(() => dialog());
-    await expect(view.querySelector("[data-slot=focus-view-side-chat-toggle]")).toHaveAttribute("aria-pressed", "true");
+    await expect(view.querySelector("[data-slot=focus-view-side-chat-toggle]")).toHaveAccessibleName("Hide chat");
     await expect(within(view).getByRole("region", { name: "Split panes for the chat workspace" })).toHaveTextContent("Cap it at four");
   },
 };

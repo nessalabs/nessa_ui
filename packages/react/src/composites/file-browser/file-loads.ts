@@ -3,6 +3,7 @@ export interface FileSource {
   path: string
   mimeType: string
   size: number
+  version: string
 }
 
 export type FileLoad =
@@ -18,7 +19,7 @@ export interface FileLoads {
 export const emptyFileLoads: FileLoads = { next: 1, byId: new Map() }
 
 export function fileSignature(source: FileSource): string {
-  return JSON.stringify([source.path, source.mimeType, source.size])
+  return JSON.stringify([source.path, source.mimeType, source.size, source.version])
 }
 
 export function requestFileLoad(

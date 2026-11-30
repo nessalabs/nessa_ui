@@ -16,6 +16,7 @@ import { useFileText } from "../../components/file-preview/use-file-text"
 import { ReplyMarkdown } from "../../components/reply-markdown"
 import {
   emptyFileLoads,
+  fileSignature,
   requestFileLoad,
   retainFileLoads,
   settleFileLoad,
@@ -77,7 +78,7 @@ function FileBrowserMarkdown({ file }: FilePreviewRendererProps) {
   }
   return (
     <div data-slot="file-browser-markdown" className="max-w-[76ch] px-7 pt-5 pb-10 nessa-text-5 text-foreground">
-      <ReplyMarkdown className="text-[length:inherit] leading-[inherit] tracking-[inherit] [&_li:has(>input)]:-ms-[1.2em] [&_li:has(>input)]:list-none [&_li>input]:mr-2 [&_li>input]:align-[-1px]">
+      <ReplyMarkdown className="text-[length:inherit] leading-[inherit] tracking-[inherit] [&_li:has(>input,>p>input)]:-ms-[1.2em] [&_li:has(>input,>p>input)]:list-none [&_li>input]:mr-2 [&_li>p>input]:mr-2 [&_li>input]:align-[-1px] [&_li>p>input]:align-[-1px]">
         {state.text}
       </ReplyMarkdown>
     </div>
@@ -86,7 +87,12 @@ function FileBrowserMarkdown({ file }: FilePreviewRendererProps) {
 
 const renderers: FilePreviewRendererMap = { markdown: FileBrowserMarkdown }
 
-function useFileLoads(files: readonly FileBrowserFile[], active: string | null, load: (id: string) => Promise<Blob>) {
+function useFileLoads(
+  files: readonly FileBrowserFile[],
+  open: readonly string[],
+  active: string | null,
+  load: (id: string) => Promise<Blob>,
+) {
   const loadsRef = React.useRef<FileLoads>(emptyFileLoads)
   const loadRef = React.useRef(load)
   loadRef.current = load
@@ -117,15 +123,20 @@ function useFileLoads(files: readonly FileBrowserFile[], active: string | null, 
     [commit],
   )
 
+  const openKey = open.join("\n")
   React.useEffect(() => {
-    commit(retainFileLoads(loadsRef.current, files))
-  }, [commit, files])
+    const kept = new Set(openKey === "" ? [] : openKey.split("\n"))
+    if (active !== null) kept.add(active)
+    commit(retainFileLoads(loadsRef.current, files.filter((file) => kept.has(file.id))))
+  }, [commit, files, openKey, active])
 
   const activeSource = active === null ? undefined : files.find((file) => file.id === active)
-  const activeKey = activeSource ? JSON.stringify([activeSource.id, activeSource.path, activeSource.mimeType, activeSource.size]) : null
+  const activeKey = activeSource ? JSON.stringify([activeSource.id, fileSignature(activeSource)]) : null
+  const activeRef = React.useRef(activeSource)
+  activeRef.current = activeSource
   React.useEffect(() => {
-    if (activeSource) start(activeSource, false)
-  }, [activeKey])
+    if (activeKey !== null && activeRef.current) start(activeRef.current, false)
+  }, [activeKey, start])
 
   return {
     loadOf: (id: string) => loadsRef.current.byId.get(id),
@@ -149,7 +160,7 @@ function FileBrowser({
 }: FileBrowserProps) {
   const paths = React.useMemo(() => treePaths(files), [files])
   const filesById = React.useMemo(() => new Map(files.map((file) => [file.id, file])), [files])
-  const { loadOf, retry } = useFileLoads(files, active, load)
+  const { loadOf, retry } = useFileLoads(files, open, active, load)
 
   const activeFile = active === null ? undefined : filesById.get(active)
   const tabs: ChatTabItem[] = open.flatMap((id) => {

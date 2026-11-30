@@ -92,23 +92,29 @@ test("tabs negative control: a close that keeps the active id leaves active poin
 
 interface World {
   loads: FileLoads
-  sizes: Record<string, number>
+  versions: Record<string, number>
   pending: { id: string; request: number }[]
   latest: Record<string, number | undefined>
 }
 
 type LoadStep =
-  | { type: "request" | "retry" | "resize" | "fail" | "succeed" | "late"; id: string }
+  | { type: "request" | "retry" | "edit" | "fail" | "succeed" | "late"; id: string }
   | { type: "retain"; keep: ReadonlySet<string> }
 
 const loadSteps: LoadStep[] = [
   ...ids.flatMap((id) =>
-    (["request", "retry", "resize", "fail", "succeed", "late"] as const).map((type) => ({ type, id })),
+    (["request", "retry", "edit", "fail", "succeed", "late"] as const).map((type) => ({ type, id })),
   ),
   ...subsets.map((keep) => ({ type: "retain" as const, keep })),
 ]
 
-const source = (world: World, id: string): FileSource => ({ id, path: `${id}.md`, mimeType: "text/markdown", size: world.sizes[id]! })
+const source = (world: World, id: string): FileSource => ({
+  id,
+  path: `${id}.md`,
+  mimeType: "text/markdown",
+  size: 12,
+  version: String(world.versions[id]!),
+})
 
 type Settle = typeof settleFileLoad
 
@@ -125,9 +131,9 @@ function applyLoad(world: World, step: LoadStep, settle: Settle): World {
         latest: { ...world.latest, [step.id]: request },
       }
     }
-    case "resize": {
-      const sizes = { ...world.sizes, [step.id]: (world.sizes[step.id]! + 1) % 3 }
-      const next = { ...world, sizes }
+    case "edit": {
+      const versions = { ...world.versions, [step.id]: (world.versions[step.id]! + 1) % 3 }
+      const next = { ...world, versions }
       const loads = retainFileLoads(world.loads, ids.map((id) => source(next, id)))
       return { ...next, loads, latest: loads.byId.has(step.id) ? world.latest : { ...world.latest, [step.id]: undefined } }
     }
@@ -166,7 +172,7 @@ function loadProblem(world: World): string | null {
 
 function exploreLoads(settle: Settle, depth: number) {
   const seen = new Set<string>()
-  let frontier: World[] = [{ loads: emptyFileLoads, sizes: { a: 0, b: 0, c: 0 }, pending: [], latest: {} }]
+  let frontier: World[] = [{ loads: emptyFileLoads, versions: { a: 0, b: 0, c: 0 }, pending: [], latest: {} }]
   for (let d = 0; d < depth; d += 1) {
     const next: World[] = []
     for (const world of frontier)
@@ -176,7 +182,7 @@ function exploreLoads(settle: Settle, depth: number) {
         if (problem) return { problem: `${problem} after ${JSON.stringify(step)}`, states: seen.size }
         const key = JSON.stringify({
           byId: [...after.loads.byId].map(([id, load]) => [id, load.state, load.request - (after.latest[id] ?? 0), load.signature]),
-          sizes: after.sizes,
+          versions: after.versions,
           pending: after.pending.map((each) => [each.id, each.request === after.latest[each.id]]),
         })
         if (!seen.has(key)) {
@@ -210,8 +216,8 @@ test("loads negative control: applying answers in arrival order shows an older r
 
 test("loads negative control: keeping answers across a file change shows bytes for its older version", () => {
   const keepAcrossChange = (world: World, step: LoadStep): World =>
-    step.type === "resize" ? { ...world, sizes: { ...world.sizes, [step.id]: (world.sizes[step.id]! + 1) % 3 } } : applyLoad(world, step, settleFileLoad)
-  let frontier: World[] = [{ loads: emptyFileLoads, sizes: { a: 0, b: 0, c: 0 }, pending: [], latest: {} }]
+    step.type === "edit" ? { ...world, versions: { ...world.versions, [step.id]: (world.versions[step.id]! + 1) % 3 } } : applyLoad(world, step, settleFileLoad)
+  let frontier: World[] = [{ loads: emptyFileLoads, versions: { a: 0, b: 0, c: 0 }, pending: [], latest: {} }]
   let found: string | null = null
   for (let d = 0; d < 3 && !found; d += 1) {
     const next: World[] = []
