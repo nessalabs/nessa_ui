@@ -65,3 +65,19 @@ test("no smaller part when the guide names every file and has none", () => {
   const all: ChangeGuide = { overview: guide.overview, parts: [{ title: "All", body: "", files: files.map((f) => ({ path: f.path })) }] }
   assert.equal(shownGuide(all, files, false).parts.length, 1)
 })
+
+test("a guide's rest label holds every unnamed file last, in path order", () => {
+  const withRest: ChangeGuide = {
+    overview: guide.overview,
+    parts: [{ title: "One", body: "", files: [{ path: "b.ts" }] }],
+    smaller: { summary: "", groups: [{ label: "Docs", files: [{ path: "d.md" }] }], rest: { label: "Other files" } },
+  }
+  const shuffled = [file("c.ts"), file("b.ts"), file("d.md"), file("a.ts")]
+  const groups = shownGuide(withRest, shuffled, false).parts.at(-1)!.groups!
+  assert.deepEqual(groups.map((g) => [g.label, g.rest, g.files.map((f) => f.file.path)]), [
+    ["Docs", false, ["d.md"]],
+    ["Other files", true, ["a.ts", "c.ts"]],
+  ])
+  const stale = shownGuide(withRest, shuffled, true).parts.at(-1)!.groups!.at(-1)!
+  assert.deepEqual([stale.label, stale.rest], [notInGuideLabel, true])
+})

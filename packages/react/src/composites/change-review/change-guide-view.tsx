@@ -68,13 +68,14 @@ interface FileRowProps {
   reviewed: boolean
   current: boolean
   onJump(path: string): void
+  folded?: boolean
 }
 
-function FileRow({ entry, reviewed, current, onJump }: FileRowProps) {
+function FileRow({ entry, reviewed, current, onJump, folded = false }: FileRowProps) {
   const path = entry.file.path
   const cut = path.lastIndexOf("/") + 1
   return (
-    <li className="min-w-0">
+    <li className={cn("min-w-0", folded && "hidden")}>
       <button
         type="button"
         data-slot="change-guide-file"
@@ -132,7 +133,9 @@ function GuidePartSection({
   const [expanded, setExpanded] = React.useState(false)
   const paths = part.files.map((entry) => entry.file.path)
   const done = paths.filter((path) => reviewed.has(path)).length
-  const big = part.kind === "core" && part.files.length > shownRows
+  const rest = part.groups?.find((group) => group.rest)
+  const longList = part.kind === "core" ? part.files : (rest?.files ?? [])
+  const big = longList.length > shownRows
   const anyOpen = folds.anyOpen(paths)
   const section = React.useRef<HTMLElement | null>(null)
   const jump = (path: string) => {
@@ -145,10 +148,11 @@ function GuidePartSection({
       behavior: "smooth",
     })
   }
-  const rows = (entries: readonly GuideFile[]) =>
-    entries.map((entry) => (
+  const rows = (entries: readonly GuideFile[], foldsLong = false) =>
+    entries.map((entry, row) => (
       <FileRow
         key={entry.file.path}
+        folded={foldsLong && big && !expanded && row >= shownRows}
         entry={entry}
         reviewed={reviewed.has(entry.file.path)}
         current={current === entry.file.path}
@@ -213,7 +217,7 @@ function GuidePartSection({
           data-expanded={(big && expanded) || undefined}
           className={cn(
             "m-0 grid list-none gap-1 p-0",
-            big && !expanded && "[&>li:nth-child(n+6)]:hidden",
+            part.kind === "core" && big && !expanded && "[&>li:nth-child(n+6)]:hidden",
             ((big && expanded) || part.groups !== null) &&
               "max-h-[360px] overflow-y-auto [scrollbar-width:thin]",
             big && expanded && "pb-3 [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]",
@@ -222,11 +226,11 @@ function GuidePartSection({
           {part.groups === null
             ? rows(part.files)
             : part.groups.map((group) => (
-                <React.Fragment key={group.label}>
+                <React.Fragment key={group.rest ? "\u0000rest" : group.label}>
                   <li className="mt-2.5 mb-0.5 list-none px-0.5 nessa-text-1 font-medium text-muted-foreground first:mt-0">
                     {group.label}
                   </li>
-                  {rows(group.files)}
+                  {rows(group.files, group.rest)}
                 </React.Fragment>
               ))}
         </ul>
@@ -237,7 +241,7 @@ function GuidePartSection({
             onClick={() => setExpanded(!expanded)}
             className="mt-1.5 rounded-md px-2.5 py-1 nessa-text-2 font-medium text-muted-foreground outline-none transition-colors duration-150 hover:bg-foreground/6 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
-            {expanded ? "Show fewer" : `Show ${part.files.length - shownRows} more`}
+            {expanded ? "Show fewer" : `Show ${longList.length - shownRows} more`}
           </button>
         )}
       </div>

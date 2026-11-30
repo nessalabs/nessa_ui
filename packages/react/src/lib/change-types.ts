@@ -54,5 +54,6 @@ export interface ChangeGuide {
     flow: ChangeFlow
   }
   parts: GuidePart[]
-  smaller?: { summary: string; groups: { label: string; files: FileRef[] }[] }
+  /** `rest` names a last group holding, in path order, every changed file no part or group names. */
+  smaller?: { summary: string; groups: { label: string; files: FileRef[] }[]; rest?: { label: string } }
 }

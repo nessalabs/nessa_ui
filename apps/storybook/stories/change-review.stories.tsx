@@ -182,7 +182,7 @@ export const Overview: Story = {
     const body = within(document.body);
     await waitFor(() => expect(body.getByRole("heading", { name: "Split panes for the chat workspace" })).toBeVisible());
     await expect(body.getAllByRole("img", { name: /How it (worked|works)/ })).toHaveLength(2);
-    await expect(body.getByText("Read it in 3 parts")).toBeVisible();
+    await waitFor(() => expect(body.getByText("Read it in 3 parts")).toBeVisible());
     await expect(document.querySelector("[data-slot=focus-view-sidebar-toggle]")).toBeNull();
     await userEvent.click(body.getByRole("button", { name: /Old columns removed/ }));
     await waitFor(() => expect(scroller("change-guide-view")).not.toBeNull());
@@ -205,8 +205,8 @@ export const Guide: Story = {
   play: async ({ args }) => {
     const body = within(document.body);
     await waitFor(() => expect(body.getByRole("heading", { name: "Pane rules" })).toBeVisible());
-    await expect(body.getByText("01 / 03")).toBeVisible();
-    await expect(body.getByText("Also changed")).toBeVisible();
+    await waitFor(() => expect(body.getByText("01 / 03")).toBeVisible());
+    await waitFor(() => expect(body.getByText("Also changed")).toBeVisible());
     const sections = [...document.querySelectorAll<HTMLElement>("[data-slot=change-guide-view] [data-slot=diff-file]")];
     await expect(sections.map((section) => [section.dataset.path, section.dataset.open]).filter(([, open]) => open !== "true")).toEqual([
       ["crates/nessa-workspace/src/layout.rs", "false"],
@@ -247,7 +247,7 @@ export const Diff: Story = {
     await waitFor(() =>
       expect([...view.querySelectorAll<HTMLElement>("[data-slot=diff-file]")].every((section) => section.dataset.open === "false")).toBe(true),
     );
-    await expect(body.getByRole("button", { name: "Expand all" })).toBeVisible();
+    await waitFor(() => expect(body.getByRole("button", { name: "Expand all" })).toBeVisible());
     await userEvent.click(body.getByRole("button", { name: "Expand all" }));
     await waitFor(() =>
       expect([...view.querySelectorAll<HTMLElement>("[data-slot=diff-file]")].every((section) => section.dataset.open === "true")).toBe(true),
@@ -273,8 +273,37 @@ export const ManyFiles: Story = {
     await expect(list.getBoundingClientRect().height).toBeGreaterThan(before);
     await userEvent.click(body.getByRole("button", { name: "Show fewer" }));
     await expect(visibleRows()).toBe(5);
-    await expect(body.getByText("Tests")).toBeVisible();
-    await expect(body.getByText("Refactors")).toBeVisible();
+    await waitFor(() => expect(body.getByText("Tests")).toBeVisible());
+    await waitFor(() => expect(body.getByText("Refactors")).toBeVisible());
+  },
+};
+
+const restGuide: ChangeGuide = {
+  ...manyFilesGuide,
+  parts: [{ ...manyFilesGuide.parts[0]!, files: allChangedFiles.slice(0, 3).map((file) => ({ path: file.path })) }],
+  smaller: { summary: "Everything else in this change.", groups: [], rest: { label: "Other files" } },
+};
+
+export const RestGroup: Story = {
+  parameters: storyDocumentation(
+    "A guide that names only the files that matter puts the rest under its own label: the last group of Smaller changes, in path order, five shown, then Show N more.",
+  ),
+  render: () => <ChangesHost files={allChangedFiles} guide={restGuide} initialMode="guide" initialReviewed={[]} />,
+  play: async () => {
+    const body = within(document.body);
+    await waitFor(() => expect(body.getByText("Other files")).toBeVisible());
+    const rest = allChangedFiles.length - 3;
+    const more = await body.findByRole("button", { name: `Show ${rest - 5} more` });
+    const list = document.querySelector<HTMLElement>("[data-slot=change-guide-files][data-big]")!;
+    const shownFiles = () =>
+      [...list.querySelectorAll<HTMLElement>("[data-slot=change-guide-file]")].filter((row) => row.offsetParent !== null).length;
+    await expect(shownFiles()).toBe(5);
+    await userEvent.click(more);
+    await waitFor(() => expect(shownFiles()).toBe(rest));
+    const names = [...list.querySelectorAll<HTMLElement>("[data-slot=change-guide-file]")].map((row) => row.textContent ?? "");
+    await expect(names).toHaveLength(rest);
+    await userEvent.click(body.getByRole("button", { name: "Show fewer" }));
+    await waitFor(() => expect(shownFiles()).toBe(5));
   },
 };
 
@@ -301,7 +330,7 @@ export const StaleGuide: Story = {
   play: async () => {
     const body = within(document.body);
     await waitFor(() => expect(body.getByText("Written for an earlier version of this change.")).toBeVisible());
-    await expect(body.getByText("Not in the guide")).toBeVisible();
+    await waitFor(() => expect(body.getByText("Not in the guide")).toBeVisible());
   },
 };
 
