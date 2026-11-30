@@ -90,6 +90,7 @@ type FocusComponent =
   | "choices"
   | "drawer"
   | "dialog"
+  | "focus-view/focus-view"
   | "dropdown-menu"
   | "context-menu"
   | "pagination"
@@ -615,6 +616,15 @@ export const focusTreatments: readonly FocusTreatment[] = Object.freeze([
     light: { token: "--ring", opacity: 1 },
     dark: { token: "--ring", opacity: 1 },
   },
+  {
+    component: "focus-view/focus-view",
+    layer: "outline",
+    state: "focus-visible",
+    className: "focus-visible:outline-ring",
+    count: 2,
+    light: { token: "--ring", opacity: 1 },
+    dark: { token: "--ring", opacity: 1 },
+  },
   // The drawer's resize handle follows the SplitView separator's treatment:
   // a full-strength ring with no offset, drawn on the hairline itself, since
   // an offset outline around a 1px line reads as a floating box rather than
@@ -885,6 +895,9 @@ export const focusGeometryClasses = Object.freeze([
   { component: "dialog", className: "focus-visible:outline-2", count: 3 },
   { component: "dialog", className: "focus-visible:outline-offset-2", count: 1 },
   { component: "dialog", className: "focus-visible:-outline-offset-2", count: 2 },
+  { component: "focus-view/focus-view", className: "focus-visible:outline-2", count: 2 },
+  { component: "focus-view/focus-view", className: "focus-visible:outline-offset-2", count: 1 },
+  { component: "focus-view/focus-view", className: "focus-visible:-outline-offset-2", count: 1 },
   { component: "drawer", className: "focus-visible:ring-2", count: 1 },
   { component: "drawer", className: "focus-visible:ring-offset-0", count: 1 },
   { component: "split-view/split-view-separator", className: "focus-visible:ring-2", count: 1 },

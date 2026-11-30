@@ -1337,3 +1337,12 @@ export {
   type FileTreeProps,
   type FileTreeStatus,
 } from "./components/file-tree"
+export {
+  FocusView,
+  focusViewCommand,
+  focusViewShortcuts,
+  type FocusViewCommand,
+  type FocusViewProps,
+  type FocusViewSidebar,
+  type FocusViewSideChat,
+} from "./components/focus-view"
