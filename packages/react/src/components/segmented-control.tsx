@@ -58,15 +58,14 @@ const segmentedShellVariants = cva(
          * blurs whatever it floats over; the lens itself is drawn by the
          * control, not by this shell.
          *
-         * The track also names the lens's paint: the page's own background
-         * on a light scheme, a lifted tint of the foreground on a dark one,
-         * so the chosen option always reads as the brightest thing on the
-         * track. The lens and, until the lens is placed, the pressed option
-         * both paint from it.
+         * The track also names the lens's paint: a flat tint of the
+         * foreground on either scheme, a step darker than the track on a
+         * light one and a step lighter on a dark one. The lens and, until
+         * the lens is placed, the pressed option both paint from it.
          */
         glass: [
           "relative isolate w-fit gap-0 rounded-full bg-foreground/[0.045] p-0.5 inset-ring inset-ring-foreground/[0.07] backdrop-blur-xl backdrop-saturate-150",
-          "[--nessa-segmented-lens:light-dark(var(--background),color-mix(in_oklab,var(--foreground)_15%,transparent))]",
+          "[--nessa-segmented-lens:color-mix(in_oklab,var(--foreground)_14%,transparent)]",
         ],
       },
     },
@@ -75,16 +74,13 @@ const segmentedShellVariants = cva(
 )
 
 /**
- * The lens: the lifted fill, a hairline rim, and a one-pixel specular edge
- * along its top that only shows where the fill is dark enough to need it.
- * The transparent border draws nothing until forced colours replace it, which
+ * The lens: a flat fill with no rim or shadow. The transparent border draws nothing until forced colours replace it, which
  * is what keeps the selection visible when backgrounds are stripped. Its box
  * is the pressed option's, measured, so it follows whatever padding the track
  * is given.
  */
 const glassLensClassName = cn(
   "pointer-events-none absolute left-0 top-0 z-0 box-border rounded-full border border-transparent bg-(--nessa-segmented-lens)",
-  "shadow-xs inset-ring inset-ring-foreground/[0.06] inset-shadow-[0_1px_0_light-dark(transparent,color-mix(in_oklab,var(--foreground)_12%,transparent))]",
   // It glides only between options. Placement on mount, on resize, and when
   // the options change lands at once: a lens that chased a resizing track
   // would read as lag, not motion. The duration and easing utilities feed the
