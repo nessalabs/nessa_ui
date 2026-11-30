@@ -103,8 +103,8 @@ function FileTree({
   style,
   ...props
 }: FileTreeProps) {
-  const latest = React.useRef({ selected, onSelect, files: new Set(paths) })
-  latest.current = { selected, onSelect, files: new Set(paths) }
+  const latest = React.useRef({ selected, onSelect, files: new Set(paths.filter((path) => !path.endsWith("/"))) })
+  latest.current = { selected, onSelect, files: new Set(paths.filter((path) => !path.endsWith("/"))) }
   const treeRef = React.useRef<PierreFileTree | null>(null)
   const restoreFrame = React.useRef(0)
   React.useEffect(() => () => cancelAnimationFrame(restoreFrame.current), [])
