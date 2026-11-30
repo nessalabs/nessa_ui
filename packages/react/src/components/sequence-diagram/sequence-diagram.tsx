@@ -19,11 +19,21 @@ export interface SequenceDiagramProps
 function SequenceDiagram({ sequence, label, className, ...props }: SequenceDiagramProps) {
   const layout = React.useMemo(() => layoutSequence(sequence), [sequence])
   const marker = React.useId().replace(/:/g, "")
+  const described = `${marker}-steps`
+  const names = new Map(sequence.actors.map((actor) => [actor.id, actor.label]))
+  const description = [
+    `Actors: ${sequence.actors.map((actor) => (actor.mark ? `${actor.label} (${actor.mark})` : actor.label)).join(", ")}.`,
+    ...sequence.steps.map(
+      (step, index) =>
+        `${index + 1}. ${names.get(step.from) ?? step.from} ${step.reply ? "replies to" : "to"} ${names.get(step.to) ?? step.to}: ${step.label}.`,
+    ),
+  ].join(" ")
   const { actorWidth, actorHeight, loop } = sequenceMetrics
   return (
     <svg
       role="img"
       aria-label={label}
+      aria-describedby={described}
       data-slot="sequence-diagram"
       viewBox={`0 0 ${layout.width} ${layout.height}`}
       width={layout.width}
@@ -31,6 +41,7 @@ function SequenceDiagram({ sequence, label, className, ...props }: SequenceDiagr
       className={cn("mx-auto block h-auto max-w-full font-sans text-foreground/70", className)}
       {...props}
     >
+      <desc id={described}>{description}</desc>
       <defs>
         <marker
           id={marker}

@@ -319,7 +319,14 @@ export const Reveal: Story = {
       return found!;
     });
     const target = diffSection("src/desktop/workspace/ui/panes/legacy-columns.tsx", view)!;
-    await waitFor(() => expect(target.getBoundingClientRect().top - view.getBoundingClientRect().top).toBeLessThan(view.clientHeight));
+    await waitFor(
+      () => {
+        const offset = target.getBoundingClientRect().top - view.getBoundingClientRect().top;
+        const atBottom = view.scrollTop >= view.scrollHeight - view.clientHeight - 1;
+        expect(Math.abs(offset - 4) <= 1 || (atBottom && offset >= 4)).toBe(true);
+      },
+      { timeout: 3000 },
+    );
     await expect(target).toHaveAttribute("data-open", "true");
   },
 };

@@ -12,7 +12,6 @@ export interface ChangeFolds {
   anyOpen(paths: readonly string[]): boolean
   setOpen(path: string, open: boolean): void
   setAll(paths: readonly string[], open: boolean): void
-  reviewed(path: string, reviewed: boolean): void
 }
 
 function foldsFor(state: FoldState, dispatch: React.Dispatch<Parameters<typeof foldReducer>[1]>, mode: FoldMode): ChangeFolds {
@@ -21,7 +20,6 @@ function foldsFor(state: FoldState, dispatch: React.Dispatch<Parameters<typeof f
     anyOpen: (paths) => anyFoldOpen(state, mode, paths),
     setOpen: (path, open) => dispatch({ type: "setOpen", mode, path, open }),
     setAll: (paths, open) => dispatch({ type: "setAll", mode, paths, open }),
-    reviewed: (path, reviewed) => dispatch({ type: "reviewed", path, reviewed }),
   }
 }
 
@@ -47,15 +45,15 @@ function useOwnFolds(mode: FoldMode, given: ChangeFolds | undefined, reviewed: R
 }
 
 /**
- * Runs a fold that may close a file whose header is stuck at the top of the
- * scroller, then scrolls so that header lands back in view instead of the
- * reader being dropped somewhere further down the list.
+ * Runs a change that may fold a file whose header is stuck at the top of the
+ * scroller; when the file did fold, scrolls so that header lands back in
+ * view instead of the reader being dropped somewhere further down the list.
  */
 function foldKeepingPlace(scroller: HTMLElement | null, path: string, inset: number, apply: () => void) {
   const section = scroller?.querySelector<HTMLElement>(`[data-slot=diff-file][data-path="${CSS.escape(path)}"]`)
   const above = scroller && section ? section.getBoundingClientRect().top - scroller.getBoundingClientRect().top : 0
   flushSync(apply)
-  if (scroller && above < 0) scroller.scrollTop += above - inset
+  if (scroller && section?.dataset.open === "false" && above < 0) scroller.scrollTop += above - inset
 }
 
 /** The section currently stuck under the scroller's top edge, if any. */
@@ -84,7 +82,9 @@ function useTextRequests(
 ): TextRequests {
   const asked = React.useRef(new Set<string>())
   const latest = React.useRef({ texts, onNeedTexts })
-  latest.current = { texts, onNeedTexts }
+  React.useLayoutEffect(() => {
+    latest.current = { texts, onNeedTexts }
+  })
   return React.useMemo(
     () => ({
       ask(paths) {
@@ -111,8 +111,8 @@ function useOwnTextRequests(
 
 /**
  * Asks for the texts of open files near the visible part of the scroller.
- * `sections` names the open files the scroller renders, so the observer
- * follows every section that appears or goes.
+ * `sections` names the open files the scroller renders that show a text, so
+ * the observer follows every section that appears or goes.
  */
 function useNeedTexts(
   scroller: React.RefObject<HTMLElement | null>,
@@ -121,6 +121,7 @@ function useNeedTexts(
   sections: string,
 ) {
   const visible = React.useRef(new Map<Element, string>())
+  const wanted = React.useMemo(() => new Set(sections.split("\n")), [sections])
   const flush = React.useCallback(() => requests.ask([...visible.current.values()]), [requests])
 
   React.useEffect(() => {
@@ -134,7 +135,7 @@ function useNeedTexts(
       (entries) => {
         for (const entry of entries) {
           const path = (entry.target as HTMLElement).dataset.path
-          if (path !== undefined && entry.isIntersecting && entry.target.getAttribute("data-open") === "true") {
+          if (path !== undefined && entry.isIntersecting && wanted.has(path)) {
             visible.current.set(entry.target, path)
           } else {
             visible.current.delete(entry.target)
@@ -147,7 +148,7 @@ function useNeedTexts(
     visible.current.clear()
     for (const section of root.querySelectorAll("[data-slot=diff-file]")) observer.observe(section)
     return () => observer.disconnect()
-  }, [scroller, flush, sections])
+  }, [scroller, flush, wanted])
 }
 
 /** Plain text with `code` spans and blank-line paragraphs, the only markup a guide carries. */

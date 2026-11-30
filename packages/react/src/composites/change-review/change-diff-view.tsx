@@ -47,7 +47,10 @@ function ChangeDiffView({
   const scroller = React.useRef<HTMLDivElement | null>(null)
   const composed = useComposedRefs(ref, scroller)
   const requests = useOwnTextRequests(givenRequests, texts, onNeedTexts)
-  const openSections = files.filter((file) => folds.isOpen(file.path)).map((file) => file.path).join("\n")
+  const openSections = files
+    .filter((file) => !file.binary && folds.isOpen(file.path))
+    .map((file) => file.path)
+    .join("\n")
   useNeedTexts(scroller, texts, requests, openSections)
   return (
     <div
@@ -77,10 +80,7 @@ function ChangeDiffView({
                 : foldKeepingPlace(scroller.current, file.path, 0, () => folds.setOpen(file.path, false))
             }
             reviewed={reviewed.has(file.path)}
-            onReviewedChange={(next) => {
-              foldKeepingPlace(scroller.current, file.path, 0, () => folds.reviewed(file.path, next))
-              onReviewedChange(file.path, next)
-            }}
+            onReviewedChange={(next) => foldKeepingPlace(scroller.current, file.path, 0, () => onReviewedChange(file.path, next))}
           />
         ))}
       </div>

@@ -243,6 +243,7 @@ function ChangesView({
           layout={layout}
           folds={guideFolds}
           requests={requests}
+          truncated={truncated}
         />
       )}
       {visited.has("diff") && (

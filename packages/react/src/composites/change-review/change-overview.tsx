@@ -59,7 +59,7 @@ function ChangeOverview({
       {...props}
     >
       {shown === null ? (
-        <GuideEmpty />
+        <GuideEmpty truncated={truncated} />
       ) : (
         <article className="mx-auto max-w-[760px] px-2 pt-7 pb-18">
           {shown.stale && <GuideStaleNote className="mb-3" />}
@@ -73,7 +73,12 @@ function ChangeOverview({
             <span>{repository.name}</span>
             {(repository.branch !== null || repository.baseRef !== null) && <span aria-hidden="true">·</span>}
             {repository.baseRef !== null && <span>{repository.baseRef}</span>}
-            {repository.baseRef !== null && repository.branch !== null && <span aria-label="from">←</span>}
+            {repository.baseRef !== null && repository.branch !== null && (
+              <span>
+                <span aria-hidden="true">←</span>
+                <span className="sr-only">from</span>
+              </span>
+            )}
             {repository.branch !== null && <span className="font-mono text-[0.92em]">{repository.branch}</span>}
             <span aria-hidden="true">·</span>
             <span>{plural(totals.files, "file")}</span>
@@ -118,7 +123,7 @@ function ChangeOverview({
             </div>
           )}
           <h3 className="m-0 mt-9 mb-3 nessa-text-2 font-medium tracking-[0.02em] text-muted-foreground">
-            Read it in {plural(coreCount, "part")}
+            {coreCount > 0 ? `Read it in ${plural(coreCount, "part")}` : "Read it"}
           </h3>
           <ol className="m-0 list-none overflow-hidden rounded-xl p-0 inset-ring inset-ring-foreground/7">
             {shown.parts.map((part, index) => (
