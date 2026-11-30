@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 import { ChangeDiffView } from "./change-diff-view"
 import { ChangeGuideView } from "./change-guide-view"
 import { ChangeOverview, type ChangeRepository, type ChangeTotals } from "./change-overview"
-import { foldKeepingPlace, foldsFor, plural, stuckSection, useFoldState } from "./review-shared"
+import { foldKeepingPlace, foldsFor, plural, stuckSection, useFoldState, useTextRequests } from "./review-shared"
 
 export type ChangeReviewMode = "overview" | "guide" | "diff"
 
@@ -50,7 +50,7 @@ export interface ChangesViewProps {
   ref?: React.Ref<ChangesViewHandle>
 }
 
-type Pending = { kind: "reveal"; path: string } | { kind: "part"; key: string } | null
+type Pending = { kind: "reveal"; path: string; from: ChangeReviewMode } | { kind: "part"; key: string; from: ChangeReviewMode } | null
 
 const optionClass = "h-6.5 px-3 nessa-text-2 font-medium"
 const textButtonClass =
@@ -82,7 +82,8 @@ function ChangesView({
   children,
   ref,
 }: ChangesViewProps) {
-  const [foldState, dispatch] = useFoldState()
+  const [foldState, dispatch] = useFoldState(reviewed)
+  const requests = useTextRequests(texts, onNeedTexts)
   const guideFolds = React.useMemo(() => foldsFor(foldState, dispatch, "guide"), [foldState, dispatch])
   const diffFolds = React.useMemo(() => foldsFor(foldState, dispatch, "diff"), [foldState, dispatch])
   const [visited, setVisited] = React.useState<ReadonlySet<ChangeReviewMode>>(() => new Set([mode]))
@@ -98,7 +99,7 @@ function ChangesView({
     (path: string) => {
       dispatch({ type: "setOpen", mode: "diff", path, open: true })
       setSelected(path)
-      setPending({ kind: "reveal", path })
+      setPending({ kind: "reveal", path, from: mode })
       if (mode !== "diff") onModeChange("diff")
     },
     [dispatch, mode, onModeChange],
@@ -108,7 +109,10 @@ function ChangesView({
   React.useEffect(() => {
     if (pending === null) return
     const target = pending.kind === "reveal" ? "diff" : "guide"
-    if (mode !== target) return
+    if (mode !== target) {
+      if (mode !== pending.from) setPending(null)
+      return
+    }
     const box = target === "diff" ? diffScroller.current : guideScroller.current
     if (!box) return
     const frame = requestAnimationFrame(() => {
@@ -132,6 +136,7 @@ function ChangesView({
   const done = files.reduce((count, file) => count + (reviewed.has(file.path) ? 1 : 0), 0)
   const anyDiffOpen = diffFolds.anyOpen(paths)
   const inDiff = mode === "diff"
+  const canFoldAll = inDiff && files.length > 0
   const inReview = mode !== "overview"
 
   const toolbar = (
@@ -148,15 +153,15 @@ function ChangesView({
       </SegmentedControl>
       <button
         type="button"
-        aria-hidden={!inDiff || undefined}
-        tabIndex={inDiff ? undefined : -1}
+        aria-hidden={!canFoldAll || undefined}
+        tabIndex={canFoldAll ? undefined : -1}
         onClick={() => {
           const stuck = stuckSection(diffScroller.current)
           const apply = () => diffFolds.setAll(paths, !anyDiffOpen)
           if (anyDiffOpen && stuck !== null) foldKeepingPlace(diffScroller.current, stuck, 0, apply)
           else apply()
         }}
-        className={cn(textButtonClass, !inDiff && "pointer-events-none opacity-0")}
+        className={cn(textButtonClass, !canFoldAll && "pointer-events-none opacity-0")}
       >
         {anyDiffOpen ? "Collapse all" : "Expand all"}
       </button>
@@ -219,7 +224,7 @@ function ChangesView({
           guideStale={guideStale}
           truncated={truncated}
           onOpenPart={(part) => {
-            setPending({ kind: "part", key: String(part) })
+            setPending({ kind: "part", key: String(part), from: mode })
             onModeChange("guide")
           }}
         />
@@ -237,6 +242,7 @@ function ChangesView({
           onReviewedChange={onReviewedChange}
           layout={layout}
           folds={guideFolds}
+          requests={requests}
         />
       )}
       {visited.has("diff") && (
@@ -251,6 +257,7 @@ function ChangesView({
           layout={layout}
           truncated={truncated}
           folds={diffFolds}
+          requests={requests}
         />
       )}
     </div>

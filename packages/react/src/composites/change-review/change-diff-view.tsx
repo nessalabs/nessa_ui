@@ -8,7 +8,7 @@ import { DiffFile, type DiffFileText } from "@/components/diff-file"
 import type { ChangedFile } from "@/lib/change-types"
 import { useComposedRefs } from "@/lib/compose"
 import { cn } from "@/lib/utils"
-import { foldKeepingPlace, useNeedTexts, useOwnFolds, type ChangeFolds } from "./review-shared"
+import { foldKeepingPlace, useNeedTexts, useOwnFolds, useOwnTextRequests, type ChangeFolds, type TextRequests } from "./review-shared"
 
 export interface ChangeDiffViewProps extends Omit<React.ComponentProps<"div">, "children"> {
   files: readonly ChangedFile[]
@@ -22,6 +22,8 @@ export interface ChangeDiffViewProps extends Omit<React.ComponentProps<"div">, "
   truncated?: boolean
   /** Fold control shared with other modes; the view keeps its own when absent. */
   folds?: ChangeFolds
+  /** Text requests shared with other modes, so a file is asked for once; the view keeps its own when absent. */
+  requests?: TextRequests
 }
 
 const loading: DiffFileText = { state: "loading" }
@@ -36,14 +38,17 @@ function ChangeDiffView({
   layout,
   truncated = false,
   folds: givenFolds,
+  requests: givenRequests,
   className,
   ref,
   ...props
 }: ChangeDiffViewProps) {
-  const folds = useOwnFolds("diff", givenFolds)
+  const folds = useOwnFolds("diff", givenFolds, reviewed)
   const scroller = React.useRef<HTMLDivElement | null>(null)
   const composed = useComposedRefs(ref, scroller)
-  useNeedTexts(scroller, texts, onNeedTexts, folds)
+  const requests = useOwnTextRequests(givenRequests, texts, onNeedTexts)
+  const openSections = files.filter((file) => folds.isOpen(file.path)).map((file) => file.path).join("\n")
+  useNeedTexts(scroller, texts, requests, openSections)
   return (
     <div
       ref={composed}

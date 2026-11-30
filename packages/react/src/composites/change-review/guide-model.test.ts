@@ -33,14 +33,32 @@ test("a stale guide ignores line ranges", () => {
   assert.equal(shownGuide(guide, files, true).parts[0]!.files[0]!.lines, undefined)
 })
 
-test("every changed file shows somewhere, exactly once per part", () => {
-  const shown = shownGuide({ overview: guide.overview, parts: guide.parts }, files, false)
-  const all = new Set(shown.parts.flatMap((p) => p.files.map((f) => f.file.path)))
-  assert.deepEqual([...all].sort(), files.map((f) => f.path).sort())
-  for (const part of shown.parts) {
-    const paths = part.files.map((f) => f.file.path)
-    assert.equal(new Set(paths).size, paths.length)
+test("every changed file shows exactly once in the whole guide, however the guide repeats it", () => {
+  const repeating: ChangeGuide = {
+    overview: guide.overview,
+    parts: [
+      { title: "One", body: "", files: [{ path: "a.ts" }, { path: "b.ts" }] },
+      { title: "Two", body: "", files: [{ path: "b.ts", lines: { start: 1, end: 2 } }, { path: "a.ts" }] },
+    ],
+    smaller: {
+      summary: "",
+      groups: [
+        { label: "Docs", files: [{ path: "d.md" }, { path: "a.ts" }] },
+        { label: "Docs", files: [{ path: "d.md" }, { path: "c.ts" }] },
+      ],
+    },
   }
+  for (const given of [guide, repeating, { overview: guide.overview, parts: guide.parts }]) {
+    const shown = shownGuide(given, files, false)
+    const paths = shown.parts.flatMap((p) => p.files.map((f) => f.file.path))
+    assert.deepEqual([...paths].sort(), files.map((f) => f.path).sort())
+    for (const part of shown.parts) {
+      const labels = (part.groups ?? []).map((g) => g.label)
+      assert.equal(new Set(labels).size, labels.length)
+    }
+  }
+  const smaller = shownGuide(repeating, files, false).parts.at(-1)!
+  assert.deepEqual(smaller.groups!.map((g) => [g.label, g.files.map((f) => f.file.path)]), [["Docs", ["d.md", "c.ts"]]])
 })
 
 test("no smaller part when the guide names every file and has none", () => {

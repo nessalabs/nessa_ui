@@ -198,7 +198,7 @@ export const Overview: Story = {
 
 export const Guide: Story = {
   parameters: storyDocumentation(
-    "Guide: each part's story sticks beside its diffs. Every diff starts open; the counter and the part's d/N follow the Reviewed marks, and marking a file folds it in every mode.",
+    "Guide: each part's story sticks beside its diffs. Every diff not yet reviewed starts open; the counter and the part's d/N follow the Reviewed marks, and marking a file folds it in every mode.",
   ),
   args: { onReviewedChange: fn() },
   render: (args) => <ChangesHost initialMode="guide" onReviewedChange={args.onReviewedChange} />,
@@ -208,7 +208,9 @@ export const Guide: Story = {
     await expect(body.getByText("01 / 03")).toBeVisible();
     await expect(body.getByText("Also changed")).toBeVisible();
     const sections = [...document.querySelectorAll<HTMLElement>("[data-slot=change-guide-view] [data-slot=diff-file]")];
-    await expect(sections.every((section) => section.dataset.open === "true")).toBe(true);
+    await expect(sections.map((section) => [section.dataset.path, section.dataset.open]).filter(([, open]) => open !== "true")).toEqual([
+      ["crates/nessa-workspace/src/layout.rs", "false"],
+    ]);
     await expect(document.querySelector("[data-slot=changes-view-progress]")).toHaveTextContent("1/6");
     const first = diffSection("src/desktop/workspace/model/pane-layout.ts", scroller("change-guide-view")!)!;
     await waitFor(() => expect(first.querySelector("[data-slot=diff-file-body] [data-slot=diff-file-skeleton]")).toBeNull());
@@ -236,6 +238,7 @@ export const Diff: Story = {
       return found!;
     });
     await expect(view.querySelectorAll("[data-slot=diff-file]")).toHaveLength(6);
+    await expect(diffSection("crates/nessa-workspace/src/layout.rs", view)!.dataset.open).toBe("false");
     const header = diffSection("src/desktop/workspace/ui/panes/split-panes.tsx", view)!.querySelector("[data-slot=diff-file-header]")!;
     await expect(getComputedStyle(header).position).toBe("sticky");
     await userEvent.click(body.getByRole("button", { name: "Split" }));

@@ -4,7 +4,7 @@ import * as React from "react"
 import { flushSync } from "react-dom"
 
 import type { DiffFileText } from "@/components/diff-file"
-import { anyFoldOpen, foldReducer, initialFoldState, isFoldOpen, type FoldMode, type FoldState } from "./change-folds"
+import { anyFoldOpen, foldReducer, foldStateFor, isFoldOpen, type FoldMode, type FoldState } from "./change-folds"
 
 /** Fold control for one mode of the change review; ChangesView shares one across its modes. */
 export interface ChangeFolds {
@@ -25,12 +25,24 @@ function foldsFor(state: FoldState, dispatch: React.Dispatch<Parameters<typeof f
   }
 }
 
-function useFoldState() {
-  return React.useReducer(foldReducer, initialFoldState)
+/**
+ * Fold state that starts from the host's Reviewed marks and follows them:
+ * a path the host marks folds in every mode, a path it clears opens again,
+ * whoever made the change.
+ */
+function useFoldState(reviewed: ReadonlySet<string>) {
+  const [state, dispatch] = React.useReducer(foldReducer, reviewed, foldStateFor)
+  const [seen, setSeen] = React.useState(reviewed)
+  if (seen !== reviewed) {
+    setSeen(reviewed)
+    for (const path of reviewed) if (!seen.has(path)) dispatch({ type: "reviewed", path, reviewed: true })
+    for (const path of seen) if (!reviewed.has(path)) dispatch({ type: "reviewed", path, reviewed: false })
+  }
+  return [state, dispatch] as const
 }
 
-function useOwnFolds(mode: FoldMode, given: ChangeFolds | undefined): ChangeFolds {
-  const [state, dispatch] = useFoldState()
+function useOwnFolds(mode: FoldMode, given: ChangeFolds | undefined, reviewed: ReadonlySet<string>): ChangeFolds {
+  const [state, dispatch] = useFoldState(reviewed)
   return React.useMemo(() => given ?? foldsFor(state, dispatch, mode), [given, state, dispatch, mode])
 }
 
@@ -57,35 +69,61 @@ function stuckSection(scroller: HTMLElement | null) {
   return null
 }
 
+/** The one record of which file texts the host has been asked for; ChangesView shares one across its modes. */
+export interface TextRequests {
+  ask(paths: readonly string[]): void
+}
+
 /**
- * Asks the host for the texts of open files near the visible part of the
- * scroller: once per file until the host's map holds an entry for it, and
- * again if the host later drops that entry.
+ * Asks the host for each missing text once, until the host's map holds an
+ * entry for it, and again if the host later drops that entry.
+ */
+function useTextRequests(
+  texts: ReadonlyMap<string, DiffFileText>,
+  onNeedTexts: (paths: readonly string[]) => void,
+): TextRequests {
+  const asked = React.useRef(new Set<string>())
+  const latest = React.useRef({ texts, onNeedTexts })
+  latest.current = { texts, onNeedTexts }
+  return React.useMemo(
+    () => ({
+      ask(paths) {
+        const { texts: known, onNeedTexts: need } = latest.current
+        for (const path of asked.current) if (known.has(path)) asked.current.delete(path)
+        const want = [...new Set(paths)].filter((path) => !known.has(path) && !asked.current.has(path))
+        if (want.length === 0) return
+        for (const path of want) asked.current.add(path)
+        need(want)
+      },
+    }),
+    [],
+  )
+}
+
+function useOwnTextRequests(
+  given: TextRequests | undefined,
+  texts: ReadonlyMap<string, DiffFileText>,
+  onNeedTexts: (paths: readonly string[]) => void,
+) {
+  const own = useTextRequests(texts, onNeedTexts)
+  return given ?? own
+}
+
+/**
+ * Asks for the texts of open files near the visible part of the scroller.
+ * `sections` names the open files the scroller renders, so the observer
+ * follows every section that appears or goes.
  */
 function useNeedTexts(
   scroller: React.RefObject<HTMLElement | null>,
   texts: ReadonlyMap<string, DiffFileText>,
-  onNeedTexts: (paths: readonly string[]) => void,
-  watch: unknown,
+  requests: TextRequests,
+  sections: string,
 ) {
-  const visible = React.useRef(new Set<string>())
-  const asked = React.useRef(new Set<string>())
-  const latest = React.useRef({ texts, onNeedTexts })
-  latest.current = { texts, onNeedTexts }
-
-  const flush = React.useCallback(() => {
-    const { texts: known, onNeedTexts: ask } = latest.current
-    const want: string[] = []
-    for (const path of visible.current) {
-      if (!known.has(path) && !asked.current.has(path)) want.push(path)
-    }
-    if (want.length === 0) return
-    for (const path of want) asked.current.add(path)
-    ask(want)
-  }, [])
+  const visible = React.useRef(new Map<Element, string>())
+  const flush = React.useCallback(() => requests.ask([...visible.current.values()]), [requests])
 
   React.useEffect(() => {
-    for (const path of asked.current) if (texts.has(path)) asked.current.delete(path)
     flush()
   }, [texts, flush])
 
@@ -96,9 +134,11 @@ function useNeedTexts(
       (entries) => {
         for (const entry of entries) {
           const path = (entry.target as HTMLElement).dataset.path
-          if (path === undefined) continue
-          if (entry.isIntersecting && entry.target.getAttribute("data-open") === "true") visible.current.add(path)
-          else visible.current.delete(path)
+          if (path !== undefined && entry.isIntersecting && entry.target.getAttribute("data-open") === "true") {
+            visible.current.set(entry.target, path)
+          } else {
+            visible.current.delete(entry.target)
+          }
         }
         flush()
       },
@@ -107,7 +147,7 @@ function useNeedTexts(
     visible.current.clear()
     for (const section of root.querySelectorAll("[data-slot=diff-file]")) observer.observe(section)
     return () => observer.disconnect()
-  }, [scroller, flush, watch])
+  }, [scroller, flush, sections])
 }
 
 /** Plain text with `code` spans and blank-line paragraphs, the only markup a guide carries. */
@@ -149,4 +189,4 @@ function plural(count: number, word: string) {
   return `${count} ${count === 1 ? word : `${word}s`}`
 }
 
-export { foldKeepingPlace, foldsFor, InlineText, Paragraphs, plural, stuckSection, useFoldState, useNeedTexts, useOwnFolds }
+export { foldKeepingPlace, foldsFor, InlineText, Paragraphs, plural, stuckSection, useFoldState, useNeedTexts, useOwnFolds, useOwnTextRequests, useTextRequests }

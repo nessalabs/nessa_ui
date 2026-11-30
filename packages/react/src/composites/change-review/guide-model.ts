@@ -29,8 +29,9 @@ export const smallerTitle = "Smaller changes"
 
 /**
  * The guide as the view shows it against the current file list: references
- * to files no longer in the change are dropped, a file named twice in one
- * part shows once, changed files the guide never names are listed under
+ * to files no longer in the change are dropped, every changed file shows
+ * exactly once (where the guide first names it), groups sharing a label
+ * merge, changed files the guide never names are listed under
  * Smaller changes as "Not in the guide", and a stale guide's line ranges are
  * ignored so whole files show.
  */
@@ -38,12 +39,10 @@ function shownGuide(guide: ChangeGuide, files: readonly ChangedFile[], stale: bo
   const byPath = new Map(files.map((file) => [file.path, file]))
   const named = new Set<string>()
   const resolve = (refs: readonly { path: string; lines?: { start: number; end: number } }[]) => {
-    const seen = new Set<string>()
     const out: GuideFile[] = []
     for (const ref of refs) {
       const file = byPath.get(ref.path)
-      if (file === undefined || seen.has(ref.path)) continue
-      seen.add(ref.path)
+      if (file === undefined || named.has(ref.path)) continue
       named.add(ref.path)
       out.push(stale || ref.lines === undefined ? { file } : { file, lines: ref.lines })
     }
@@ -56,11 +55,13 @@ function shownGuide(guide: ChangeGuide, files: readonly ChangedFile[], stale: bo
     files: resolve(part.files),
     groups: null,
   }))
-  const groups: GuideGroup[] = (guide.smaller?.groups ?? [])
-    .map((group) => ({ label: group.label, files: resolve(group.files) }))
-    .filter((group) => group.files.length > 0)
-  const missing = files.filter((file) => !named.has(file.path)).map((file) => ({ file }))
-  if (missing.length > 0) groups.push({ label: notInGuideLabel, files: missing })
+  const byLabel = new Map<string, GuideFile[]>()
+  const addGroup = (label: string, entries: GuideFile[]) => {
+    if (entries.length > 0) byLabel.set(label, [...(byLabel.get(label) ?? []), ...entries])
+  }
+  for (const group of guide.smaller?.groups ?? []) addGroup(group.label, resolve(group.files))
+  addGroup(notInGuideLabel, files.filter((file) => !named.has(file.path)).map((file) => ({ file })))
+  const groups: GuideGroup[] = [...byLabel].map(([label, entries]) => ({ label, files: entries }))
   if (groups.length > 0) {
     parts.push({
       kind: "smaller",

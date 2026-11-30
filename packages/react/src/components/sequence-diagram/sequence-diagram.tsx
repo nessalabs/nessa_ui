@@ -44,8 +44,8 @@ function SequenceDiagram({ sequence, label, className, ...props }: SequenceDiagr
           <path d="M0 0L8 4L0 8z" className="fill-current" />
         </marker>
       </defs>
-      {layout.actors.map((actor) => (
-        <g key={actor.id} data-slot="sequence-actor" data-mark={actor.mark ?? undefined}>
+      {layout.actors.map((actor, index) => (
+        <g key={index} data-slot="sequence-actor" data-mark={actor.mark ?? undefined}>
           <line
             x1={actor.x}
             y1={sequenceMetrics.top}

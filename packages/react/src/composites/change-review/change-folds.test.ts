@@ -5,6 +5,7 @@ import {
   anyFoldOpen,
   foldModes,
   foldReducer,
+  foldStateFor,
   initialFoldState,
   isFoldOpen,
   type FoldEvent,
@@ -99,4 +100,12 @@ test("control: a fold that leaks into the other mode is caught", () => {
       ? foldModes.reduce((s, mode) => foldReducer(s, { ...event, mode }), state)
       : foldReducer(state, event)
   assert.notEqual(check(mutant, 6), null)
+})
+
+test("a review starts with the files already reviewed folded in every mode", () => {
+  const state = foldStateFor(["b"])
+  for (const mode of foldModes) {
+    assert.equal(isFoldOpen(state, mode, "a"), true)
+    assert.equal(isFoldOpen(state, mode, "b"), false)
+  }
 })

@@ -15,6 +15,11 @@ export const initialFoldState: FoldState = Object.freeze({
   closed: Object.freeze({ guide: new Set<string>(), diff: new Set<string>() }),
 })
 
+/** The fold state a review starts in: the files already reviewed are folded in every mode. */
+function foldStateFor(reviewed: Iterable<string>): FoldState {
+  return { closed: { guide: new Set(reviewed), diff: new Set(reviewed) } }
+}
+
 function withPaths(closed: ReadonlySet<string>, paths: readonly string[], open: boolean) {
   const next = new Set(closed)
   for (const path of paths) {
@@ -25,7 +30,7 @@ function withPaths(closed: ReadonlySet<string>, paths: readonly string[], open: 
 }
 
 /**
- * Fold state for the change review: every file starts open in every mode;
+ * Fold state for the change review: every unreviewed file starts open in every mode;
  * a file folds per mode; marking a file reviewed folds it in every mode and
  * clearing the mark opens it again.
  */
@@ -55,4 +60,4 @@ function anyFoldOpen(state: FoldState, mode: FoldMode, paths: readonly string[])
   return paths.some((path) => isFoldOpen(state, mode, path))
 }
 
-export { anyFoldOpen, foldReducer, isFoldOpen }
+export { anyFoldOpen, foldReducer, foldStateFor, isFoldOpen }

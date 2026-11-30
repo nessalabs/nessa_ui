@@ -11,7 +11,7 @@ import type { ChangedFile, ChangeGuide } from "@/lib/change-types"
 import { useComposedRefs } from "@/lib/compose"
 import { cn } from "@/lib/utils"
 import { shownGuide, type GuideFile, type ShownPart } from "./guide-model"
-import { foldKeepingPlace, Paragraphs, plural, stuckSection, useNeedTexts, useOwnFolds, type ChangeFolds } from "./review-shared"
+import { foldKeepingPlace, Paragraphs, plural, stuckSection, useNeedTexts, useOwnFolds, useOwnTextRequests, type ChangeFolds, type TextRequests } from "./review-shared"
 
 export interface ChangeGuideViewProps extends Omit<React.ComponentProps<"div">, "children"> {
   files: readonly ChangedFile[]
@@ -24,6 +24,8 @@ export interface ChangeGuideViewProps extends Omit<React.ComponentProps<"div">, 
   onReviewedChange(path: string, reviewed: boolean): void
   layout: "unified" | "split"
   folds?: ChangeFolds
+  /** Text requests shared with other modes, so a file is asked for once; the view keeps its own when absent. */
+  requests?: TextRequests
 }
 
 const shownRows = 5
@@ -282,16 +284,23 @@ function ChangeGuideView({
   onReviewedChange,
   layout,
   folds: givenFolds,
+  requests: givenRequests,
   className,
   ref,
   ...props
 }: ChangeGuideViewProps) {
-  const folds = useOwnFolds("guide", givenFolds)
+  const folds = useOwnFolds("guide", givenFolds, reviewed)
   const scroller = React.useRef<HTMLDivElement | null>(null)
   const composed = useComposedRefs(ref, scroller)
   const shown = React.useMemo(() => (guide === null ? null : shownGuide(guide, files, guideStale)), [guide, files, guideStale])
   const [current, setCurrent] = React.useState<string | null>(null)
-  useNeedTexts(scroller, texts, onNeedTexts, folds)
+  const requests = useOwnTextRequests(givenRequests, texts, onNeedTexts)
+  const openSections = (shown?.parts ?? [])
+    .flatMap((part) => part.files)
+    .filter((entry) => folds.isOpen(entry.file.path))
+    .map((entry) => entry.file.path)
+    .join("\n")
+  useNeedTexts(scroller, texts, requests, openSections)
 
   React.useEffect(() => {
     const box = scroller.current
