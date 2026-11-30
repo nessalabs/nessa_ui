@@ -100,7 +100,7 @@ export const Outputs: Story = {
   play: async ({ canvasElement, args }) => {
     await waitFor(() => expect(row(canvasElement, "docs/pane-layout-plan.md")).not.toBeNull());
     await expect(row(canvasElement, "docs/pane-layout-plan.md")).toHaveAttribute("data-item-selected");
-    await expect(treeRoot(canvasElement)?.querySelector("[role=tree]")).toHaveAttribute("aria-label", "Outputs");
+    await waitFor(() => expect(treeRoot(canvasElement)?.querySelector("[role=tree]")).toHaveAttribute("aria-label", "Outputs"));
     row(canvasElement, "data/drag-trace.json")!.click();
     await waitFor(() => expect(args.onSelect).toHaveBeenCalledWith("data/drag-trace.json"));
     await waitFor(() => expect(row(canvasElement, "data/drag-trace.json")).toHaveAttribute("data-item-selected"));
@@ -215,12 +215,13 @@ export const PublishedAndOpened: Story = {
 
 function KeepsFolders() {
   const [paths, setPaths] = React.useState(outputs);
+  const treeRef = React.useRef<HTMLDivElement | null>(null);
   return (
     <div className="flex h-[22rem] w-[17.5rem] flex-col">
       <Button variant="outline" size="sm" onClick={() => setPaths((current) => [...current, "docs/handoff.md"])}>
         Publish
       </Button>
-      <FileTree paths={paths} selected="docs/release-notes.md" onSelect={() => {}} label="Outputs" />
+      <FileTree ref={treeRef} paths={paths} selected="docs/release-notes.md" onSelect={() => {}} label="Outputs" />
     </div>
   );
 }
@@ -242,5 +243,6 @@ export const PublishKeepsFolders: Story = {
     await waitFor(() => expect(row(canvasElement, "docs/handoff.md")).not.toBeNull());
     await expect(row(canvasElement, "images/")).toHaveAttribute("aria-expanded", "false");
     await expect(row(canvasElement, "docs/release-notes.md")).toHaveAttribute("data-item-selected");
+    await waitFor(() => expect(treeRoot(canvasElement)?.querySelector("[role=tree]")).toHaveAttribute("aria-label", "Outputs"));
   },
 };
