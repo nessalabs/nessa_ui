@@ -171,6 +171,7 @@ function FocusView({
       className={cn(
         "flex shrink-0 flex-col gap-1 px-4 pt-[0.9375rem] pb-3",
         sidebarState === "none" && cn("px-5 pt-5", actionsPaddingClassName[actionCount]),
+        sidebarState === "none" && hasToolbar && "sr-only",
       )}
     >
       <DialogPrimitive.Title
