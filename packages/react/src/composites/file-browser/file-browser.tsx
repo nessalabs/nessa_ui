@@ -71,7 +71,7 @@ function treePaths(files: readonly FileBrowserFile[]) {
 }
 
 function FileBrowserMarkdown({ file }: FilePreviewRendererProps) {
-  const state = useFileText(file.src)
+  const state = useFileText(file)
   if (state.status === "loading") return <FilePreviewTextLoading className="h-40" />
   if (state.status === "error") {
     return <p className="m-0 py-20 text-center nessa-text-3 text-muted-foreground">This file could not be read.</p>

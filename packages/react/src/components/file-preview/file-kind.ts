@@ -36,6 +36,8 @@ export interface FilePreviewFile {
   mimeType?: string
   /** Size in bytes, shown formatted in the header. */
   size?: number
+  /** The bytes themselves, when the host passed them; text renderers read them without a request. */
+  blob?: Blob
 }
 
 /**

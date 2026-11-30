@@ -4,40 +4,46 @@
 
 import * as React from "react"
 
+import type { FilePreviewFile } from "./file-kind"
+
 export type FileTextState =
   | { status: "loading"; text: null }
   | { status: "loaded"; text: string }
   | { status: "error"; text: null }
 
 /**
- * Fetches a file's contents as text, aborting stale requests when the src
- * changes or the consumer unmounts. Works for http(s), object URLs, and
- * data: URLs alike, since fetch handles all three.
+ * Reads a file's contents as text: straight from its bytes when the host
+ * passed them, otherwise by fetching its src, aborting a stale request when
+ * the file changes or the consumer unmounts.
  */
-export function useFileText(src: string): FileTextState {
+export function useFileText(file: Pick<FilePreviewFile, "src" | "blob">): FileTextState {
+  const { src, blob } = file
   const [state, setState] = React.useState<FileTextState>({
     status: "loading",
     text: null,
   })
   React.useEffect(() => {
-    const controller = new AbortController()
+    let current = true
+    const controller = blob ? null : new AbortController()
     setState({ status: "loading", text: null })
-    fetch(src, { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`)
-        return response.text()
-      })
-      .then((text) => {
-        // abort() cannot reject an already-settled chain, so a stale
-        // response that resolved before the src changed is dropped here.
-        if (!controller.signal.aborted) setState({ status: "loaded", text })
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        void error
-        setState({ status: "error", text: null })
-      })
-    return () => controller.abort()
-  }, [src])
+    const read = blob
+      ? blob.text()
+      : fetch(src, { signal: controller!.signal }).then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`)
+          return response.text()
+        })
+    read.then(
+      (text) => {
+        if (current) setState({ status: "loaded", text })
+      },
+      () => {
+        if (current) setState({ status: "error", text: null })
+      },
+    )
+    return () => {
+      current = false
+      controller?.abort()
+    }
+  }, [src, blob])
   return state
 }
