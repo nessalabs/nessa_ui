@@ -166,6 +166,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+export const Review: Story = {
+  parameters: storyDocumentation(
+    "The whole review to explore by hand: a six-file change with a three-part guide, one file already reviewed.",
+  ),
+  render: () => <ChangesHost />,
+};
+
 export const Overview: Story = {
   parameters: storyDocumentation(
     "Overview: where the change is, what it does, how the flow moved, and the Guide's parts. A part opens the Guide at that part.",

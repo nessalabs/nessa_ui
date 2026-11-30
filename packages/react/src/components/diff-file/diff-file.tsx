@@ -85,7 +85,7 @@ function DiffCounts({ additions, deletions, tone = "strong", className, ...props
         aria-hidden="true"
         className={cn(
           tone === "calm"
-            ? "text-[light-dark(var(--nessa-diff-addition),color-mix(in_oklab,var(--nessa-diff-addition)_72%,var(--muted-foreground)))]"
+            ? "text-[color:light-dark(var(--nessa-diff-addition),color-mix(in_oklab,var(--nessa-diff-addition)_72%,var(--muted-foreground)))]"
             : "text-(--nessa-diff-addition)",
         )}
       >
@@ -95,7 +95,7 @@ function DiffCounts({ additions, deletions, tone = "strong", className, ...props
         aria-hidden="true"
         className={cn(
           tone === "calm"
-            ? "text-[light-dark(var(--nessa-diff-deletion),color-mix(in_oklab,var(--nessa-diff-deletion)_68%,var(--muted-foreground)))]"
+            ? "text-[color:light-dark(var(--nessa-diff-deletion),color-mix(in_oklab,var(--nessa-diff-deletion)_68%,var(--muted-foreground)))]"
             : "text-(--nessa-diff-deletion)",
         )}
       >
@@ -147,7 +147,7 @@ function DiffFileHeader({
         card
           ? [
               "rounded-t-[10px] ps-2 pe-2.5 data-[open=false]:rounded-[10px]",
-              "bg-[light-dark(color-mix(in_oklab,var(--nessa-diff-file-surface,var(--card))_97%,var(--foreground)),color-mix(in_oklab,var(--nessa-diff-file-surface,var(--card))_95%,var(--foreground)))]",
+              "bg-[color:light-dark(color-mix(in_oklab,var(--nessa-diff-file-surface,var(--card))_97%,var(--foreground)),color-mix(in_oklab,var(--nessa-diff-file-surface,var(--card))_95%,var(--foreground)))]",
               "shadow-[0_-4px_0_0_var(--nessa-diff-file-surface,var(--card)),inset_0_1px_0_color-mix(in_oklab,var(--foreground)_8%,transparent),inset_1px_0_0_color-mix(in_oklab,var(--foreground)_8%,transparent),inset_-1px_0_0_color-mix(in_oklab,var(--foreground)_8%,transparent)]",
               "data-[open=false]:shadow-[0_-4px_0_0_var(--nessa-diff-file-surface,var(--card)),inset_0_0_0_1px_color-mix(in_oklab,var(--foreground)_8%,transparent)]",
             ]
@@ -196,7 +196,7 @@ function DiffFileHeader({
           className={cn(
             "shrink-0 nessa-text-1 text-muted-foreground",
             status === "deleted" &&
-              "text-[light-dark(var(--destructive),color-mix(in_oklab,var(--destructive)_70%,var(--muted-foreground)))]",
+              "text-[color:light-dark(var(--destructive),color-mix(in_oklab,var(--destructive)_70%,var(--muted-foreground)))]",
           )}
         >
           {word}
@@ -243,6 +243,9 @@ function DiffFileNote({ children, tone = "muted" }: { children: React.ReactNode;
   )
 }
 
+const surfaceCss =
+  ":host { --diffs-dark-bg: var(--nessa-diff-file-surface, var(--card)); --diffs-light-bg: var(--nessa-diff-file-surface, var(--card)); }"
+
 function lineCountOf(text: DiffFileText) {
   if (text.state !== "ready") return 6
   const count = (value: string | null) => (value === null || value === "" ? 0 : value.split("\n").length)
@@ -273,6 +276,7 @@ function DiffFile({
       lineDiffType: "word-alt" as const,
       themeType: mode,
       theme: theme as DiffsThemeNames | ThemesType,
+      unsafeCSS: surfaceCss,
     }),
     [layout, mode, theme],
   )
@@ -307,10 +311,9 @@ function DiffFile({
           className={cn(
             "nessa-text-2 [content-visibility:auto] [contain-intrinsic-size:auto_480px]",
             card ? "pb-1.5" : "pb-2.5",
-            "[--diffs-gap-block:0px] [--diffs-dark-bg:var(--nessa-diff-file-surface,var(--card))] [--diffs-light-bg:var(--nessa-diff-file-surface,var(--card))] [--diffs-bg-context-override:var(--nessa-diff-file-surface,var(--card))]",
-            "[--diffs-bg-addition-override:light-dark(color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_88%,var(--nessa-diff-addition)),color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_85%,var(--nessa-diff-addition)))] [--diffs-bg-deletion-override:light-dark(color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_88%,var(--nessa-diff-deletion)),color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_85%,var(--nessa-diff-deletion)))]",
-            "[--diffs-bg-addition-number-override:light-dark(color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_90%,var(--nessa-diff-addition)),color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_86%,var(--nessa-diff-addition)))] [--diffs-bg-deletion-number-override:light-dark(color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_90%,var(--nessa-diff-deletion)),color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_86%,var(--nessa-diff-deletion)))]",
-            "[--diffs-bg-addition-emphasis-override:light-dark(color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_80%,var(--nessa-diff-addition)),color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_76%,var(--nessa-diff-addition)))] [--diffs-bg-deletion-emphasis-override:light-dark(color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_80%,var(--nessa-diff-deletion)),color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_76%,var(--nessa-diff-deletion)))]",
+            "[--diffs-gap-block:0px] [--diffs-addition-base:var(--nessa-diff-addition)] [--diffs-deletion-base:var(--nessa-diff-deletion)]",
+            "[--diffs-bg-addition-override:color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_55%,var(--nessa-diff-addition))] [--diffs-bg-deletion-override:color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_55%,var(--nessa-diff-deletion))]",
+            "[--diffs-bg-addition-number-override:color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_60%,var(--nessa-diff-addition))] [--diffs-bg-deletion-number-override:color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_60%,var(--nessa-diff-deletion))]",
           )}
         >
           {text.state === "loading" && skeleton}

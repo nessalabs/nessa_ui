@@ -135,7 +135,7 @@ function ChangesView({
   const inReview = mode !== "overview"
 
   const toolbar = (
-    <div data-slot="changes-view-toolbar" data-mode={mode} className="flex min-w-0 items-center gap-3">
+    <div data-slot="changes-view-toolbar" data-mode={mode} className="flex w-full min-w-0 items-center gap-3">
       <SegmentedControl
         variant="glass"
         aria-label="Review mode"
