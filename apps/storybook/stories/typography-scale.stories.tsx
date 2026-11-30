@@ -26,6 +26,7 @@ const LEVELS = [
   { level: 5, size: "1rem", use: "Emphasised body and section leads." },
   { level: 6, size: "1.125rem", use: "Card and dialog titles." },
   { level: 7, size: "1.25rem", use: "Page and prose headings." },
+  { level: 8, size: "1.375rem", use: "Document titles: the change overview." },
 ] as const
 
 function Levels() {

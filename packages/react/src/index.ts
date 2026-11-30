@@ -1326,7 +1326,17 @@ export {
   type TerminalSize,
   type TerminalStyle,
 } from "./components/terminal"
-export { type ChangedFile, type ChangedStatus } from "./lib/change-types"
+export {
+  type ChangedFile,
+  type ChangedStatus,
+  type ChangeFlow,
+  type ChangeGuide,
+  type FileRef,
+  type GuidePart,
+  type Sequence,
+  type SequenceActor,
+  type SequenceStep,
+} from "./lib/change-types"
 export {
   FileIcon,
   FileTree,
@@ -1357,3 +1367,31 @@ export {
   type FileBrowserProps,
   type FileTabs,
 } from "./composites/file-browser"
+export {
+  DiffCounts,
+  DiffFile,
+  DiffFileHeader,
+  type DiffCountsProps,
+  type DiffFileHeaderProps,
+  type DiffFileProps,
+  type DiffFileText,
+  type DiffFileVariant,
+} from "./components/diff-file"
+export { SequenceDiagram, type SequenceDiagramProps } from "./components/sequence-diagram"
+export {
+  ChangeDiffView,
+  ChangeGuideView,
+  ChangeOverview,
+  ChangesView,
+  type ChangeDiffViewProps,
+  type ChangeFolds,
+  type ChangeGuideViewProps,
+  type ChangeOverviewProps,
+  type ChangeRepository,
+  type ChangeReviewMode,
+  type ChangesViewFrame,
+  type ChangesViewHandle,
+  type ChangesViewProps,
+  type ChangeTotals,
+  type TextRequests,
+} from "./composites/change-review"

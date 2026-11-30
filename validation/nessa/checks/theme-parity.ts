@@ -27,7 +27,7 @@ export function extractThemeTokens(root: Root): ThemeTokens {
   return result
 }
 
-export const typographyLevels = Object.freeze([1, 2, 3, 4, 5, 6, 7] as const)
+export const typographyLevels = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8] as const)
 /**
  * Deliberately constrained, Radix-Themes-style. Within ±10–25% the whole
  * system scales coherently: type stays on its hierarchy and controls keep

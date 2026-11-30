@@ -18,6 +18,7 @@ const twMerge = extendTailwindMerge({
         "nessa-text-5",
         "nessa-text-6",
         "nessa-text-7",
+        "nessa-text-8",
         "nessa-text-input",
         "nessa-text-input-2",
       ],

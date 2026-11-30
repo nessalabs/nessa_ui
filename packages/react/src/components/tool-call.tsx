@@ -327,7 +327,7 @@ function diffSkeletonLines(from: string, to: string): number {
   return Math.min(Math.max(lines, 3), 24)
 }
 
-const defaultDiffTheme: ThemesType = {
+export const defaultDiffTheme: ThemesType = {
   dark: "nessa-dark",
   light: "light-plus",
 }
