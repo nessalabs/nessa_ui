@@ -7,6 +7,9 @@ export const sequenceMetrics = Object.freeze({
   top: 34,
   row: 40,
   loop: 28,
+  labelGap: 6,
+  labelAdvance: 6.2,
+  edge: 8,
 })
 
 export interface SequenceActorBox {
@@ -32,15 +35,22 @@ export interface SequenceLayout {
   arrows: SequenceArrow[]
 }
 
-/** Places a sequence's actors in columns and its steps in rows; steps naming an unknown actor are left out. */
+/**
+ * Places a sequence's actors in columns and its steps in rows; steps naming
+ * an unknown actor are left out. A self-step's label sits right of its loop,
+ * so the width grows to hold it when the actor is near the right edge.
+ */
 function layoutSequence(sequence: Sequence): SequenceLayout {
-  const { column, top, row } = sequenceMetrics
+  const { column, top, row, loop, labelGap, labelAdvance, edge } = sequenceMetrics
   const index = new Map(sequence.actors.map((actor, i) => [actor.id, i]))
   const center = (i: number) => column / 2 + i * column
   const steps = sequence.steps.filter((step) => index.has(step.from) && index.has(step.to))
   const height = top + 22 + steps.length * row + 10
+  const selfLabelEnds = steps
+    .filter((step) => step.from === step.to)
+    .map((step) => center(index.get(step.from)!) + loop + labelGap + step.label.length * labelAdvance + edge)
   return {
-    width: Math.max(sequence.actors.length, 1) * column,
+    width: Math.ceil(Math.max(Math.max(sequence.actors.length, 1) * column, ...selfLabelEnds)),
     height,
     actors: sequence.actors.map((actor, i) => ({
       id: actor.id,

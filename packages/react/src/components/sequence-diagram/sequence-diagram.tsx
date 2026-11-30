@@ -28,7 +28,7 @@ function SequenceDiagram({ sequence, label, className, ...props }: SequenceDiagr
         `${index + 1}. ${names.get(step.from)} ${step.reply ? "replies to" : "to"} ${names.get(step.to)}: ${step.label}.`,
     ),
   ].join(" ")
-  const { actorWidth, actorHeight, loop } = sequenceMetrics
+  const { actorWidth, actorHeight, loop, labelGap } = sequenceMetrics
   return (
     <svg
       role="img"
@@ -94,7 +94,7 @@ function SequenceDiagram({ sequence, label, className, ...props }: SequenceDiagr
       {layout.arrows.map((arrow, k) => (
         <g key={k} data-slot="sequence-step" data-reply={arrow.reply || undefined}>
           <text
-            x={arrow.self ? arrow.x1 + loop + 6 : (arrow.x1 + arrow.x2) / 2}
+            x={arrow.self ? arrow.x1 + loop + labelGap : (arrow.x1 + arrow.x2) / 2}
             y={arrow.self ? arrow.y + 4 : arrow.y - 7}
             textAnchor={arrow.self ? "start" : "middle"}
             className="fill-foreground/78 nessa-text-1"
