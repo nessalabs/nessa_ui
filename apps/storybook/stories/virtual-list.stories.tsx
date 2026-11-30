@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { VirtualList } from "@nessalabs/ui"
 import { expect, waitFor, within, userEvent } from "storybook/test"
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 const items = Array.from({ length: 10000 }, (_, index) => `Row ${index + 1}`)
 const meta = { title: "Layout/Virtual List", component: VirtualList, tags: ["autodocs", "test"], parameters: { docs: { description: { component: "Reusable fixed-row virtual list. Supply items, stable getKey, and a row renderer. Default viewport 400px, rows 40px, overscan 5. Offscreen rows unmount; keep durable state in the host. A focused row is retained until focus leaves it. Use virtualize=false for full DOM traversal. Variable-height content needs a measured virtualizer instead." } } } } satisfies Meta<typeof VirtualList>
@@ -46,7 +47,9 @@ export const ChangingData: Story = {
     list.dispatchEvent(new Event("scroll"))
     await expect(first).toHaveFocus()
     await userEvent.click(canvas.getByRole("button", { name: "Last row" }))
-    await expect(within(list).getByRole("button", { name: "Row 10000" })).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(within(list).getByRole("button", { name: "Row 10000" })).toBeVisible(),
+    )
     await userEvent.click(canvas.getByRole("button", { name: "Keep three rows" }))
     await waitFor(() => expect(list.scrollTop).toBe(0))
     await expect(within(list).getAllByRole("listitem")).toHaveLength(3)

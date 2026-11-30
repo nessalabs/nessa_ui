@@ -114,6 +114,7 @@ import {
   settleMeasurements,
   silenceResizeObserver,
 } from "./size-observer-harness"
+import { finishStoryMotion, waitForSettled } from "./finish-story-transitions"
 import { storyDocumentation } from "./story-documentation"
 import {
   filterSlashSections,
@@ -3503,6 +3504,7 @@ async function waitForSettledAnimations(
   { finiteOnly = false }: { finiteOnly?: boolean } = {},
 ) {
   await waitFor(() => {
+    finishStoryMotion(canvasElement)
     const running = canvasElement
       .getAnimations({ subtree: true })
       .filter(
@@ -3515,7 +3517,7 @@ async function waitForSettledAnimations(
             animation.effect?.getTiming().iterations !== Infinity),
       )
     expect(running).toHaveLength(0)
-  }, { timeout: 4000 })
+  })
 }
 
 const meta = {
@@ -3622,7 +3624,7 @@ export const Notifications: Story = {
     await expect(retry).toHaveFocus()
     await userEvent.keyboard("{Enter}")
     await expect(within(notice()).getByRole("status")).toHaveTextContent("Reconnecting…")
-    await waitFor(() => expect(within(notice()).getByRole("status")).toHaveTextContent("Connected"), { timeout: 4000 })
+    await waitFor(() => expect(within(notice()).getByRole("status")).toHaveTextContent("Connected"))
     const exitingNotice = notice()
     const view = canvasElement.ownerDocument.defaultView!
     const frames: { opacity: number; height: number }[] = []
@@ -3701,7 +3703,6 @@ export const Playground: Story = {
           canvas.getByText("On it — I'll take a look and report back."),
         ).toBeInTheDocument()
       },
-      { timeout: 4000 },
     )
     await expect(composer).not.toHaveAttribute("data-generating")
     await expect(
@@ -3769,7 +3770,6 @@ export const Playground: Story = {
           canvasElement.querySelectorAll('[data-slot="chat-message"][data-tone="received"]'),
         ).toHaveLength(2)
       },
-      { timeout: 4000 },
     )
     // The second reply is in the transcript as soon as its first word
     // streams; the rim stays lit until generating ends. Wait for that
@@ -3779,7 +3779,6 @@ export const Playground: Story = {
       () => {
         expect(composer).not.toHaveAttribute("data-generating")
       },
-      { timeout: 4000 },
     )
     await waitForSettledAnimations(canvasElement)
     await waitFor(() => {
@@ -3937,7 +3936,9 @@ export const AgentSurfaces: Story = {
     )
     await expect(canvas.queryByRole("button", { name: /read/i })).toBeNull()
     await userEvent.click(canvas.getByRole("button", { name: "Queued 2" }))
-    await expect(canvas.getByRole("dialog", { name: "Queued" })).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("dialog", { name: "Queued" })).toBeVisible(),
+    )
     await waitFor(() =>
       expect(
         canvas.getByText(
@@ -4203,7 +4204,6 @@ export const Generating: Story = {
       () => {
         expect(rim.getAnimations({ subtree: true })).toHaveLength(0)
       },
-      { timeout: 4000 },
     )
     await expect(getComputedStyle(rim).opacity).toBe("0")
   },

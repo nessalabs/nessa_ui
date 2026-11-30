@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, userEvent, waitFor, within } from "storybook/test"
 import { CodeBlockProvider, CodeEditor } from "@nessalabs/ui"
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 const meta = { title: "Inputs/CodeEditor", component: CodeEditor, tags: ["autodocs", "test"], parameters: { layout: "padded" } } satisfies Meta<typeof CodeEditor>
 export default meta
@@ -34,7 +35,9 @@ export const Playground: Story = {
     const page = within(canvasElement.ownerDocument.body)
     await userEvent.type(page.getByRole("textbox", { name: "Search languages" }), "python")
     await userEvent.keyboard("{ArrowDown}{Enter}")
-    await expect(canvas.getByRole("button", { name: "Code language: Python" })).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("button", { name: "Code language: Python" })).toBeVisible(),
+    )
     await expect(input).toHaveValue("print('hello')\nprint('world')")
     await expect(canvas.getByTestId("submissions")).toHaveTextContent("0")
     const highlight = canvasElement.querySelector<HTMLElement>('[data-slot="code-editor-highlight"]')!

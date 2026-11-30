@@ -17,6 +17,7 @@ import {
   SearchIcon,
   TodoIcon,
 } from "./icons/nucleo"
+import { waitForSettled } from "./finish-story-transitions"
 import { storyDocumentation } from "./story-documentation"
 
 const readInput = `{
@@ -115,7 +116,9 @@ export const Playground: Story = {
 
     await userEvent.click(outputTab)
     await expect(outputTab).toHaveAttribute("aria-selected", "true")
-    await expect(canvas.getByText(/tailwind-merge/)).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText(/tailwind-merge/)).toBeVisible(),
+    )
 
     await userEvent.click(trigger)
     await expect(trigger).toHaveAttribute("aria-expanded", "false")
@@ -341,8 +344,8 @@ export const AgentTranscript: Story = {
     await userEvent.click(readTrigger)
     const chip = canvas.getByRole("button", { name: /6 lines/i })
     await userEvent.click(chip)
-    await expect(
-      canvas.getByText("Opened packages/react/src/lib/utils.ts"),
-    ).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText("Opened packages/react/src/lib/utils.ts")).toBeVisible(),
+    )
   },
 }

@@ -17,6 +17,7 @@ import {
 import { ImagePlus, Paperclip } from "lucide-react"
 
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 const meta = {
   title: "Files/FileDropZone",
@@ -274,7 +275,9 @@ export const ComposerAttachments: Story = {
     // The pointer gesture is not the only way in: the attach control is a
     // real button a keyboard reaches, and the outcome is announced.
     const attach = canvas.getByRole("button", { name: "Attach files" })
-    await expect(attach).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(attach).toBeVisible(),
+    )
     attach.focus()
     await expect(attach).toHaveFocus()
     await expect(canvas.getByTestId("announcement")).toHaveTextContent(

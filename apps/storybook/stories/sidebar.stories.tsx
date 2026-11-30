@@ -37,6 +37,7 @@ import {
 import { SidebarToggleIcon } from "./icons/sidebar-toggle-icon"
 import { sidebarStoryDecorator } from "./sidebar-story-surface"
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 const pinnedChats = [
   "Plan the customer research sprint",
@@ -887,9 +888,9 @@ export const MobileIconCollapsed: Story = {
     await expect(within(compactTrigger).getByText("N")).toBeVisible()
     const compactTriggerRect = compactTrigger.getBoundingClientRect()
     await userEvent.click(compactTrigger)
-    await expect(
-      within(document.body).getByRole("dialog", { name: "Compact navigation" }),
-    ).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(within(document.body).getByRole("dialog", { name: "Compact navigation" })).toBeVisible(),
+    )
     const dialog = within(document.body).getByRole("dialog", {
       name: "Compact navigation",
     })
@@ -925,9 +926,9 @@ export const MobileIconCollapsed: Story = {
     const workspaceAction = canvas.getByRole("button", { name: "Workspace action" })
     workspaceAction.focus()
     await userEvent.keyboard("{Control>}b{/Control}")
-    await expect(
-      within(document.body).getByRole("dialog", { name: "Compact navigation" }),
-    ).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(within(document.body).getByRole("dialog", { name: "Compact navigation" })).toBeVisible(),
+    )
     await userEvent.keyboard("{Escape}")
     await expect(workspaceAction).toHaveFocus()
   },
@@ -1054,7 +1055,9 @@ export const Stress500Rows: Story = {
     await expect(lastRow).toBeVisible()
     await userEvent.click(lastRow)
     await expect(lastRow).toHaveAttribute("data-active", "true")
-    await expect(canvas.getByText("Stress chat 500", { selector: "p" })).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText("Stress chat 500", { selector: "p" })).toBeVisible(),
+    )
     await expectFiniteTiming("data-selection-commit-duration")
 
     await userEvent.click(canvas.getByRole("button", { name: "Toggle sidebar" }))

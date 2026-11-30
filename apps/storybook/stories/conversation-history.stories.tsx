@@ -10,6 +10,7 @@ import {
 } from "@nessalabs/ui"
 
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 const catalog: ConversationHistoryEntry[] = [
   {
@@ -115,9 +116,9 @@ export const Playground: Story = {
     })
     await userEvent.type(search, "audit")
     await expect(within(list).getAllByRole("button")).toHaveLength(1)
-    await expect(
-      canvas.getByRole("button", { name: /repo audit/i }),
-    ).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("button", { name: /repo audit/i })).toBeVisible(),
+    )
     await userEvent.clear(search)
     await userEvent.click(canvas.getByRole("button", { name: /release notes/i }))
     await expect(

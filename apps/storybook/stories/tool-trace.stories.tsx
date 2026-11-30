@@ -5,6 +5,7 @@ import { ToolTrace, type ToolTraceStep } from "@nessalabs/ui";
 import { FileText, Globe, Pencil, Search, SquareTerminal } from "lucide-react";
 
 import { storyDocumentation } from "./story-documentation";
+import { waitForSettled } from "./finish-story-transitions";
 
 /**
  * Cancels the trace's endless motion (the shimmer and the working rings) so
@@ -220,9 +221,9 @@ export const Collapsed: Story = {
     await expect(line).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(line);
     await expect(line).toHaveAttribute("aria-expanded", "true");
-    await expect(
-      canvas.getByRole("button", { name: /Edited ci\/sign\.sh/ }),
-    ).toBeVisible();
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("button", { name: /Edited ci\/sign\.sh/ })).toBeVisible(),
+    );
     await userEvent.click(line);
     await expect(line).toHaveAttribute("aria-expanded", "false");
   },
@@ -243,7 +244,9 @@ export const OpenedWithDetails: Story = {
       "true",
     );
     await userEvent.click(canvas.getByRole("tab", { name: "Input" }));
-    await expect(canvas.getByText("cwd")).toBeVisible();
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText("cwd")).toBeVisible(),
+    );
     // One card at a time: the edit's opens and the command's closes.
     const edit = canvas.getByRole("button", { name: /Edited ci\/sign\.sh/ });
     await userEvent.click(edit);
@@ -441,7 +444,9 @@ export const Failed: Story = {
       getComputedStyle(detailOf(fine)).color,
     );
     await userEvent.click(bad);
-    await expect(canvas.getByText(/not signed at all/)).toBeVisible();
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText(/not signed at all/)).toBeVisible(),
+    );
   },
 };
 

@@ -30,6 +30,7 @@ import { ChevronRight, FilterX } from "lucide-react"
 import { SearchIcon } from "./icons/nucleo"
 import { silenceResizeObserver } from "./size-observer-harness"
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 const meta = {
   title: "Data/Table",
@@ -881,7 +882,9 @@ export const SelectionAndColumns: Story = {
 
     await userEvent.click(selectAll)
     await waitFor(() => expect(selectAll).toBeChecked())
-    await expect(canvas.getByText("6 of 6 selected")).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText("6 of 6 selected")).toBeVisible(),
+    )
     await userEvent.click(selectAll)
     await waitFor(() => expect(selectAll).not.toBeChecked())
 

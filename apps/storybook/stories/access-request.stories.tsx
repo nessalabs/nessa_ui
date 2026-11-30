@@ -4,6 +4,7 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { AccessRequest, type AccessRequestState } from "@nessalabs/ui";
 
 import { storyDocumentation } from "./story-documentation";
+import { waitForSettled } from "./finish-story-transitions";
 
 const grants = [
   "Agents can now run any command",
@@ -146,7 +147,9 @@ export const Refused: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
-    await expect(await canvas.findByText(/Access didn’t change/)).toBeVisible();
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText(/Access didn’t change/)).toBeVisible(),
+    );
     const status = canvas.getByRole("status");
     await expect(status).toHaveTextContent("Access didn’t change.");
     const approve = canvas.getByRole("button", { name: "Approve" });

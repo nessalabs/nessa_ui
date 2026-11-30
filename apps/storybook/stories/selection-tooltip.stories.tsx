@@ -32,6 +32,7 @@ import {
   silenceResizeObserver,
 } from "./size-observer-harness"
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 const meta = {
   title: "Conversation/SelectionTooltip",
@@ -369,7 +370,9 @@ export const PanelWithoutResizeReports: Story = {
     // for its own reason and hide whether the content change did.
     await settleMeasurements(canvasElement)
     await userEvent.click(send)
-    await expect(await canvas.findByText("Needs a citation")).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText("Needs a citation")).toBeVisible(),
+    )
     await waitFor(() => {
       finishStoryTransitions(canvasElement)
       expect(panel.getBoundingClientRect().height).toBeCloseTo(
@@ -544,7 +547,9 @@ export const CommentMode: Story = {
     const second = canvas.getByRole("textbox", { name: "Write a comment" })
     await waitFor(() => expect(second).toHaveFocus())
     await userEvent.type(second, "Whose barrier?{Enter}")
-    await expect(await canvas.findByText("Whose barrier?")).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText("Whose barrier?")).toBeVisible(),
+    )
 
     // The host's own control removes one comment from its list.
     await userEvent.click(

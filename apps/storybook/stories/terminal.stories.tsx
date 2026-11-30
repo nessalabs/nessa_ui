@@ -175,9 +175,7 @@ export const CopyShimmer: Story = {
     terminal.dispatchEvent(new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true }))
     await expect(data.getData("text/plain")).toContain("Welcome to the Nessa terminal.")
     await waitFor(() => expect(terminal.querySelector('[data-slot="terminal-copy"]')).not.toBeNull())
-    await waitFor(() => expect(terminal.querySelector('[data-slot="terminal-copy"]')).toBeNull(), {
-      timeout: 2000,
-    })
+    await waitFor(() => expect(terminal.querySelector('[data-slot="terminal-copy"]')).toBeNull())
     selection.removeAllRanges()
     await letGo(terminal)
   },

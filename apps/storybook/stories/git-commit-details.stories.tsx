@@ -4,6 +4,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test"
 import { GitCommitDetails, GitHistory, type GitCommitDetailsData } from "@nessalabs/ui"
 import snapshot from "./fixtures/git-history.json"
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 const details = snapshot.details as Record<string, Omit<GitCommitDetailsData, "hash" | "parents" | "subject" | "author" | "date">>
 const commits: GitCommitDetailsData[] = snapshot.commits.map((commit) => ({ ...commit, ...details[commit.hash] }))
@@ -40,7 +41,9 @@ export const WithHistory: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole("button", { name: commits[0]!.subject }))
     const sidebar = canvas.getByRole("complementary", { name: "Commit details" })
-    await expect(within(sidebar).getByText(commits[0]!.hash)).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(within(sidebar).getByText(commits[0]!.hash)).toBeVisible(),
+    )
     const file = commits[0]!.files![0]!
     await userEvent.click(within(sidebar).getByRole("button", { name: `View changes: ${file.path}` }))
     await expect(canvas.getByRole("status")).toHaveTextContent(`Open file diff: ${file.path}`)
@@ -50,7 +53,9 @@ export const WithHistory: Story = {
     await expect(canvas.queryByRole("complementary")).toBeNull()
     await expect(canvas.queryByText("Select a commit to inspect its changes.")).toBeNull()
     await userEvent.click(canvas.getByRole("button", { name: commits[2]!.subject }))
-    await expect(canvas.getByRole("complementary")).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("complementary")).toBeVisible(),
+    )
   },
 }
 export const Playground: Story = { decorators: [(Story) => <div style={{ maxWidth: 440 }}><Story /></div>], parameters: storyDocumentation("Independent sidebar with actual merge commit metadata and file statistics plus clearly labeled example session/plan associations.") }

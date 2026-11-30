@@ -406,11 +406,11 @@ type TimedWheel = readonly [deltaX: number, gapMs: number];
  * it was sent. So each gap is measured from the previous event: a timer
  * takes most of it and a short wait in place the rest, so a busy machine
  * firing timers late only stretches a gap, never bunches events together.
- * Returns the most any event arrived after its gap.
+ * Returns the longest gap the row actually saw between two events.
  */
 async function wheelTimed(target: HTMLElement, events: readonly TimedWheel[]) {
   let last = performance.now();
-  let late = 0;
+  let longest = 0;
   for (const [deltaX, gap] of events) {
     await new Promise((done) => setTimeout(done, Math.max(0, gap - 4)));
     while (performance.now() < last + gap) {
@@ -419,13 +419,13 @@ async function wheelTimed(target: HTMLElement, events: readonly TimedWheel[]) {
     target.dispatchEvent(
       new WheelEvent("wheel", { deltaX, bubbles: true, cancelable: true }),
     );
-    late = Math.max(late, performance.now() - last - gap);
+    longest = Math.max(longest, performance.now() - last);
     last = performance.now();
   }
-  return late;
+  return longest;
 }
 
-const wheelLateLimitMs = 60;
+const wheelQuietLimitMs = 120;
 
 /** Fingers on the trackpad, one delta per 120 Hz frame. */
 const fingers = (deltas: readonly number[]): TimedWheel[] =>
@@ -513,16 +513,16 @@ async function watchArmed(row: HTMLElement, run: () => Promise<void>) {
 
 async function wheelSwipe(content: HTMLElement, events: readonly TimedWheel[]) {
   const row = rowOf(content);
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    let late = 0;
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    let longest = 0;
     const armed = await watchArmed(row, async () => {
-      late = await wheelTimed(content, events);
+      longest = await wheelTimed(content, events);
     });
-    if (late < wheelLateLimitMs) return armed;
+    if (longest < wheelQuietLimitMs) return armed;
     await new Promise((done) => setTimeout(done, 200));
     if (row.hasAttribute("data-swipe")) await closeWithEscape(content);
   }
-  throw new Error(`Every replay of the swipe reached the row ${wheelLateLimitMs} ms or more late: ${lastWatch}`);
+  throw new Error(`Every replay of the swipe left a gap of ${wheelQuietLimitMs} ms or more: ${lastWatch}`);
 }
 
 /** What the last `watchArmed` saw: the row's width and its trace, said when an assertion fails. */

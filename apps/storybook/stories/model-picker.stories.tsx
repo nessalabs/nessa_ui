@@ -10,6 +10,7 @@ import {
 
 import { storyDocumentation } from "./story-documentation"
 import { KimiModelIcon } from "./icons/model/kimi-model-icon"
+import { waitForSettled } from "./finish-story-transitions"
 
 function ModelAsset({ name, invert = false }: { name: string; invert?: boolean }) {
   return (
@@ -193,9 +194,9 @@ export const Playground: Story = {
     await userEvent.click(body.getByPlaceholderText("Search models"))
     await userEvent.type(body.getByPlaceholderText("Search models"), "terra")
     await userEvent.keyboard("{ArrowDown}{Enter}")
-    await expect(
-      canvas.getByRole("button", { name: /change model, currently gpt-5.6 terra/i }),
-    ).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("button", { name: /change model, currently gpt-5.6 terra/i })).toBeVisible(),
+    )
   },
 }
 

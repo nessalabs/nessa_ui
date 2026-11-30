@@ -32,6 +32,7 @@ import {
 } from "./size-observer-harness"
 import { storyDocumentation } from "./story-documentation"
 import { BashIcon } from "./icons/nucleo"
+import { waitForSettled } from "./finish-story-transitions"
 
 /**
  * Story-only scaffolding, deliberately outside the product surface: puts a
@@ -295,12 +296,12 @@ export const ComposerDocked: Story = {
     // The scope text is a real aria description, not part of the name.
     await userEvent.click(canvas.getByRole("button", { name: "Always allow" }))
     const body = within(canvasElement.ownerDocument.body)
-    await expect(
-      await body.findByRole("menuitem", {
+    await waitForSettled(canvasElement, () =>
+      expect(body.getByRole("menuitem", {
         name: "Allow for this session",
         description: "Resets when this session ends",
-      }),
-    ).toBeVisible()
+      })).toBeVisible(),
+    )
     await expect(
       body.getByRole("menuitem", {
         name: "Always allow",

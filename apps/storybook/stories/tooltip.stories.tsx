@@ -441,7 +441,7 @@ export const NameWins: Story = {
 
 export const GroupedDelay: Story = {
   parameters: storyDocumentation(
-    "Inside a `TooltipProvider`, the first tooltip waits its delay and the next one opened soon after opens at once. The play test uses a long delay, waits it out once, then moves to the neighbour and proves its tooltip opens well before that delay.",
+    "Inside a `TooltipProvider`, the first tooltip waits its delay and the next one opened soon after opens at once. The play test uses a long delay, waits it out once, then moves to the neighbour and checks that its tooltip opened instantly rather than after the delay.",
   ),
   render: () => (
     <TooltipProvider delayDuration={1200} skipDelayDuration={1500}>
@@ -464,14 +464,11 @@ export const GroupedDelay: Story = {
     const back = canvas.getByRole("button", { name: "Back" })
     const forward = canvas.getByRole("button", { name: "Forward" })
     await userEvent.hover(back)
-    await body(canvasElement).findByRole("tooltip", {}, { timeout: 3000 })
+    await body(canvasElement).findByRole("tooltip", {})
     await userEvent.unhover(back)
-    const started = performance.now()
     await userEvent.hover(forward)
-    await waitFor(() => expect(canvasElement.ownerDocument.querySelector("[data-slot=tooltip-text]")).toHaveTextContent("Forward"), {
-      timeout: 1000,
-    })
-    await expect(performance.now() - started).toBeLessThan(1000)
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector("[data-slot=tooltip-text]")).toHaveTextContent("Forward"))
+    await expect(forward).toHaveAttribute("data-state", "instant-open")
     await userEvent.unhover(forward)
     await closed(canvasElement, 1500)
   },
