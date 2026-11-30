@@ -1346,3 +1346,14 @@ export {
   type FocusViewSidebar,
   type FocusViewSideChat,
 } from "./components/focus-view"
+export {
+  FileBrowser,
+  activateFileTab,
+  closeFileTab,
+  openFileTab,
+  pruneFileTabs,
+  type FileBrowserFile,
+  type FileBrowserFrame,
+  type FileBrowserProps,
+  type FileTabs,
+} from "./composites/file-browser"
