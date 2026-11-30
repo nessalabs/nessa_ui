@@ -519,7 +519,7 @@ function StockQuote({
           <div className="nessa-text-7">
             <span
               data-slot="stock-quote-price"
-              // A display size the seven levels do not reach. Expressed as a
+              // A display size the levels do not reach. Expressed as a
               // multiple of the level its row carries rather than a fixed
               // rem, so the Nessa scale presets still move it and it stays
               // tied to the ramp instead of standing beside it.

@@ -63,7 +63,7 @@ function ChangeOverview({
       ) : (
         <article className="mx-auto max-w-[760px] px-2 pt-7 pb-18">
           {shown.stale && <GuideStaleNote className="mb-3" />}
-          <h2 className="m-0 nessa-text-7 leading-[1.25] font-semibold tracking-[-0.01em] text-foreground">
+          <h2 className="m-0 nessa-text-8 font-semibold text-foreground">
             {shown.overview.title}
           </h2>
           <p

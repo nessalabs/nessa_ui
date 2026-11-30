@@ -57,6 +57,12 @@
     letter-spacing: var(--_nessa-letter-spacing-7);
   }
 
+  .nessa-text-8 {
+    font-size: var(--_nessa-font-size-8);
+    line-height: var(--_nessa-line-height-8);
+    letter-spacing: var(--_nessa-letter-spacing-8);
+  }
+
   /* Below the mobile viewport threshold the field floors at 1rem so focus
      never triggers browser zoom; at and above it the active level applies. */
   .nessa-text-input {
