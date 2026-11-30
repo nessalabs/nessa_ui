@@ -290,15 +290,17 @@ export const Menu: Story = {
 
 export const SidebarUnavailable: Story = {
   parameters: storyDocumentation(
-    "A view mode with no sidebar (Changes in Overview or Guide): no column and no toggle, and ⌥⌘S does nothing.",
+    "A view mode with no sidebar (Changes in Overview or Guide): no column and no toggle, and ⌥⌘S does nothing. The toolbar heads the view; the title still names the dialog.",
   ),
   render: () => <Example available={false} withMenu={false} />,
   play: async () => {
     const dialog = await waitFor(() => view());
     await settled(() => expect(firstTrack()).toBe("0px"));
     await expect(within(dialog).queryByRole("button", { name: /sidebar/ })).toBeNull();
-    await expect(within(dialog).getByRole("heading", { name: "Outputs" })).toBeVisible();
-    await expect(within(dialog).getByText("Split panes for the chat workspace", { selector: "p" })).toBeVisible();
+    await expect(dialog).toHaveAccessibleName("Outputs");
+    await expect(dialog).toHaveAccessibleDescription("Split panes for the chat workspace");
+    const toolbar = document.querySelector<HTMLElement>("[data-slot=focus-view-toolbar]")!;
+    await expect(toolbar.getBoundingClientRect().top - surface().getBoundingClientRect().top).toBeLessThan(16);
     await userEvent.keyboard("{Alt>}{Meta>}s{/Meta}{/Alt}");
     await settled(() => expect(firstTrack()).toBe("0px"));
   },

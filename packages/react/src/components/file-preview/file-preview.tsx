@@ -86,6 +86,7 @@ function FilePreview({
         name: blob instanceof File ? blob.name : undefined,
         mimeType: blob.type || undefined,
         size: blob.size,
+        blob,
       }
     }
     return null

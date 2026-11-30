@@ -21,7 +21,7 @@ import type { FilePreviewRendererProps } from "./file-preview-context"
 
 /** Previews delimited text through the library's Table kit. */
 function FilePreviewCsv({ file }: FilePreviewRendererProps) {
-  const state = useFileText(file.src)
+  const state = useFileText(file)
   const rows = React.useMemo(
     () =>
       state.status === "loaded"

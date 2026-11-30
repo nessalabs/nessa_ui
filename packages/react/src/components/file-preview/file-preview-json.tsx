@@ -16,7 +16,7 @@ import type { FilePreviewRendererProps } from "./file-preview-context"
  * still show — as raw text through CodeBlock — instead of erroring out.
  */
 function FilePreviewJson({ file }: FilePreviewRendererProps) {
-  const state = useFileText(file.src)
+  const state = useFileText(file)
   const parsed = React.useMemo(() => {
     if (state.status !== "loaded") return null
     try {
