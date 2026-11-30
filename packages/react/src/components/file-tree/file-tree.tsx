@@ -7,6 +7,7 @@ import { FileTree as PierreFileTreeView, useFileTree } from "@pierre/trees/react
 import type { ChangedStatus } from "@/lib/change-types"
 import { cn } from "@/lib/utils"
 
+import { treePathChanges } from "./file-tree-paths"
 import { treeSelectionIntent, treeSelectionMatches } from "./file-tree-selection"
 
 const gitStatusFor: Readonly<Record<ChangedStatus, GitStatus>> = {
@@ -139,11 +140,13 @@ function FileTree({
   }, [model])
 
   const pathsKey = paths.join("\n")
-  const firstPaths = React.useRef(pathsKey)
+  const shownPaths = React.useRef(pathsKey)
   React.useLayoutEffect(() => {
-    if (firstPaths.current === pathsKey) return
-    firstPaths.current = pathsKey
-    model.resetPaths(pathsKey === "" ? [] : pathsKey.split("\n"))
+    if (shownPaths.current === pathsKey) return
+    const split = (key: string) => (key === "" ? [] : key.split("\n"))
+    const changes = treePathChanges(split(shownPaths.current), split(pathsKey))
+    shownPaths.current = pathsKey
+    if (changes.length > 0) model.batch(changes)
     showSelection()
   }, [model, pathsKey, showSelection])
 
