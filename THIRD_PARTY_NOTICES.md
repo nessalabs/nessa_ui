@@ -86,3 +86,28 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## @pierre/trees
+
+`@pierre/trees` (version 1.0.0) is a runtime dependency of `@nessalabs/ui`:
+`FileTree` renders it, and `FileIcon` draws its built-in file icons through
+its exported `createFileTreeIconResolver` and `getBuiltInSpriteSheet`. The
+file-type colour assignments in
+`packages/react/src/components/file-tree/file-icon.tsx` and the
+`--nessa-file-icon-*` values in `packages/react/src/theme.css` are adapted
+from the package's stylesheet, so an icon drawn outside the tree matches the
+tree's own.
+
+Copyright 2025 Pierre Computer Company
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not
+use this file except in compliance with the License. You may obtain a copy of
+the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+License for the specific language governing permissions and limitations under
+the License.
