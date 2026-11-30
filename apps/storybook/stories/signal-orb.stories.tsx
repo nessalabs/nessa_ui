@@ -127,7 +127,7 @@ export const Live: Story = {
   render: (args) => <LiveExample {...args} />,
   play: async ({ canvasElement, args }) => {
     const orb = orbOf(canvasElement)
-    await waitFor(() => expect(orb).toHaveAttribute("data-state", "live"), { timeout: 4000 })
+    await waitFor(() => expect(orb).toHaveAttribute("data-state", "live"))
     await expect(args.onReady).toHaveBeenCalledTimes(1)
     await expect(readOrbFrame(frameOf(orbCanvas(canvasElement)))).toBe(code)
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Pause" }))

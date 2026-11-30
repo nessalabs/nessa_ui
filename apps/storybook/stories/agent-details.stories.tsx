@@ -18,6 +18,7 @@ import {
 import { Pencil, Pin, Share } from "lucide-react"
 
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 function DetailsExample({ openByDefault = false }: { openByDefault?: boolean }) {
   const [open, setOpen] = React.useState(openByDefault)
@@ -109,9 +110,9 @@ export const Playground: Story = {
     if (!canvasElement.ownerDocument.defaultView?.navigator.webdriver) return
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole("button", { name: "View details" }))
-    await expect(
-      canvas.getByRole("dialog", { name: "Agent details" }),
-    ).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("dialog", { name: "Agent details" })).toBeVisible(),
+    )
     await waitFor(() =>
       expect(canvas.getByText("nessalabs/nessa_ui")).toBeVisible(),
     )

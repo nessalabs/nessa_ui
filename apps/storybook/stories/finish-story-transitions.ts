@@ -13,23 +13,16 @@ export function finishStoryTransitions(canvasElement: HTMLElement) {
 }
 
 export function finishStoryMotion(root: Element) {
-  for (const animation of root.getAnimations({ subtree: true })) {
+  for (const animation of root.ownerDocument.getAnimations()) {
     if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) {
       animation.finish()
     }
   }
 }
 
-export async function waitForSettled(
-  root: Element,
-  assertion: () => void,
-  timeout = 5000,
-) {
-  await waitFor(
-    () => {
-      finishStoryMotion(root)
-      assertion()
-    },
-    { timeout },
-  )
+export async function waitForSettled(root: Element, assertion: () => void) {
+  await waitFor(() => {
+    finishStoryMotion(root)
+    assertion()
+  })
 }

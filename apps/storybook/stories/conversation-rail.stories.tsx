@@ -11,6 +11,7 @@ import {
 
 import { finishStoryTransitions } from "./finish-story-transitions"
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 interface Turn {
   id: string
@@ -377,7 +378,9 @@ export const CustomRowsAndAnimation: Story = {
     })
     await userEvent.click(trigger)
     await expect(trigger).toHaveAttribute("aria-current", "true")
-    await expect(canvas.getByText("Viewing: Queue delivered")).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText("Viewing: Queue delivered")).toBeVisible(),
+    )
   },
 }
 

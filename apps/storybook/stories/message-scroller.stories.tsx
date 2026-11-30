@@ -250,7 +250,6 @@ export const ManualBrowse: Story = {
     await userEvent.click(button)
     await waitFor(
       () => expect(scroller).toHaveAttribute("data-pinned", "true"),
-      { timeout: 3000 },
     )
     await expect(hiddenButton).toHaveAttribute("data-visible", "false")
   },

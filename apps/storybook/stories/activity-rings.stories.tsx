@@ -41,9 +41,6 @@ const DAY_RINGS: ActivityRing[] = [
   { id: "stand", label: "Stand", value: 4, goal: 12, unit: "HRS" },
 ]
 
-/** Long enough for the slowest ring's staggered sweep to finish. */
-const SWEPT = { timeout: 4000 }
-
 /** The reading a band settles on, as the browser sees it. */
 function bandOffset(canvasElement: HTMLElement, ringId: string): number {
   const band = canvasElement.querySelector(
@@ -67,8 +64,7 @@ async function settled(
 ) {
   for (const [ringId, fill] of Object.entries(fills)) {
     await waitFor(
-      () => expect(bandOffset(root, ringId)).toBeCloseTo(1 - fill, 3),
-      SWEPT,
+      () => expect(bandOffset(root, ringId)).toBeCloseTo(1 - fill, 3)
     )
   }
 }
@@ -143,7 +139,7 @@ export const BeatenGoal: Story = {
       canvasElement.querySelector(
         `[data-slot="activity-rings-ring"][data-ring-id="${id}"] [data-slot="activity-rings-lap"]`,
       )
-    await waitFor(() => expect(lapOf("move")).toBeTruthy(), SWEPT)
+    await waitFor(() => expect(lapOf("move")).toBeTruthy())
     await settled(canvasElement, { move: 0.4, exercise: 1, stand: 1 })
     await expect(lapOf("exercise")).toBeNull()
   },
@@ -204,8 +200,7 @@ export const NewReading: Story = {
           canvasElement.querySelector(
             '[data-slot="activity-rings-ring"][data-ring-id="move"] [data-slot="activity-rings-lap"]',
           ),
-        ).toBeTruthy(),
-      SWEPT,
+        ).toBeTruthy()
     )
     await settled(canvasElement, { move: 850 / 800 - 1 })
   },
@@ -386,8 +381,7 @@ export const ScoreBreakdownCard: Story = {
         expect(
           canvasElement.querySelector('[data-slot="activity-rings-center"]')
             ?.textContent,
-        ).toBe("86"),
-      SWEPT,
+        ).toBe("86")
     )
 
     const row = (id: string) =>
@@ -414,8 +408,7 @@ export const ScoreBreakdownCard: Story = {
         )!
         .getTotalLength()
     await waitFor(
-      () => expect(track("duration")).toBeGreaterThan(track("interruptions")),
-      SWEPT,
+      () => expect(track("duration")).toBeGreaterThan(track("interruptions"))
     )
     await expect(track("bedtime")).toBeGreaterThan(track("interruptions"))
   },
@@ -455,8 +448,7 @@ export const AnyFigure: Story = {
         expect(
           canvasElement.querySelector('[data-slot="activity-rings-center"]')
             ?.textContent,
-        ).toBe("56%"),
-      SWEPT,
+        ).toBe("56%")
     )
     await settled(canvasElement, { move: 450 / 800 })
     const legend = canvasElement.querySelector(

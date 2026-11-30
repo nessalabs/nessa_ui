@@ -1,11 +1,13 @@
 import * as React from "react"
 import type { Preview } from "@storybook/react-vite"
 import { CodeBlockProvider, preloadCodeHighlighter } from "@nessalabs/ui"
+import { configure } from "storybook/test"
 
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import { NessaDocsPage } from "./docs-page"
 import "./preview.css"
+import { finishStoryMotion } from "../stories/finish-story-transitions"
 
 // Shiki loads its themes and grammars lazily, on the first CodeBlock that
 // renders. Under the parallel test run that cold start is the slowest part
@@ -27,7 +29,12 @@ void preloadCodeHighlighter([
   // demand, just as it did before.
 })
 
+configure({ asyncUtilTimeout: 5000 })
+
 const preview: Preview = {
+  afterEach: ({ canvasElement }) => {
+    finishStoryMotion(canvasElement)
+  },
   parameters: {
     a11y: {
       test: "error",

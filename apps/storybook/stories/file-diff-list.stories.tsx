@@ -26,6 +26,7 @@ import {
   silenceResizeObserver,
 } from "./size-observer-harness"
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 const editedFiles = [
   { path: "packages/react/src/components/model-capability-controls.tsx", additions: 84, deletions: 13 },
@@ -176,9 +177,9 @@ export const CollapsedSummary: Story = {
     )
     await userEvent.click(collapse)
     await expect(canvas.getAllByRole("listitem")).toHaveLength(3)
-    await expect(
-      canvas.getByRole("button", { name: "Show 11 more files" }),
-    ).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("button", { name: "Show 11 more files" })).toBeVisible(),
+    )
   },
 }
 

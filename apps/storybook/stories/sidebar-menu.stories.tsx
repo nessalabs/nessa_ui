@@ -28,6 +28,7 @@ import {
   sidebarStoryDecorator,
 } from "./sidebar-story-surface"
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 const menuDescriptions = {
   Menu:
@@ -312,9 +313,9 @@ export const MenuSkeleton: StoryObj<MenuSkeletonStoryArgs> = {
     }
 
     await userEvent.click(trigger)
-    await expect(
-      trigger.querySelector('[data-nucleo-icon="sidebar-left"]'),
-    ).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(trigger.querySelector('[data-nucleo-icon="sidebar-left"]')).toBeVisible(),
+    )
     await expect(skeleton.children[0]).toBeVisible()
     await expect(iconSkeleton.children[0]).toBeVisible()
     await expect(iconSkeleton.children[1]).toBeVisible()
@@ -387,7 +388,9 @@ export const NestedMenu: StoryObj<NestedMenuStoryArgs> = {
     )!
 
     await userEvent.hover(nestedItem)
-    await expect(nestedItem).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(nestedItem).toBeVisible(),
+    )
     await expect(nestedItem.getBoundingClientRect().left).toBeCloseTo(
       nestedMenu.getBoundingClientRect().left,
       0,

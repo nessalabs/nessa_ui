@@ -11,7 +11,7 @@ import {
   type FocusViewProps,
 } from "@nessalabs/ui";
 
-import { finishStoryTransitions } from "./finish-story-transitions";
+import { waitForSettled } from "./finish-story-transitions";
 import { storyDocumentation } from "./story-documentation";
 
 const paths = [
@@ -172,20 +172,6 @@ function surface() {
   return document.querySelector<HTMLElement>("[data-slot=focus-view-surface]")!;
 }
 
-function finishMotion() {
-  finishStoryTransitions(document.body);
-  for (const animation of document.body.getAnimations({ subtree: true })) {
-    if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
-  }
-}
-
-async function settled(expectation: () => void) {
-  await waitFor(() => {
-    finishMotion();
-    expectation();
-  });
-}
-
 function firstTrack() {
   return getComputedStyle(surface()).gridTemplateColumns.split(" ")[0];
 }
@@ -198,20 +184,20 @@ export const Outputs: Story = {
   play: async ({ args }) => {
     const dialog = await waitFor(() => view());
     await expect(dialog).toHaveAccessibleDescription("Split panes for the chat workspace");
-    await settled(() => expect(firstTrack()).toBe("280px"));
+    await waitForSettled(document.body, () => expect(firstTrack()).toBe("280px"));
     const toggle = within(dialog).getByRole("button", { name: "Hide sidebar" });
     await expect(toggle).not.toHaveAttribute("aria-expanded");
     await expect(toggle).toHaveAttribute("aria-keyshortcuts", "Alt+Meta+S");
     const offset = () => toggle.getBoundingClientRect().left - surface().getBoundingClientRect().left;
     const before = offset();
     await userEvent.click(toggle);
-    await settled(() => expect(firstTrack()).toBe("0px"));
+    await waitForSettled(document.body, () => expect(firstTrack()).toBe("0px"));
     await expect(within(dialog).getByRole("button", { name: "Show sidebar" })).toBe(toggle);
     await expect(offset()).toBe(before);
     await expect(document.querySelector("[data-slot=focus-view-sidebar-content]")).toHaveAttribute("inert");
     await expect(dialog).toHaveAccessibleName("Outputs");
     await userEvent.keyboard("{Alt>}{Meta>}s{/Meta}{/Alt}");
-    await settled(() => expect(firstTrack()).toBe("280px"));
+    await waitForSettled(document.body, () => expect(firstTrack()).toBe("280px"));
     await expect(document.querySelector("[data-slot=focus-view-sidebar-content]")).not.toHaveAttribute("inert");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(args.onOpenChange).toHaveBeenCalledWith(false));
@@ -226,7 +212,7 @@ export const SidebarFolds: Story = {
   render: () => <Example withChat={false} withMenu={false} />,
   play: async () => {
     const dialog = await waitFor(() => view());
-    await settled(() => expect(firstTrack()).toBe("280px"));
+    await waitForSettled(document.body, () => expect(firstTrack()).toBe("280px"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Hide sidebar" }));
     const transition = await waitFor(() => {
       const running = surface()
@@ -241,7 +227,7 @@ export const SidebarFolds: Story = {
     await expect(middle).toBeGreaterThan(0);
     await expect(middle).toBeLessThan(280);
     transition.finish();
-    await settled(() => expect(firstTrack()).toBe("0px"));
+    await waitForSettled(document.body, () => expect(firstTrack()).toBe("0px"));
   },
 };
 
@@ -257,13 +243,13 @@ export const SideChat: Story = {
     const chat = document.querySelector<HTMLElement>("[data-slot=focus-view-side-chat]")!;
     await expect(chat).toHaveAttribute("inert");
     await userEvent.keyboard("{Alt>}{Meta>}c{/Meta}{/Alt}");
-    await settled(() => expect(getComputedStyle(chat).opacity).toBe("1"));
+    await waitForSettled(document.body, () => expect(getComputedStyle(chat).opacity).toBe("1"));
     await expect(chat).not.toHaveAttribute("inert");
     await expect(toggle).toHaveAccessibleName("Hide chat");
     await expect(within(chat).getByText("From")).toBeVisible();
     await expect(surface().getBoundingClientRect().right).toBeLessThan(chat.getBoundingClientRect().left);
     await userEvent.click(within(chat).getByRole("button", { name: "Hide chat" }));
-    await settled(() => expect(getComputedStyle(chat).visibility).toBe("hidden"));
+    await waitForSettled(document.body, () => expect(getComputedStyle(chat).visibility).toBe("hidden"));
     await expect(toggle).toHaveFocus();
     await expect(toggle).toHaveAccessibleName("Show chat");
   },
@@ -276,11 +262,13 @@ export const Menu: Story = {
     const dialog = await waitFor(() => view());
     await userEvent.click(within(dialog).getByRole("button", { name: "More" }));
     const opened = await waitFor(() => within(document.body).getByRole("menu"));
-    await expect(within(opened).getByRole("menuitem", { name: "Delete" })).toBeVisible();
+    await waitForSettled(document.body, () =>
+      expect(within(opened).getByRole("menuitem", { name: "Delete" })).toBeVisible(),
+    );
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());
     await expect(view()).toBeInTheDocument();
-    await settled(() =>
+    await waitForSettled(document.body, () =>
       expect(
         document.body.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running"),
       ).toEqual([]),
@@ -295,14 +283,14 @@ export const SidebarUnavailable: Story = {
   render: () => <Example available={false} withMenu={false} />,
   play: async () => {
     const dialog = await waitFor(() => view());
-    await settled(() => expect(firstTrack()).toBe("0px"));
+    await waitForSettled(document.body, () => expect(firstTrack()).toBe("0px"));
     await expect(within(dialog).queryByRole("button", { name: /sidebar/ })).toBeNull();
     await expect(dialog).toHaveAccessibleName("Outputs");
     await expect(dialog).toHaveAccessibleDescription("Split panes for the chat workspace");
     const toolbar = document.querySelector<HTMLElement>("[data-slot=focus-view-toolbar]")!;
     await expect(toolbar.getBoundingClientRect().top - surface().getBoundingClientRect().top).toBeLessThan(16);
     await userEvent.keyboard("{Alt>}{Meta>}s{/Meta}{/Alt}");
-    await settled(() => expect(firstTrack()).toBe("0px"));
+    await waitForSettled(document.body, () => expect(firstTrack()).toBe("0px"));
   },
 };
 
@@ -311,7 +299,7 @@ export const NoSidebar: Story = {
   render: () => <Example withSidebar={false} withMenu={false} />,
   play: async () => {
     const dialog = await waitFor(() => view());
-    await settled(() => expect(within(dialog).getByRole("heading", { name: "Outputs" })).toBeVisible());
+    await waitForSettled(document.body, () => expect(within(dialog).getByRole("heading", { name: "Outputs" })).toBeVisible());
   },
 };
 
@@ -356,11 +344,11 @@ export const HostHidesWithFocusInside: Story = {
     inside.focus();
     await expect(inside).toHaveFocus();
     await userEvent.keyboard("{F2}");
-    await settled(() => expect(within(dialog).getByRole("button", { name: "Show sidebar" })).toHaveFocus());
+    await waitForSettled(document.body, () => expect(within(dialog).getByRole("button", { name: "Show sidebar" })).toHaveFocus());
     const hideChat = document.querySelector<HTMLElement>("[data-slot=focus-view-side-chat-hide]")!;
     hideChat.focus();
     await expect(hideChat).toHaveFocus();
     await userEvent.keyboard("{F4}");
-    await settled(() => expect(within(dialog).getByRole("button", { name: "Show chat" })).toHaveFocus());
+    await waitForSettled(document.body, () => expect(within(dialog).getByRole("button", { name: "Show chat" })).toHaveFocus());
   },
 };

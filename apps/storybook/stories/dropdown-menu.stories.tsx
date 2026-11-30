@@ -33,6 +33,7 @@ import {
 } from "lucide-react"
 
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 const meta = {
   title: "Primitives/DropdownMenu",
@@ -126,7 +127,9 @@ export const Composition: Story = {
 
     await userEvent.click(trigger)
     const menu = await body.findByRole("menu")
-    await expect(within(menu).getByText("Rename")).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(within(menu).getByText("Rename")).toBeVisible(),
+    )
 
     const pinnedItem = within(menu).getByRole("menuitemcheckbox", {
       name: "Pinned to sidebar",

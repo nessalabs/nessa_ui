@@ -59,7 +59,7 @@ export const CountsDownAndExpires: Story = {
     await expect(within(canvasElement).getByRole("img")).toHaveAccessibleName(
       "Pairing code K 7 P X 4 Q M 2",
     )
-    await waitFor(() => expect(root).toHaveAttribute("data-state", "expired"), { timeout: 4000 })
+    await waitFor(() => expect(root).toHaveAttribute("data-state", "expired"))
     await expect(status(canvasElement)).toHaveTextContent("This code has expired")
     await expect(
       canvasElement.querySelector("[data-slot=pairing-code-announcement]"),

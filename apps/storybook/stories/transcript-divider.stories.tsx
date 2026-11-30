@@ -9,6 +9,7 @@ import {
 } from "@nessalabs/ui"
 
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 const meta = {
   title: "Agents/TranscriptDivider",
@@ -132,7 +133,9 @@ export const WithDetail: Story = {
     await expect(canvas.queryByText(/ran out of context/)).toBeNull()
     await userEvent.click(canvas.getByRole("button", { name: /Context compacted/ }))
     await waitFor(async () => {
-      await expect(canvas.getByText(/ran out of context/)).toBeVisible()
+      await waitForSettled(canvasElement, () =>
+        expect(canvas.getByText(/ran out of context/)).toBeVisible(),
+      )
     })
   },
 }
