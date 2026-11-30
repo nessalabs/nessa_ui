@@ -110,45 +110,70 @@ function useOwnTextRequests(
 }
 
 /**
- * Asks for the texts of open files near the visible part of the scroller.
- * `sections` names the open files the scroller renders that show a text, so
- * the observer follows every section that appears or goes.
+ * Asks for the texts of `wanted` files (newline-separated paths) whose
+ * sections are near the visible part of the scroller. The observer follows
+ * every section that mounts or unmounts in the scroller.
  */
 function useNeedTexts(
   scroller: React.RefObject<HTMLElement | null>,
   texts: ReadonlyMap<string, DiffFileText>,
   requests: TextRequests,
-  sections: string,
+  wanted: string,
 ) {
-  const visible = React.useRef(new Map<Element, string>())
-  const wanted = React.useMemo(() => new Set(sections.split("\n")), [sections])
-  const flush = React.useCallback(() => requests.ask([...visible.current.values()]), [requests])
+  const near = React.useRef(new Map<Element, string>())
+  const wantedPaths = React.useMemo(() => new Set(wanted.split("\n")), [wanted])
+  const latest = React.useRef(wantedPaths)
+  React.useLayoutEffect(() => {
+    latest.current = wantedPaths
+  })
+  const flush = React.useCallback(
+    () => requests.ask([...near.current.values()].filter((path) => latest.current.has(path))),
+    [requests],
+  )
 
   React.useEffect(() => {
     flush()
-  }, [texts, flush])
+  }, [texts, wantedPaths, flush])
 
   React.useEffect(() => {
     const root = scroller.current
     if (!root || typeof IntersectionObserver === "undefined") return
-    const observer = new IntersectionObserver(
+    const seen = near.current
+    const intersections = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           const path = (entry.target as HTMLElement).dataset.path
-          if (path !== undefined && entry.isIntersecting && wanted.has(path)) {
-            visible.current.set(entry.target, path)
-          } else {
-            visible.current.delete(entry.target)
-          }
+          if (path !== undefined && entry.isIntersecting && entry.target.isConnected) seen.set(entry.target, path)
+          else seen.delete(entry.target)
         }
         flush()
       },
       { root, rootMargin: "600px 0px" },
     )
-    visible.current.clear()
-    for (const section of root.querySelectorAll("[data-slot=diff-file]")) observer.observe(section)
-    return () => observer.disconnect()
-  }, [scroller, flush, wanted])
+    const sectionsIn = (node: Node) =>
+      node instanceof Element
+        ? [...(node.matches("[data-slot=diff-file]") ? [node] : []), ...node.querySelectorAll("[data-slot=diff-file]")]
+        : []
+    const mutations = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.removedNodes) {
+          for (const section of sectionsIn(node)) {
+            intersections.unobserve(section)
+            seen.delete(section)
+          }
+        }
+        for (const node of record.addedNodes) for (const section of sectionsIn(node)) intersections.observe(section)
+      }
+      flush()
+    })
+    seen.clear()
+    for (const section of sectionsIn(root)) if (section !== root) intersections.observe(section)
+    mutations.observe(root, { childList: true, subtree: true })
+    return () => {
+      mutations.disconnect()
+      intersections.disconnect()
+    }
+  }, [scroller, flush])
 }
 
 /** Plain text with `code` spans and blank-line paragraphs, the only markup a guide carries. */

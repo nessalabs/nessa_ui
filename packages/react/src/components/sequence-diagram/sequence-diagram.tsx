@@ -23,9 +23,9 @@ function SequenceDiagram({ sequence, label, className, ...props }: SequenceDiagr
   const names = new Map(sequence.actors.map((actor) => [actor.id, actor.label]))
   const description = [
     `Actors: ${sequence.actors.map((actor) => (actor.mark ? `${actor.label} (${actor.mark})` : actor.label)).join(", ")}.`,
-    ...sequence.steps.map(
+    ...sequence.steps.filter((step) => names.has(step.from) && names.has(step.to)).map(
       (step, index) =>
-        `${index + 1}. ${names.get(step.from) ?? step.from} ${step.reply ? "replies to" : "to"} ${names.get(step.to) ?? step.to}: ${step.label}.`,
+        `${index + 1}. ${names.get(step.from)} ${step.reply ? "replies to" : "to"} ${names.get(step.to)}: ${step.label}.`,
     ),
   ].join(" ")
   const { actorWidth, actorHeight, loop } = sequenceMetrics
