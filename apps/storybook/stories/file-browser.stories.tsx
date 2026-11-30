@@ -251,6 +251,18 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+const FIRST_LOAD = { timeout: 5000 };
+
+async function previewSettled(view: HTMLElement) {
+  await waitFor(() => {
+    expect(view.querySelector("[data-slot=file-preview-text-loading], [data-slot=reply-markdown][data-loading]")).toBeNull();
+    for (const scroller of view.querySelectorAll<HTMLElement>("[data-slot=markdown-table] [tabindex]")) {
+      const scrolls = scroller.scrollWidth > scroller.clientWidth || scroller.scrollHeight > scroller.clientHeight;
+      expect(scroller).toHaveAttribute("tabindex", scrolls ? "0" : "-1");
+    }
+  }, FIRST_LOAD);
+}
+
 function dialog() {
   return within(document.body).getByRole("dialog", { name: "Outputs" });
 }
@@ -264,12 +276,13 @@ export const Outputs: Story = {
     const view = await waitFor(() => dialog());
     const tablist = within(view).getByRole("tablist", { name: "Open files" });
     await expect(within(tablist).getByRole("tab", { name: "pane-layout-plan.md" })).toHaveAttribute("aria-selected", "true");
-    await waitFor(() => expect(within(view).getByRole("heading", { name: "Pane layout plan" })).toBeInTheDocument());
+    await waitFor(() => expect(within(view).getByRole("heading", { name: "Pane layout plan" })).toBeInTheDocument(), FIRST_LOAD);
     await expect(view).toHaveTextContent("docs/pane-layout-plan.md · 4.2 KB · Published by Claude · Today 06:51 AM");
     await expect(within(view).getByRole("button", { name: "Save…" })).toBeInTheDocument();
     await userEvent.click(within(tablist).getByRole("tab", { name: "release-notes.md" }));
-    await waitFor(() => expect(within(view).getByRole("heading", { name: "Release notes" })).toBeInTheDocument());
+    await waitFor(() => expect(within(view).getByRole("heading", { name: "Release notes" })).toBeInTheDocument(), FIRST_LOAD);
     await expect(args.onOpen).not.toHaveBeenCalled();
+    await previewSettled(view);
   },
 };
 
@@ -335,7 +348,7 @@ export const StaleAnswer: Story = {
   render: () => <EditedWhileLoading />,
   play: async () => {
     const view = await waitFor(() => dialog());
-    await waitFor(() => expect(within(view).getByRole("heading", { name: "Pane layout plan, edited" })).toBeInTheDocument());
+    await waitFor(() => expect(within(view).getByRole("heading", { name: "Pane layout plan, edited" })).toBeInTheDocument(), FIRST_LOAD);
     await new Promise((resolve) => setTimeout(resolve, 500));
     await expect(within(view).queryByRole("heading", { name: "Stale" })).toBeNull();
     await expect(within(view).getByRole("heading", { name: "Pane layout plan, edited" })).toBeInTheDocument();
@@ -354,7 +367,7 @@ export const LoadFails: Story = {
     const alert = await waitFor(() => within(view).getByRole("alert"));
     await expect(alert).toHaveTextContent("pane-layout-plan.md could not be loaded.");
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(within(view).getByRole("heading", { name: "Pane layout plan" })).toBeInTheDocument());
+    await waitFor(() => expect(within(view).getByRole("heading", { name: "Pane layout plan" })).toBeInTheDocument(), FIRST_LOAD);
   },
 };
 
@@ -364,6 +377,8 @@ export const MoreThanShown: Story = {
   play: async () => {
     const view = await waitFor(() => dialog());
     await expect(within(view).getByText(`Showing ${files.length} of 40 files`)).toBeInTheDocument();
+    await waitFor(() => expect(within(view).getByRole("heading", { name: "Pane layout plan" })).toBeInTheDocument(), FIRST_LOAD);
+    await previewSettled(view);
   },
 };
 
@@ -374,6 +389,8 @@ export const WithChat: Story = {
     const view = await waitFor(() => dialog());
     await expect(view.querySelector("[data-slot=focus-view-side-chat-toggle]")).toHaveAccessibleName("Hide chat");
     await expect(within(view).getByRole("region", { name: "Split panes for the chat workspace" })).toHaveTextContent("Cap it at four");
+    await waitFor(() => expect(view.querySelector("[data-slot=markdown-table]")).not.toBeNull());
+    await previewSettled(view);
   },
 };
 

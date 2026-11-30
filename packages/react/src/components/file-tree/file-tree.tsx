@@ -5,6 +5,7 @@ import type { FileTree as PierreFileTree, GitStatus, GitStatusEntry } from "@pie
 import { FileTree as PierreFileTreeView, useFileTree } from "@pierre/trees/react"
 
 import type { ChangedStatus } from "@/lib/change-types"
+import { useComposedRefs } from "@/lib/compose"
 import { cn } from "@/lib/utils"
 
 import { treePathChanges } from "./file-tree-paths"
@@ -101,6 +102,7 @@ function FileTree({
   initialExpansion = "open",
   className,
   style,
+  ref,
   ...props
 }: FileTreeProps) {
   const latest = React.useRef({ selected, onSelect, files: new Set(paths.filter((path) => !path.endsWith("/"))) })
@@ -162,6 +164,7 @@ function FileTree({
   }, [selected, showSelection])
 
   const hostRef = React.useRef<HTMLDivElement | null>(null)
+  const composedRef = useComposedRefs(hostRef, ref)
   React.useEffect(() => {
     let frame = 0
     const name = () => {
@@ -185,11 +188,11 @@ function FileTree({
 
   return (
     <div
-      ref={hostRef}
       data-slot="file-tree"
       className={cn("flex min-h-0 flex-1 flex-col font-sans", className)}
       style={{ ...treeTokens, ...style }}
       {...props}
+      ref={composedRef}
     >
       <PierreFileTreeView model={model} className="block min-h-0 flex-1" />
     </div>
