@@ -406,9 +406,11 @@ type TimedWheel = readonly [deltaX: number, gapMs: number];
  * it was sent. So each gap is measured from the previous event: a timer
  * takes most of it and a short wait in place the rest, so a busy machine
  * firing timers late only stretches a gap, never bunches events together.
+ * Returns the most any event arrived after its gap.
  */
 async function wheelTimed(target: HTMLElement, events: readonly TimedWheel[]) {
   let last = performance.now();
+  let late = 0;
   for (const [deltaX, gap] of events) {
     await new Promise((done) => setTimeout(done, Math.max(0, gap - 4)));
     while (performance.now() < last + gap) {
@@ -417,9 +419,13 @@ async function wheelTimed(target: HTMLElement, events: readonly TimedWheel[]) {
     target.dispatchEvent(
       new WheelEvent("wheel", { deltaX, bubbles: true, cancelable: true }),
     );
+    late = Math.max(late, performance.now() - last - gap);
     last = performance.now();
   }
+  return late;
 }
+
+const wheelLateLimitMs = 60;
 
 /** Fingers on the trackpad, one delta per 120 Hz frame. */
 const fingers = (deltas: readonly number[]): TimedWheel[] =>
@@ -505,6 +511,20 @@ async function watchArmed(row: HTMLElement, run: () => Promise<void>) {
   );
 }
 
+async function wheelSwipe(content: HTMLElement, events: readonly TimedWheel[]) {
+  const row = rowOf(content);
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    let late = 0;
+    const armed = await watchArmed(row, async () => {
+      late = await wheelTimed(content, events);
+    });
+    if (late < wheelLateLimitMs) return armed;
+    await new Promise((done) => setTimeout(done, 200));
+    if (row.hasAttribute("data-swipe")) await closeWithEscape(content);
+  }
+  throw new Error(`Every replay of the swipe reached the row ${wheelLateLimitMs} ms or more late: ${lastWatch}`);
+}
+
 /** What the last `watchArmed` saw: the row's width and its trace, said when an assertion fails. */
 let lastWatch = "";
 
@@ -528,11 +548,9 @@ export const TrackpadSwipes: Story = {
     const notes = canvas.getByRole("button", { name: /^release notes/i });
 
     // A short, slow nudge springs back and does nothing.
-    const nudgeArmed = await watchArmed(rowOf(notes), () =>
-      wheelTimed(
-        notes,
-        [1, 2, 3, 3, 2, 2, 1].map((delta): TimedWheel => [delta, 16]),
-      ),
+    const nudgeArmed = await wheelSwipe(
+      notes,
+      [1, 2, 3, 3, 2, 2, 1].map((delta): TimedWheel => [delta, 16]),
     );
     await expect(nudgeArmed, lastWatch).toBe(false);
     await expectClosed(notes);
@@ -540,18 +558,14 @@ export const TrackpadSwipes: Story = {
     // Inertia alone — a tail left over from a gesture that ended elsewhere,
     // arriving after a pause — never opens, arms, or commits the row.
     await new Promise((done) => setTimeout(done, 200));
-    const tailArmed = await watchArmed(rowOf(notes), () =>
-      wheelTimed(notes, inertia(22).slice(6)),
-    );
+    const tailArmed = await wheelSwipe(notes, inertia(22).slice(6));
     await expect(tailArmed, lastWatch).toBe(false);
     await expectClosed(notes);
     await expect(log).toHaveTextContent("");
 
     // A light flick: its inertia travels several times the row, yet the
     // row never arms and rests open once the deltas turn out to be inertia.
-    const flickArmed = await watchArmed(rowOf(notes), () =>
-      wheelTimed(notes, [...lightFlick, ...inertia()]),
-    );
+    const flickArmed = await wheelSwipe(notes, [...lightFlick, ...inertia()]);
     await expect(flickArmed, lastWatch).toBe(false);
     await waitFor(() =>
       expect(rowOf(notes)).toHaveAttribute("data-swipe", "open"),
@@ -561,12 +575,10 @@ export const TrackpadSwipes: Story = {
 
     // The same flick, its inertia delivered unevenly 30 to 40 ms apart, as a
     // slow machine delivers it: still inertia, still never arms.
-    const slowArmed = await watchArmed(rowOf(notes), () =>
-      wheelTimed(notes, [
-        ...lightFlick,
-        ...inertia().map(([delta], index): TimedWheel => [delta, 30 + ((index * 7) % 11)]),
-      ]),
-    );
+    const slowArmed = await wheelSwipe(notes, [
+      ...lightFlick,
+      ...inertia().map(([delta], index): TimedWheel => [delta, 30 + ((index * 7) % 11)]),
+    ]);
     await expect(slowArmed, lastWatch).toBe(false);
     await waitFor(() =>
       expect(rowOf(notes)).toHaveAttribute("data-swipe", "open"),
@@ -576,7 +588,7 @@ export const TrackpadSwipes: Story = {
 
     // The flicks CI runners delivered, replayed as they arrived: never armed.
     for (const flick of ciFlicks) {
-      const ciArmed = await watchArmed(rowOf(notes), () => wheelTimed(notes, flick));
+      const ciArmed = await wheelSwipe(notes, flick);
       await expect(ciArmed, lastWatch).toBe(false);
       await waitFor(() =>
         expect(rowOf(notes)).toHaveAttribute("data-swipe", "open"),
@@ -588,15 +600,13 @@ export const TrackpadSwipes: Story = {
     // Two flicks back to back, the second landing while the first's inertia
     // is still arriving: they do not merge into a full swipe.
     const audit = canvas.getByRole("button", { name: /^repo audit/i });
-    const backToBackArmed = await watchArmed(rowOf(audit), () =>
-      wheelTimed(audit, [
-        ...lightFlick,
-        ...inertia().slice(0, 10),
-        [1, 40],
-        ...lightFlick.slice(1),
-        ...inertia(),
-      ]),
-    );
+    const backToBackArmed = await wheelSwipe(audit, [
+      ...lightFlick,
+      ...inertia().slice(0, 10),
+      [1, 40],
+      ...lightFlick.slice(1),
+      ...inertia(),
+    ]);
     await expect(backToBackArmed, lastWatch).toBe(false);
     await waitFor(() =>
       expect(rowOf(audit)).toHaveAttribute("data-swipe", "open"),
@@ -607,7 +617,7 @@ export const TrackpadSwipes: Story = {
     // A medium, steady swipe rests open, and the tray rides attached to the
     // content's trailing edge: no gap between the row and its actions.
     const tokens = canvas.getByRole("button", { name: /^motion token audit/i });
-    await wheelTimed(tokens, fingers([2, 4, 6, 9, 7, 9, 7, 9, 7, 9, 7, 9, 7, 9, 7]));
+    await wheelSwipe(tokens, fingers([2, 4, 6, 9, 7, 9, 7, 9, 7, 9, 7, 9, 7, 9, 7]));
     await waitFor(() =>
       expect(rowOf(tokens)).toHaveAttribute("data-swipe", "open"),
     );
@@ -637,15 +647,13 @@ export const TrackpadSwipes: Story = {
     // open, held at the tray, and Archive is one press away.
     const panel = canvas.getByRole("button", { name: /^panel layout/i });
     const panelRow = rowOf(panel);
-    const deliberateArmed = await watchArmed(panelRow, () =>
-      wheelTimed(panel, [
-        ...fingers([3, 6, 9]),
-        ...Array.from({ length: 44 }, (_, index): TimedWheel => [
-          index % 2 ? 9 : 11,
-          8,
-        ]),
+    const deliberateArmed = await wheelSwipe(panel, [
+      ...fingers([3, 6, 9]),
+      ...Array.from({ length: 44 }, (_, index): TimedWheel => [
+        index % 2 ? 9 : 11,
+        8,
       ]),
-    );
+    ]);
     await expect(deliberateArmed, lastWatch).toBe(false);
     await waitFor(() =>
       expect(panelRow).toHaveAttribute("data-swipe", "open"),
