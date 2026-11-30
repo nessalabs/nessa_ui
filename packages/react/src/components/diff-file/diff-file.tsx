@@ -30,7 +30,7 @@ export type DiffFileText =
   | { state: "ready"; oldText: string | null; newText: string | null }
   | { state: "binary" }
   | { state: "tooLarge"; limit: number }
-  | { state: "error"; message: string }
+  | { state: "error"; message: string; retry?: () => void }
 
 /** `flush` stacks files edge to edge under hairlines; `card` frames each file on its own. */
 export type DiffFileVariant = "flush" | "card"
@@ -321,7 +321,21 @@ function DiffFile({
           {text.state === "tooLarge" && (
             <DiffFileNote>Too large to show here (over {formatLimit(text.limit)}).</DiffFileNote>
           )}
-          {text.state === "error" && <DiffFileNote tone="error">{text.message}</DiffFileNote>}
+          {text.state === "error" && (
+            <DiffFileNote tone="error">
+              {text.message}
+              {text.retry && (
+                <button
+                  type="button"
+                  data-slot="diff-file-retry"
+                  onClick={text.retry}
+                  className="ms-2 rounded-md px-1.5 py-0.5 font-medium text-muted-foreground outline-none transition-colors duration-150 hover:bg-foreground/7 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  Try again
+                </button>
+              )}
+            </DiffFileNote>
+          )}
           {text.state === "ready" && (
             <LazyHighlighterBoundary
               fallback={<DiffFileNote tone="error">The diff could not be loaded.</DiffFileNote>}

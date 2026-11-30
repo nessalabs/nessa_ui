@@ -95,19 +95,28 @@ export const Card: Story = {
   },
 };
 
+const onRetry = fn();
+
 export const States: Story = {
-  parameters: storyDocumentation("Loading holds a skeleton; binary, too large and failed files say so in one line."),
+  parameters: storyDocumentation(
+    "Loading holds a skeleton; binary, too large and failed files say so in one line. A failed read the host can retry offers Try again.",
+  ),
   render: () => (
     <div className="flex flex-col gap-3 py-3">
       <DiffFile path="a/loading.ts" status="modified" additions={3} deletions={1} text={{ state: "loading" }} layout="unified" open onOpenChange={() => undefined} reviewed={false} onReviewedChange={() => undefined} variant="card" />
       <DiffFile path="assets/logo.png" status="modified" additions={0} deletions={0} text={{ state: "binary" }} layout="unified" open onOpenChange={() => undefined} reviewed={false} onReviewedChange={() => undefined} variant="card" />
       <DiffFile path="data/dump.json" status="added" additions={0} deletions={0} text={{ state: "tooLarge", limit: 1048576 }} layout="unified" open onOpenChange={() => undefined} reviewed={false} onReviewedChange={() => undefined} variant="card" />
       <DiffFile path="src/gone.ts" status="deleted" additions={0} deletions={5} text={{ state: "error", message: "The file changed while it was read." }} layout="unified" open onOpenChange={() => undefined} reviewed={false} onReviewedChange={() => undefined} variant="card" />
+      <DiffFile path="src/flaky.ts" status="modified" additions={2} deletions={2} text={{ state: "error", message: "The file could not be read.", retry: onRetry }} layout="unified" open onOpenChange={() => undefined} reviewed={false} onReviewedChange={() => undefined} variant="card" />
     </div>
   ),
   play: async ({ canvasElement }) => {
+    onRetry.mockClear();
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Binary file, not shown.")).toBeVisible();
+    await expect(canvas.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+    await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await expect(onRetry).toHaveBeenCalledTimes(1);
     await expect(canvas.getByText("Too large to show here (over 1 MB).")).toBeVisible();
     await expect(canvas.getByText("The file changed while it was read.")).toBeVisible();
     await expect(canvasElement.querySelector("[data-slot=diff-file-skeleton]")).not.toBeNull();
