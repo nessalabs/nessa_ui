@@ -20,6 +20,7 @@ import {
   SheetTitle,
 } from "@nessalabs/ui"
 
+import { waitForSettled } from "./finish-story-transitions"
 import { storyDocumentation } from "./story-documentation"
 
 function SheetExample({
@@ -98,7 +99,7 @@ export const Playground: Story = {
       expect(canvas.getByRole("heading", { name: "Queued" })).toBeVisible(),
     )
     await userEvent.click(canvas.getByRole("button", { name: "Close" }))
-    await waitFor(() =>
+    await waitForSettled(canvasElement, () =>
       expect(
         canvas.queryByRole("dialog", { name: "Queued" }),
       ).not.toBeInTheDocument(),
@@ -220,13 +221,13 @@ export const ExpandToggle: Story = {
     await expect(inFlight.every((step) => step.body > 0)).toBe(true)
     await expect(inFlight.every((step) => step.bottomGap < 1)).toBe(true)
     await expect(dialog).toHaveAttribute("data-expanded", "true")
-    await waitFor(() => expect(filled()).toBe(true))
+    await waitForSettled(canvasElement, () => expect(filled()).toBe(true))
     // The settle clears the sizing it held a moment after the panel reaches
     // full height, so this waits rather than sampling on the same tick.
-    await waitFor(() => expect(panel.getAttribute("style")).toBeFalsy())
+    await waitForSettled(canvasElement, () => expect(panel.getAttribute("style")).toBeFalsy())
     await userEvent.click(canvas.getByRole("button", { name: "Minimize" }))
     await expect(dialog).toHaveAttribute("data-expanded", "false")
-    await waitFor(() => expect(filled()).toBe(false))
+    await waitForSettled(canvasElement, () => expect(filled()).toBe(false))
 
     // An animation that never settles. A document that is not being rendered
     // — a background tab, a hidden pane — never advances its timeline, so the
@@ -245,7 +246,7 @@ export const ExpandToggle: Story = {
       Element.prototype.animate = realAnimate
     }
     await userEvent.click(canvas.getByRole("button", { name: "Minimize" }))
-    await waitFor(() => expect(filled()).toBe(false))
+    await waitForSettled(canvasElement, () => expect(filled()).toBe(false))
     const grab = canvasElement.querySelector<HTMLElement>(
       "[data-slot=sheet-handle]",
     )!
@@ -285,7 +286,7 @@ export const ExpandToggle: Story = {
     )!
     // The settle clears the inline sizing it held; sampling before that lands
     // measures a panel still on its way home.
-    await waitFor(() => expect(panel.getAttribute("style")).toBeFalsy())
+    await waitForSettled(canvasElement, () => expect(panel.getAttribute("style")).toBeFalsy())
     const restingHeight = panel.getBoundingClientRect().height
     const restingBody = body.getBoundingClientRect().height
     const pressY = grab.getBoundingClientRect().top + 4
@@ -321,14 +322,14 @@ export const ExpandToggle: Story = {
       button: 0,
       clientY: 0,
     })
-    await waitFor(() => expect(filled()).toBe(false))
+    await waitForSettled(canvasElement, () => expect(filled()).toBe(false))
 
     dragGrab(1, grabY - 80)
     await expect(dialog).toHaveAttribute("data-expanded", "true")
     dragGrab(2, grabY + 80)
     await expect(dialog).toHaveAttribute("data-expanded", "false")
     dragGrab(3, grabY + 80)
-    await waitFor(() =>
+    await waitForSettled(canvasElement, () =>
       expect(
         canvas.queryByRole("dialog", { name: "Queued" }),
       ).not.toBeInTheDocument(),
@@ -355,7 +356,7 @@ export const DoneAction: Story = {
     await expect(closing).toBeInTheDocument()
     // Still covering while it plays: the panel is up until the slide ends.
     await expect(canvas.getByRole("button", { name: "Open sheet" })).toHaveAttribute("inert")
-    await waitFor(() =>
+    await waitForSettled(canvasElement, () =>
       expect(
         canvas.queryByRole("dialog", { name: "Queued" }),
       ).not.toBeInTheDocument(),
