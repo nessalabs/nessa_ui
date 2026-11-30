@@ -1,36 +1,35 @@
 export type TreePathChange = { type: "add"; path: string } | { type: "remove"; path: string; recursive?: boolean }
 
-function folders(paths: readonly string[]) {
+const isFolder = (path: string) => path.endsWith("/")
+
+export function treeFolders(paths: readonly string[]): Set<string> {
   const found = new Set<string>()
   for (const path of paths) {
     const parts = path.split("/")
-    for (let end = 1; end < parts.length; end += 1) found.add(`${parts.slice(0, end).join("/")}/`)
+    const last = isFolder(path) ? parts.length - 1 : parts.length
+    for (let end = 1; end < last + (isFolder(path) ? 1 : 0); end += 1) found.add(`${parts.slice(0, end).join("/")}/`)
   }
   return found
 }
 
 export function treePathChanges(before: readonly string[], after: readonly string[]): TreePathChange[] {
-  const next = new Set(after)
-  const previous = new Set(before)
-  const nextFolders = folders(after)
-  const goneFolders = [...folders(before)].filter((folder) => !nextFolders.has(folder))
+  const nextFiles = new Set(after.filter((path) => !isFolder(path)))
+  const previousFiles = new Set(before.filter((path) => !isFolder(path)))
+  const previousFolders = treeFolders(before)
+  const nextFolders = treeFolders(after)
+  const goneFolders = [...previousFolders].filter((folder) => !nextFolders.has(folder))
   const insideGone = (path: string) => goneFolders.some((folder) => path.startsWith(folder))
   const topGone = goneFolders.filter((folder) => !goneFolders.some((other) => other !== folder && folder.startsWith(other)))
+  const newFolders = [...nextFolders].filter((folder) => !previousFolders.has(folder))
+  const newFiles = [...nextFiles].filter((path) => !previousFiles.has(path))
+  const filled = (folder: string) =>
+    newFiles.some((path) => path.startsWith(folder)) || newFolders.some((other) => other !== folder && other.startsWith(folder))
   return [
     ...topGone.map((path): TreePathChange => ({ type: "remove", path, recursive: true })),
-    ...before
-      .filter((path) => !next.has(path) && !insideGone(path))
+    ...[...previousFiles]
+      .filter((path) => !nextFiles.has(path) && !insideGone(path))
       .map((path): TreePathChange => ({ type: "remove", path })),
-    ...after.filter((path) => !previous.has(path)).map((path): TreePathChange => ({ type: "add", path })),
+    ...newFolders.filter((folder) => !filled(folder)).map((path): TreePathChange => ({ type: "add", path })),
+    ...newFiles.map((path): TreePathChange => ({ type: "add", path })),
   ]
-}
-
-export function applyTreePathChanges(paths: readonly string[], changes: readonly TreePathChange[]): string[] {
-  let result = [...paths]
-  for (const change of changes) {
-    if (change.type === "add") result.push(change.path)
-    else if (change.recursive) result = result.filter((path) => !path.startsWith(change.path))
-    else result = result.filter((path) => path !== change.path)
-  }
-  return result
 }

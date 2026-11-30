@@ -135,7 +135,7 @@ function FileTree({
   const showSelection = React.useCallback(() => {
     const current = latest.current.selected
     applySelection(model, current)
-    if (current === null) revealed.current = null
+    if (current === null || !model.getItem(current)) revealed.current = null
     else if (revealed.current !== current && revealSelection(model, current)) revealed.current = current
   }, [model])
 
