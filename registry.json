@@ -2794,6 +2794,9 @@
           "type": "registry:ui",
           "target": "components/kanban/kanban-math.ts"
         }
+      ],
+      "dependencies": [
+        "react-dom"
       ]
     },
     {

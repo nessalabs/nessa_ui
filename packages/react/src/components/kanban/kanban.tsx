@@ -13,21 +13,31 @@ import {
   createKanbanDragStore,
   kanbanFixedOffset,
   type KanbanColumnMove,
+  type KanbanColumnSource,
   type KanbanContextValue,
   type KanbanDragState,
   type KanbanDropTarget,
+  type KanbanRefusal,
 } from "./kanban-context"
 import {
   clampKanbanNumber,
+  kanbanAcceptsVerdict,
   kanbanGapTop,
   kanbanInsertionIndex,
+  kanbanVirtualInsertionIndex,
+  type KanbanAcceptsVerdict,
   type KanbanMove,
 } from "./kanban-math"
 
 /** One board event a screen-reader announcement describes. */
 interface KanbanAnnouncement {
-  /** The moment being announced. */
-  type: "lift" | "move" | "drop" | "cancel"
+  /**
+   * The moment being announced. "refuse" is a column's `accepts` rule
+   * refusing the card with a reason, announced once each time the card
+   * enters that column; when `getAnnouncement` returns nothing for it, the
+   * reason itself is announced.
+   */
+  type: "lift" | "move" | "drop" | "cancel" | "refuse"
   /**
    * What is being moved.
    * @defaultValue "card"
@@ -41,6 +51,8 @@ interface KanbanAnnouncement {
   position: number
   /** How many positions the target column offers. */
   count: number
+  /** The refusing column's reason ("refuse" only). */
+  reason?: string
 }
 
 /** Properties accepted by the kanban board. */
@@ -82,8 +94,13 @@ interface KanbanBoardProps extends React.ComponentProps<"div"> {
 interface RegisteredKanbanColumn {
   columnId: string
   element: HTMLElement
-  /** Whether this column accepts cards dropped into it. */
-  accepts: boolean
+  /** Where the board reads the list's accepts rule and virtual layout. */
+  source: KanbanColumnSource
+}
+
+interface RegisteredKanbanColumnRoot {
+  columnId: string
+  element: HTMLElement
 }
 
 interface RegisteredKanbanCard {
@@ -95,9 +112,13 @@ interface RegisteredKanbanCard {
 /** One column's laid-out card geometry, in its own content coordinates. */
 interface KanbanColumnLayout {
   element: HTMLElement
-  cards: readonly RegisteredKanbanCard[]
+  /** The column's card ids in order, without the moved card. */
+  cardIds: readonly string[]
+  /** Measured card extents, parallel to `cardIds` (measured lists only). */
   extents: readonly { top: number; height: number }[]
   spacing: number
+  /** A virtual list's fixed geometry, or null for measured cards. */
+  virtual: { itemHeight: number; origin: number } | null
 }
 
 /**
@@ -142,6 +163,8 @@ function defaultAnnouncement(announcement: KanbanAnnouncement): string {
       return `Dropped ${announcement.cardLabel} ${announcement.kind === "column" ? "at" : "in"} ${destination}.`
     case "cancel":
       return `Movement cancelled. ${announcement.cardLabel} returned to its original position.`
+    case "refuse":
+      return announcement.reason ?? ""
   }
 }
 
@@ -154,7 +177,8 @@ function defaultAnnouncement(announcement: KanbanAnnouncement): string {
  * so any state shape works. Dragging shows a drop indicator in the hovered
  * column; a focused card lifts with Space or Enter, moves with the arrow
  * keys, drops with Space, and cancels with Escape, with every step
- * announced to screen readers.
+ * announced to screen readers. A column list's `accepts` rule decides which
+ * columns take a card; a refusal's reason is announced the same way.
  *
  * @param props - The move callback, an optional announcement builder, and
  * native container properties.
@@ -180,7 +204,7 @@ function KanbanBoard({
   const [columnDrag] = React.useState(createKanbanColumnDragStore)
   const registrationsRef = React.useRef({
     columns: new Map<string, RegisteredKanbanColumn>(),
-    columnRoots: new Map<string, RegisteredKanbanColumn>(),
+    columnRoots: new Map<string, RegisteredKanbanColumnRoot>(),
     cards: new Map<string, RegisteredKanbanCard>(),
   })
   // Column layout is read once per gesture rather than on every pointer
@@ -262,8 +286,8 @@ function KanbanBoard({
     // consumer that sorts its column normalizes the card to a position of
     // its own choosing. Focus follows the card there rather than waiting
     // forever for a coordinate that never comes.
-    const landedIndex = orderedCardsIn(pending.toColumn).findIndex(
-      (candidate) => candidate.cardId === pending.cardId,
+    const landedIndex = orderedCardsIn(pending.toColumn).indexOf(
+      pending.cardId,
     )
 
     if (
@@ -297,14 +321,49 @@ function KanbanBoard({
     [],
   )
 
+  /**
+   * The column's card ids in order. A virtual list reports its whole order,
+   * drawn or not; a plain list's order is its registered cards' document
+   * order.
+   */
   const orderedCardsIn = React.useCallback(
-    (columnId: string, excludeCardId?: string) =>
-      sortByDocumentPosition(
+    (columnId: string, excludeCardId?: string): string[] => {
+      const virtual = registrationsRef.current.columns
+        .get(columnId)
+        ?.source.virtual()
+
+      if (virtual) {
+        return virtual.cardIds.filter((cardId) => cardId !== excludeCardId)
+      }
+
+      return sortByDocumentPosition(
         [...registrationsRef.current.cards.values()].filter(
           (card) =>
             card.columnId === columnId && card.cardId !== excludeCardId,
         ),
-      ),
+      ).map((card) => card.cardId)
+    },
+    [],
+  )
+
+  /**
+   * Asks a column's accepts rule about moving a card into it. A column
+   * with no registered list has no rule to ask and refuses.
+   */
+  const verdictFor = React.useCallback(
+    (columnId: string, cardId: string, fromColumn: string): KanbanAcceptsVerdict => {
+      const registration = registrationsRef.current.columns.get(columnId)
+
+      if (!registration) {
+        return { accepted: false, reason: null }
+      }
+
+      return kanbanAcceptsVerdict(registration.source.accepts(), {
+        cardId,
+        fromColumn,
+        toColumn: columnId,
+      })
+    },
     [],
   )
 
@@ -325,12 +384,17 @@ function KanbanBoard({
   }, [])
 
   const announce = React.useCallback((event: KanbanAnnouncement) => {
+    const built = (callbacksRef.current.getAnnouncement ?? defaultAnnouncement)(
+      event,
+    )
+    // A builder written before refusals existed has no words for them;
+    // the column's own reason is still worth hearing.
+    const text = event.type === "refuse" && !built ? (event.reason ?? "") : built
+
     // The nonce guarantees a DOM mutation even when the text repeats, so
     // the live region re-fires for identical consecutive outcomes.
     setAnnouncement((previous) => ({
-      text: (callbacksRef.current.getAnnouncement ?? defaultAnnouncement)(
-        event,
-      ),
+      text,
       nonce: previous.nonce + 1,
     }))
   }, [])
@@ -355,8 +419,32 @@ function KanbanBoard({
         return null
       }
 
-      const cards = orderedCardsIn(columnId, excludeCardId)
       const spacing = parseFloat(getComputedStyle(column.element).rowGap) || 0
+      const virtual = column.source.virtual()
+
+      // A virtual list draws only part of its column, so nothing is read
+      // from card elements: every card sits at a fixed pitch, and the list
+      // already lays its cards out with the moved card removed.
+      if (virtual) {
+        const layout: KanbanColumnLayout = {
+          element: column.element,
+          cardIds: virtual.cardIds.filter((cardId) => cardId !== excludeCardId),
+          extents: [],
+          spacing,
+          virtual: { itemHeight: virtual.itemHeight, origin: virtual.origin },
+        }
+
+        measurementsRef.current.set(columnId, layout)
+
+        return layout
+      }
+
+      const cards = sortByDocumentPosition(
+        [...registrationsRef.current.cards.values()].filter(
+          (card) =>
+            card.columnId === columnId && card.cardId !== excludeCardId,
+        ),
+      )
 
       // At the instant a gesture begins, the moved card has not yet left
       // the flow — that render is still coming — so the cards below it sit
@@ -375,7 +463,8 @@ function KanbanBoard({
 
       const layout: KanbanColumnLayout = {
         element: column.element,
-        cards,
+        cardIds: cards.map((card) => card.cardId),
+        virtual: null,
         extents: cards.map((card) => {
           const top = card.element.offsetTop
 
@@ -391,7 +480,7 @@ function KanbanBoard({
 
       return layout
     },
-    [orderedCardsIn],
+    [],
   )
 
   /** Drops cached column layouts so the next read measures the DOM again. */
@@ -463,20 +552,20 @@ function KanbanBoard({
         return null
       }
 
-      const { cards, extents, spacing } = measured
-      const clamped = clampKanbanNumber(index, 0, extents.length)
+      const { cardIds, extents, spacing, virtual } = measured
+      const clamped = clampKanbanNumber(index, 0, cardIds.length)
 
       return {
         columnId,
         index: clamped,
-        gapTop: kanbanGapTop(extents, clamped, 0, spacing),
+        gapTop: virtual
+          ? virtual.origin + clamped * (virtual.itemHeight + spacing)
+          : kanbanGapTop(extents, clamped, 0, spacing),
         gapHeight: cardHeight + spacing,
         spacing,
         // Every card from the insertion point down slides away to open
         // the slot, so the space previews exactly where the card lands.
-        shiftedCardIds: new Set(
-          cards.slice(clamped).map((card) => card.cardId),
-        ),
+        shiftedCardIds: new Set(cardIds.slice(clamped)),
       }
     },
     [measureColumn],
@@ -486,7 +575,9 @@ function KanbanBoard({
    * Resolves the drop target for a card being moved, measured from the
    * card's own centre rather than the pointer. Grabbing a card near its
    * edge would otherwise mean dragging it most of its own length past a
-   * neighbour before the slot moved.
+   * neighbour before the slot moved. A column whose accepts rule refuses
+   * the card is never the target: the result names it as refusing and
+   * holds no target, so a release there cancels.
    */
   const targetUnderPointer = React.useCallback(
     (
@@ -495,7 +586,8 @@ function KanbanBoard({
       excludeCardId: string,
       cardHeight: number,
       fromColumn: string,
-    ): KanbanDropTarget | null => {
+    ): { over: KanbanDropTarget | null; refusing: KanbanRefusal | null } => {
+      const none = { over: null, refusing: null }
       const board = rootRef.current
       const boardRect = board?.getBoundingClientRect()
 
@@ -510,7 +602,7 @@ function KanbanBoard({
         clientY < boardRect.top ||
         clientY > boardRect.bottom
       ) {
-        return null
+        return none
       }
 
       // A closed column refuses arrivals but never its own card: the
@@ -525,7 +617,7 @@ function KanbanBoard({
 
         return (
           registration !== undefined &&
-          (columnId === fromColumn || registration.accepts !== false)
+          (columnId === fromColumn || registration.source.accepts() !== false)
         )
       })
       const column =
@@ -551,13 +643,26 @@ function KanbanBoard({
         )?.column
 
       if (!column) {
-        return null
+        return none
+      }
+
+      // A rule that answers per move is asked here, while the card is over
+      // its column. Unlike a closed column, a refusing one is not passed
+      // over for its neighbour: the card is plainly over it, so the drop
+      // there is refused rather than redirected.
+      const verdict = verdictFor(column.columnId, excludeCardId, fromColumn)
+
+      if (!verdict.accepted) {
+        return {
+          over: null,
+          refusing: { columnId: column.columnId, reason: verdict.reason },
+        }
       }
 
       const measured = measureColumn(column.columnId, excludeCardId)
 
       if (!measured) {
-        return null
+        return none
       }
 
       // The moved card has left the flow, so the cards after it have
@@ -565,18 +670,32 @@ function KanbanBoard({
       // then flip the order on the first pixel of travel; discounting half
       // the slot it vacated restores the familiar rule — a card displaces
       // its neighbour once it has travelled half a card past it.
-      return targetFor(
-        column.columnId,
-        kanbanInsertionIndex(
-          measured.extents,
-          contentY(measured.element, clientY) -
-            (cardHeight + measured.spacing) / 2,
+      const y =
+        contentY(measured.element, clientY) -
+        (cardHeight + measured.spacing) / 2
+
+      // A virtual list reads the index straight from its content position
+      // (scroll offset plus the pointer's place in the view), since most of
+      // its cards have no element to measure.
+      return {
+        over: targetFor(
+          column.columnId,
+          measured.virtual
+            ? kanbanVirtualInsertionIndex(
+                y,
+                measured.virtual.origin,
+                measured.virtual.itemHeight,
+                measured.spacing,
+                measured.cardIds.length,
+              )
+            : kanbanInsertionIndex(measured.extents, y),
+          excludeCardId,
+          cardHeight,
         ),
-        excludeCardId,
-        cardHeight,
-      )
+        refusing: null,
+      }
     },
-    [contentY, measureColumn, orderedColumns, targetFor],
+    [contentY, measureColumn, orderedColumns, targetFor, verdictFor],
   )
 
   const settle = React.useCallback(
@@ -589,19 +708,19 @@ function KanbanBoard({
       // making a real move look like a return to origin. The dragged card
       // still sits in its original slot, so its present index is the
       // origin in removed-space too.
-      const liveFromIndex = orderedCardsIn(state.fromColumn).findIndex(
-        (card) => card.cardId === state.cardId,
+      const liveFromIndex = orderedCardsIn(state.fromColumn).indexOf(
+        state.cardId,
       )
       const fromIndex = liveFromIndex === -1 ? state.fromIndex : liveFromIndex
 
       let over = state.over
 
-      // Released over no column at all — or over a column that closed
-      // while the gesture was in flight: the movement is abandoned.
+      // Released over no column at all — or over a column that closed, or
+      // whose rule now refuses, while the gesture was in flight: the
+      // movement is abandoned.
       if (
         over &&
-        over.columnId !== state.fromColumn &&
-        registrationsRef.current.columns.get(over.columnId)?.accepts === false
+        !verdictFor(over.columnId, state.cardId, state.fromColumn).accepted
       ) {
         over = null
       }
@@ -665,8 +784,50 @@ function KanbanBoard({
         index: over.index,
       })
     },
-    [announce, cardLabel, columnLabel, drag, orderedCardsIn],
+    [announce, cardLabel, columnLabel, drag, orderedCardsIn, verdictFor],
   )
+
+  /**
+   * Announces a refusal when the drag has just entered a refusing column:
+   * once per entry, never on each step spent inside it.
+   */
+  const announceRefusal = React.useCallback(
+    (
+      previous: KanbanRefusal | null,
+      next: KanbanRefusal | null,
+      cardId: string,
+    ) => {
+      if (
+        next === null ||
+        next.reason === null ||
+        previous?.columnId === next.columnId
+      ) {
+        return
+      }
+
+      announce({
+        type: "refuse",
+        cardLabel: cardLabel(cardId),
+        columnLabel: columnLabel(next.columnId),
+        position: 0,
+        count: 0,
+        reason: next.reason,
+      })
+    },
+    [announce, cardLabel, columnLabel],
+  )
+
+  /**
+   * Scrolls a keyboard move's target slot into view. Only a virtual list
+   * scrolls; a plain list's reveal does nothing.
+   */
+  const revealTarget = React.useCallback((over: KanbanDropTarget | null) => {
+    if (over) {
+      registrationsRef.current.columns
+        .get(over.columnId)
+        ?.source.reveal(over.gapTop, over.gapHeight)
+    }
+  }, [])
 
   /**
    * The logical-space mirror for the column axis: null on an LTR board;
@@ -1006,11 +1167,11 @@ function KanbanBoard({
       drag,
       readOnly,
       columnDrag,
-      registerColumn: (columnId, element, accepts) => {
+      registerColumn: (columnId, element, source) => {
         registrationsRef.current.columns.set(columnId, {
           columnId,
           element,
-          accepts,
+          source,
         })
         invalidateMeasurements()
 
@@ -1031,9 +1192,14 @@ function KanbanBoard({
           // column that no longer exists.
           const state = drag.get()
 
+          if (state?.refusing?.columnId === columnId && state.over?.columnId !== columnId) {
+            drag.set({ ...state, refusing: null })
+          }
+
           if (state?.over?.columnId === columnId) {
             drag.set({
               ...state,
+              refusing: null,
               over:
                 columnId === state.fromColumn
                   ? null
@@ -1051,7 +1217,6 @@ function KanbanBoard({
         registrationsRef.current.columnRoots.set(columnId, {
           columnId,
           element,
-          accepts: true,
         })
         refreshColumnTarget(columnId)
 
@@ -1152,7 +1317,7 @@ function KanbanBoard({
           }
         }
       },
-      beginPointerDrag: (cardId, columnId, clientX, clientY, origin) => {
+      beginPointerDrag: (cardId, columnId, _clientX, _clientY, origin) => {
         // One gesture owns the board at a time: a second pointer, a
         // pointer racing a keyboard lift, or a card racing a column move
         // is refused, never a hijack.
@@ -1163,8 +1328,13 @@ function KanbanBoard({
         pendingFocusRef.current = null
         pendingColumnFocusRef.current = null
 
-        const fromIndex = orderedCardsIn(columnId).findIndex(
-          (card) => card.cardId === cardId,
+        const fromIndex = orderedCardsIn(columnId).indexOf(cardId)
+        const target = targetUnderPointer(
+          origin.left + origin.width / 2,
+          origin.top + origin.height / 2,
+          cardId,
+          origin.height,
+          columnId,
         )
 
         drag.set({
@@ -1180,14 +1350,10 @@ function KanbanBoard({
 
             return element ? kanbanFixedOffset(element) : { x: 0, y: 0 }
           })(),
-          over: targetUnderPointer(
-            origin.left + origin.width / 2,
-            origin.top + origin.height / 2,
-            cardId,
-            origin.height,
-            columnId,
-          ),
+          over: target.over,
+          refusing: target.refusing,
         })
+        announceRefusal(null, target.refusing, cardId)
 
         return true
       },
@@ -1200,19 +1366,28 @@ function KanbanBoard({
 
         const deltaX = clientX - startClientX
         const deltaY = clientY - startClientY
+        const target = targetUnderPointer(
+          state.origin.left + deltaX + state.origin.width / 2,
+          state.origin.top + deltaY + state.origin.height / 2,
+          state.cardId,
+          state.origin.height,
+          state.fromColumn,
+        )
 
         drag.set({
           ...state,
           deltaX,
           deltaY,
-          over: targetUnderPointer(
-            state.origin.left + deltaX + state.origin.width / 2,
-            state.origin.top + deltaY + state.origin.height / 2,
-            state.cardId,
-            state.origin.height,
-            state.fromColumn,
-          ),
+          over: target.over,
+          // Kept by reference while it names the same column, so a drag
+          // resting inside a refusing column re-renders nothing for it.
+          refusing:
+            target.refusing?.columnId === state.refusing?.columnId &&
+            target.refusing?.reason === state.refusing?.reason
+              ? state.refusing
+              : target.refusing,
         })
+        announceRefusal(state.refusing, target.refusing, state.cardId)
       },
       endPointerDrag: (cardId) => {
         const state = drag.get()
@@ -1231,9 +1406,7 @@ function KanbanBoard({
         pendingFocusRef.current = null
         pendingColumnFocusRef.current = null
 
-        const fromIndex = orderedCardsIn(columnId).findIndex(
-          (card) => card.cardId === cardId,
-        )
+        const fromIndex = orderedCardsIn(columnId).indexOf(cardId)
         const index = Math.max(fromIndex, 0)
         const element = registrationsRef.current.cards.get(cardId)?.element
         const rect = element?.getBoundingClientRect()
@@ -1247,6 +1420,8 @@ function KanbanBoard({
           ? kanbanFixedOffset(element)
           : { x: 0, y: 0 }
 
+        const liftTarget = targetFor(columnId, index, cardId, origin.height)
+
         drag.set({
           cardId,
           fromColumn: columnId,
@@ -1256,8 +1431,10 @@ function KanbanBoard({
           deltaY: 0,
           origin,
           fixedOffset: liftOffset,
-          over: targetFor(columnId, index, cardId, origin.height),
+          over: liftTarget,
+          refusing: null,
         })
+        revealTarget(liftTarget)
         announce({
           type: "lift",
           cardLabel: cardLabel(cardId),
@@ -1300,6 +1477,7 @@ function KanbanBoard({
             (direction === "left" ? -1 : 1) * (rowMirror() === null ? 1 : -1)
           let position =
             columns.findIndex((column) => column.columnId === columnId) + step
+          let refusal: KanbanRefusal | null = null
 
           // Closed columns are walked past, exactly as the pointer path
           // skips them — the keyboard reaches the next open column or
@@ -1307,24 +1485,34 @@ function KanbanBoard({
           // column is never skipped: a closed column refuses arrivals but
           // always takes its own card back, as the pointer path and
           // settle() both allow.
+          // A column whose rule refuses this card is walked past the same
+          // way; the first reason met is kept in case nothing lies beyond.
           while (columns[position]) {
             const candidate = columns[position].columnId
-            const registration = registrationsRef.current.columns.get(candidate)
             // A column with no registered list can never be measured, so
             // the walk passes over it rather than dead-ending there —
             // exactly as the pointer path refuses it as a drop target.
-            const skip =
-              registration === undefined ||
-              (candidate !== state.fromColumn && registration.accepts === false)
+            const verdict = verdictFor(candidate, state.cardId, state.fromColumn)
 
-            if (!skip) {
+            if (verdict.accepted) {
               break
+            }
+
+            if (refusal === null && verdict.reason !== null) {
+              refusal = { columnId: candidate, reason: verdict.reason }
             }
 
             position += step
           }
 
           if (!columns[position]) {
+            // Nowhere to go. A refusing column in the way says why, once
+            // per arrival, and is marked refusing while the lift waits.
+            if (refusal !== null && state.refusing?.columnId !== refusal.columnId) {
+              drag.set({ ...state, refusing: refusal })
+              announceRefusal(state.refusing, refusal, state.cardId)
+            }
+
             return
           }
 
@@ -1350,7 +1538,8 @@ function KanbanBoard({
           return
         }
 
-        drag.set({ ...state, over })
+        drag.set({ ...state, over, refusing: null })
+        revealTarget(over)
         announce({
           type: "move",
           cardLabel: cardLabel(state.cardId),
@@ -1359,6 +1548,25 @@ function KanbanBoard({
           count: orderedCardsIn(over.columnId, state.cardId).length + 1,
         })
       },
+      refreshColumn: (columnId) => {
+        invalidateMeasurements()
+
+        // The column's order changed under an in-flight drag; the stored
+        // target describes the old order, so it re-derives against the new.
+        const state = drag.get()
+
+        if (state?.over?.columnId === columnId) {
+          drag.set({
+            ...state,
+            over: targetFor(
+              columnId,
+              state.over.index,
+              state.cardId,
+              state.origin.height,
+            ),
+          })
+        }
+      },
       dropLift: () => {
         const state = drag.get()
 
@@ -1366,7 +1574,7 @@ function KanbanBoard({
           settle(state)
         }
       },
-      beginColumnDrag: (columnId, clientX, origin) => {
+      beginColumnDrag: (columnId, _clientX, origin) => {
         // Column gestures exist only when the board can report them.
         if (
           readOnly ||
@@ -1519,6 +1727,7 @@ function KanbanBoard({
     }),
     [
       announce,
+      announceRefusal,
       cancelColumnDrag,
       cancelDrag,
       cardLabel,
@@ -1532,10 +1741,12 @@ function KanbanBoard({
       orderedCardsIn,
       orderedColumns,
       readOnly,
+      revealTarget,
       settle,
       settleColumn,
       targetFor,
       targetUnderPointer,
+      verdictFor,
     ],
   )
 
