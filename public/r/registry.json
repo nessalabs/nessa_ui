@@ -628,6 +628,22 @@
       ]
     },
     {
+      "name": "diff-lines",
+      "type": "registry:lib",
+      "title": "Diff lines",
+      "description": "Narrows a whole-file Pierre diff to the hunks that touch a line range, folding the rest into collapsed context.",
+      "dependencies": [
+        "@pierre/diffs"
+      ],
+      "files": [
+        {
+          "path": "packages/react/src/lib/diff-lines.ts",
+          "type": "registry:lib",
+          "target": "lib/diff-lines.ts"
+        }
+      ]
+    },
+    {
       "name": "size-observer",
       "type": "registry:lib",
       "title": "Size observer",
@@ -2327,7 +2343,8 @@
         "nessalabs/nessa_ui/nessa-base",
         "nessalabs/nessa_ui/utils",
         "nessalabs/nessa_ui/code-block",
-        "nessalabs/nessa_ui/shimmer"
+        "nessalabs/nessa_ui/shimmer",
+        "nessalabs/nessa_ui/diff-lines"
       ],
       "files": [
         {

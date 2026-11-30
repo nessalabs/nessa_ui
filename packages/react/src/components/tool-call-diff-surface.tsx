@@ -7,12 +7,15 @@ import { parseDiffFromFile } from "@pierre/diffs"
 import { FileDiff } from "@pierre/diffs/react"
 import type { SupportedLanguages } from "@pierre/diffs"
 
+import { narrowDiffToLines, type LineRange } from "@/lib/diff-lines"
+
 export interface ToolCallDiffSurfaceProps {
   from: string
   to: string
   name: string
   language?: string
   options: React.ComponentProps<typeof FileDiff>["options"]
+  lines?: { range: LineRange; side: "old" | "new" }
 }
 
 /**
@@ -29,15 +32,22 @@ function ToolCallDiffSurface({
   name,
   language,
   options,
+  lines,
 }: ToolCallDiffSurfaceProps) {
+  const start = lines?.range.start
+  const end = lines?.range.end
+  const side = lines?.side
   const fileDiff = React.useMemo(() => {
     const lang =
       language !== undefined ? (language as SupportedLanguages) : undefined
-    return parseDiffFromFile(
+    const whole = parseDiffFromFile(
       { name, contents: from, ...(lang !== undefined && { lang }) },
       { name, contents: to, ...(lang !== undefined && { lang }) },
     )
-  }, [from, language, name, to])
+    return start === undefined || end === undefined || side === undefined
+      ? whole
+      : narrowDiffToLines(whole, { start, end }, side)
+  }, [from, language, name, to, start, end, side])
   return <FileDiff fileDiff={fileDiff} options={options} />
 }
 

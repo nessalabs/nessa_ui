@@ -1,0 +1,115 @@
+import * as React from "react";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { DiffFile, type DiffFileProps } from "@nessalabs/ui";
+
+import { changeTexts } from "./change-review-fixtures";
+import { storyDocumentation } from "./story-documentation";
+
+const path = "src/desktop/workspace/ui/panes/split-panes.tsx";
+const text = changeTexts[path]!;
+
+function Controlled(props: Partial<DiffFileProps>) {
+  const [open, setOpen] = React.useState(true);
+  const [reviewed, setReviewed] = React.useState(false);
+  return (
+    <DiffFile
+      path={path}
+      status="modified"
+      additions={11}
+      deletions={4}
+      text={{ state: "ready", ...text }}
+      layout="unified"
+      {...props}
+      open={open}
+      onOpenChange={(next) => {
+        props.onOpenChange?.(next);
+        setOpen(next);
+      }}
+      reviewed={reviewed}
+      onReviewedChange={(next) => {
+        props.onReviewedChange?.(next);
+        setReviewed(next);
+      }}
+    />
+  );
+}
+
+const meta = {
+  title: "Content/DiffFile",
+  component: DiffFile,
+  tags: ["autodocs", "test"],
+  parameters: {
+    layout: "padded",
+    a11y: { context: { exclude: [["[data-slot=diff-file-body]"]] } },
+    docs: {
+      description: {
+        component:
+          "One changed file under the Calm header: fold, icon, path (folder muted, name bright), a status word only when the file is new, deleted, renamed or a submodule, quiet +/− counts, and Reviewed. The header sticks to its scroller on an opaque fill that also covers 4px above it. Set `--nessa-diff-file-surface` to the surface the file sits on; it defaults to the card.",
+      },
+    },
+  },
+  args: {
+    path,
+    status: "modified",
+    additions: 11,
+    deletions: 4,
+    text: { state: "ready", ...text },
+    layout: "unified",
+    open: true,
+    onOpenChange: fn(),
+    reviewed: false,
+    onReviewedChange: fn(),
+  },
+  decorators: [
+    (Story) => (
+      <div className="h-[28rem] w-[52rem] overflow-y-auto rounded-xl border border-hairline bg-card px-4">
+        <Story />
+      </div>
+    ),
+  ],
+} satisfies Meta<typeof DiffFile>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Flush: Story = {
+  parameters: storyDocumentation("The Diff mode's form: flush on the code. The header folds the file; Reviewed reports on its own."),
+  render: (args) => <Controlled onOpenChange={args.onOpenChange} onReviewedChange={args.onReviewedChange} />,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("checkbox"));
+    await expect(args.onReviewedChange).toHaveBeenCalledWith(true);
+    await expect(args.onOpenChange).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: `Fold ${path}` }));
+    await expect(args.onOpenChange).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(canvasElement.querySelector("[data-slot=diff-file-body]")).toBeNull());
+  },
+};
+
+export const Card: Story = {
+  parameters: storyDocumentation("The Guide's form: each file framed on its own, the header a shade lifted."),
+  render: () => <Controlled variant="card" status="added" path="src/desktop/workspace/model/pane-layout.ts" additions={16} deletions={0} text={{ state: "ready", ...changeTexts["src/desktop/workspace/model/pane-layout.ts"]! }} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("New")).toBeVisible();
+  },
+};
+
+export const States: Story = {
+  parameters: storyDocumentation("Loading holds a skeleton; binary, too large and failed files say so in one line."),
+  render: () => (
+    <div className="flex flex-col gap-3 py-3">
+      <DiffFile path="a/loading.ts" status="modified" additions={3} deletions={1} text={{ state: "loading" }} layout="unified" open onOpenChange={() => undefined} reviewed={false} onReviewedChange={() => undefined} variant="card" />
+      <DiffFile path="assets/logo.png" status="modified" additions={0} deletions={0} text={{ state: "binary" }} layout="unified" open onOpenChange={() => undefined} reviewed={false} onReviewedChange={() => undefined} variant="card" />
+      <DiffFile path="data/dump.json" status="added" additions={0} deletions={0} text={{ state: "tooLarge", limit: 1048576 }} layout="unified" open onOpenChange={() => undefined} reviewed={false} onReviewedChange={() => undefined} variant="card" />
+      <DiffFile path="src/gone.ts" status="deleted" additions={0} deletions={5} text={{ state: "error", message: "The file changed while it was read." }} layout="unified" open onOpenChange={() => undefined} reviewed={false} onReviewedChange={() => undefined} variant="card" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Binary file, not shown.")).toBeVisible();
+    await expect(canvas.getByText("Too large to show here (over 1 MB).")).toBeVisible();
+    await expect(canvas.getByText("The file changed while it was read.")).toBeVisible();
+    await expect(canvasElement.querySelector("[data-slot=diff-file-skeleton]")).not.toBeNull();
+  },
+};

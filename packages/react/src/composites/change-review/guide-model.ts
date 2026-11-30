@@ -1,0 +1,76 @@
+import type { ChangedFile, ChangeGuide } from "@/lib/change-types"
+
+export interface GuideFile {
+  file: ChangedFile
+  lines?: { start: number; end: number }
+}
+
+export interface GuideGroup {
+  label: string
+  files: GuideFile[]
+}
+
+export interface ShownPart {
+  kind: "core" | "smaller"
+  title: string
+  body: string
+  files: GuideFile[]
+  groups: GuideGroup[] | null
+}
+
+export interface ShownGuide {
+  overview: ChangeGuide["overview"]
+  parts: ShownPart[]
+  stale: boolean
+}
+
+export const notInGuideLabel = "Not in the guide"
+export const smallerTitle = "Smaller changes"
+
+/**
+ * The guide as the view shows it against the current file list: references
+ * to files no longer in the change are dropped, a file named twice in one
+ * part shows once, changed files the guide never names are listed under
+ * Smaller changes as "Not in the guide", and a stale guide's line ranges are
+ * ignored so whole files show.
+ */
+function shownGuide(guide: ChangeGuide, files: readonly ChangedFile[], stale: boolean): ShownGuide {
+  const byPath = new Map(files.map((file) => [file.path, file]))
+  const named = new Set<string>()
+  const resolve = (refs: readonly { path: string; lines?: { start: number; end: number } }[]) => {
+    const seen = new Set<string>()
+    const out: GuideFile[] = []
+    for (const ref of refs) {
+      const file = byPath.get(ref.path)
+      if (file === undefined || seen.has(ref.path)) continue
+      seen.add(ref.path)
+      named.add(ref.path)
+      out.push(stale || ref.lines === undefined ? { file } : { file, lines: ref.lines })
+    }
+    return out
+  }
+  const parts: ShownPart[] = guide.parts.map((part) => ({
+    kind: "core",
+    title: part.title,
+    body: part.body,
+    files: resolve(part.files),
+    groups: null,
+  }))
+  const groups: GuideGroup[] = (guide.smaller?.groups ?? [])
+    .map((group) => ({ label: group.label, files: resolve(group.files) }))
+    .filter((group) => group.files.length > 0)
+  const missing = files.filter((file) => !named.has(file.path)).map((file) => ({ file }))
+  if (missing.length > 0) groups.push({ label: notInGuideLabel, files: missing })
+  if (groups.length > 0) {
+    parts.push({
+      kind: "smaller",
+      title: smallerTitle,
+      body: guide.smaller?.summary ?? "",
+      files: groups.flatMap((group) => group.files),
+      groups,
+    })
+  }
+  return { overview: guide.overview, parts, stale }
+}
+
+export { shownGuide }

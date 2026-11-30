@@ -1,0 +1,49 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import type { ChangedFile, ChangeGuide } from "@/lib/change-types"
+import { notInGuideLabel, shownGuide } from "./guide-model"
+
+const file = (path: string): ChangedFile => ({
+  path, oldPath: null, status: "modified", additions: 1, deletions: 0, binary: false, newBlob: "n", oldBlob: "o",
+})
+const files = ["a.ts", "b.ts", "c.ts", "d.md"].map(file)
+const guide: ChangeGuide = {
+  overview: { title: "T", summary: "S", points: ["p"], flow: { unchanged: "same" } },
+  parts: [
+    { title: "One", body: "x", files: [{ path: "a.ts", lines: { start: 1, end: 3 } }, { path: "gone.ts" }, { path: "a.ts" }] },
+    { title: "Two", body: "y", files: [{ path: "b.ts" }] },
+  ],
+  smaller: { summary: "rest", groups: [{ label: "Docs", files: [{ path: "d.md" }] }, { label: "Old", files: [{ path: "gone.md" }] }] },
+}
+
+test("current guide keeps ranges, drops unknown and repeated files, lists the rest", () => {
+  const shown = shownGuide(guide, files, false)
+  assert.deepEqual(shown.parts[0]!.files.map((f) => [f.file.path, f.lines]), [["a.ts", { start: 1, end: 3 }]])
+  const smaller = shown.parts[2]!
+  assert.equal(smaller.kind, "smaller")
+  assert.deepEqual(smaller.groups!.map((g) => [g.label, g.files.map((f) => f.file.path)]), [
+    ["Docs", ["d.md"]],
+    [notInGuideLabel, ["c.ts"]],
+  ])
+  assert.deepEqual(smaller.files.map((f) => f.file.path), ["d.md", "c.ts"])
+})
+
+test("a stale guide ignores line ranges", () => {
+  assert.equal(shownGuide(guide, files, true).parts[0]!.files[0]!.lines, undefined)
+})
+
+test("every changed file shows somewhere, exactly once per part", () => {
+  const shown = shownGuide({ overview: guide.overview, parts: guide.parts }, files, false)
+  const all = new Set(shown.parts.flatMap((p) => p.files.map((f) => f.file.path)))
+  assert.deepEqual([...all].sort(), files.map((f) => f.path).sort())
+  for (const part of shown.parts) {
+    const paths = part.files.map((f) => f.file.path)
+    assert.equal(new Set(paths).size, paths.length)
+  }
+})
+
+test("no smaller part when the guide names every file and has none", () => {
+  const all: ChangeGuide = { overview: guide.overview, parts: [{ title: "All", body: "", files: files.map((f) => ({ path: f.path })) }] }
+  assert.equal(shownGuide(all, files, false).parts.length, 1)
+})
