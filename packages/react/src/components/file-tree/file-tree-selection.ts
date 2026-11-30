@@ -8,10 +8,9 @@ export function treeSelectionIntent(
   selected: string | null,
   files: ReadonlySet<string>,
 ): TreeSelectionIntent {
-  const last = treeSelection.at(-1) ?? null
-  if (last === selected && treeSelection.length <= 1) return { type: "ignore" }
-  if (last !== null && last !== selected && files.has(last)) return { type: "pick", path: last }
-  if (last === null && selected === null) return { type: "ignore" }
+  const added = treeSelection.filter((path) => path !== selected)
+  if (added.length === 1 && files.has(added[0]!)) return { type: "pick", path: added[0]! }
+  if (treeSelectionMatches(treeSelection, selected)) return { type: "ignore" }
   return { type: "restore" }
 }
 

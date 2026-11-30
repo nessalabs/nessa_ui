@@ -21,6 +21,7 @@ type Step =
   | { type: "click"; path: string }
   | { type: "add"; path: string }
   | { type: "clear" }
+  | { type: "selectAll" }
   | { type: "accepts"; value: boolean }
 
 function settle(world: World, intent: Intent): World {
@@ -47,6 +48,8 @@ function step(world: World, s: Step, intent: Intent): World {
       return settle({ ...world, tree: [...world.tree.filter((p) => p !== s.path), s.path] }, intent)
     case "clear":
       return settle({ ...world, tree: [] }, intent)
+    case "selectAll":
+      return settle({ ...world, tree: [...folders, ...files] }, intent)
     case "accepts":
       return { ...world, accepts: s.value }
   }
@@ -58,6 +61,7 @@ const steps: Step[] = [
   ...everyPath.map((path): Step => ({ type: "click", path })),
   ...everyPath.map((path): Step => ({ type: "add", path })),
   { type: "clear" },
+  { type: "selectAll" },
   { type: "accepts", value: false },
   { type: "accepts", value: true },
 ]
@@ -98,6 +102,7 @@ function invariants(before: World, s: Step, after: World): string | null {
   if (s.type === "click" && files.has(s.path) && s.path !== before.selected && newPicks.length !== 1) {
     return `a click on ${s.path} reported nothing`
   }
+  if (s.type === "selectAll" && newPicks.length > 0) return `selecting everything picked ${newPicks[0]}`
   return null
 }
 
@@ -123,4 +128,14 @@ test("negative control: reporting every change re-picks the selected file", () =
   }
   const { problem } = explore(eager, 4, invariants)
   assert.match(problem ?? "", /picked a folder|re-picked/)
+})
+
+test("negative control: taking the last selected path as the click picks a file on select all", () => {
+  const lastWins: Intent = (tree, selected, known) => {
+    const last = tree.at(-1) ?? null
+    if (last !== null && last !== selected && known.has(last)) return { type: "pick", path: last }
+    return treeSelectionIntent(tree, selected, known)
+  }
+  const { problem } = explore(lastWins, 4, invariants)
+  assert.match(problem ?? "", /selecting everything picked/)
 })

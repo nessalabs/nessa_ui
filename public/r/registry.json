@@ -668,6 +668,22 @@
       ]
     },
     {
+      "name": "use-overflows",
+      "type": "registry:lib",
+      "title": "useOverflows",
+      "description": "Whether an element's content overflows it, kept current as either changes, so a scrolling region can take focus only while it scrolls.",
+      "registryDependencies": [
+        "nessalabs/nessa_ui/size-observer"
+      ],
+      "files": [
+        {
+          "path": "packages/react/src/lib/use-overflows.ts",
+          "type": "registry:lib",
+          "target": "lib/use-overflows.ts"
+        }
+      ]
+    },
+    {
       "name": "portal-container",
       "type": "registry:lib",
       "title": "Portal container",
@@ -2904,7 +2920,7 @@
         "nessalabs/nessa_ui/nessa-base",
         "nessalabs/nessa_ui/overlay-panel",
         "nessalabs/nessa_ui/portal-container",
-        "nessalabs/nessa_ui/size-observer",
+        "nessalabs/nessa_ui/use-overflows",
         "nessalabs/nessa_ui/utils"
       ],
       "files": [

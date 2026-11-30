@@ -1,0 +1,18 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "use-overflows",
+  "title": "useOverflows",
+  "description": "Whether an element's content overflows it, kept current as either changes, so a scrolling region can take focus only while it scrolls.",
+  "registryDependencies": [
+    "nessalabs/nessa_ui/size-observer"
+  ],
+  "files": [
+    {
+      "path": "packages/react/src/lib/use-overflows.ts",
+      "content": "import * as React from \"react\"\n\nimport { observeSize } from \"@/lib/size-observer\"\n\n/**\n * Whether an element's content overflows it, kept current as either changes.\n * A scrolling region holding only text must take focus itself, or a keyboard\n * cannot scroll it: keys scroll the focused element's scrollers, and the\n * dialog's focus starts on the panel above the body.\n */\nfunction useOverflows(node: HTMLElement | null) {\n  const [overflows, setOverflows] = React.useState(false)\n  React.useLayoutEffect(() => {\n    if (!node) return\n    const measure = () => setOverflows(node.scrollHeight - node.clientHeight > 1)\n    measure()\n    return observeSize(node, measure)\n  }, [node])\n  return overflows\n}\n\nexport { useOverflows }\n",
+      "type": "registry:lib",
+      "target": "lib/use-overflows.ts"
+    }
+  ],
+  "type": "registry:lib"
+}

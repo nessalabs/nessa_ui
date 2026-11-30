@@ -12,7 +12,7 @@ import {
   usePortalContainer,
   usePortalContainerHost,
 } from "@/lib/portal-container"
-import { observeSize } from "@/lib/size-observer"
+import { useOverflows } from "@/lib/use-overflows"
 import { cn, hasContent } from "@/lib/utils"
 
 import { Button } from "../button"
@@ -58,20 +58,9 @@ export interface FocusViewProps
 type SidebarState = "shown" | "hidden" | "none"
 
 const motionClassName =
-  "duration-[260ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
+  "[transition-duration:var(--nessa-motion-duration-normal)] [transition-timing-function:var(--nessa-motion-easing-standard)]"
 
 const actionsPaddingClassName = ["pe-3", "pe-14", "pe-[5.75rem]", "pe-32"] as const
-
-function useOverflows(node: HTMLElement | null) {
-  const [overflows, setOverflows] = React.useState(false)
-  React.useLayoutEffect(() => {
-    if (!node) return
-    const measure = () => setOverflows(node.scrollHeight - node.clientHeight > 1)
-    measure()
-    return observeSize(node, measure)
-  }, [node])
-  return overflows
-}
 
 function SidebarGlyph() {
   return (
@@ -86,7 +75,7 @@ function SidebarGlyph() {
         height="10.6"
         rx="1.8"
         fill="currentColor"
-        className="origin-[4px_10px] opacity-[0.22] transition-[opacity,scale] duration-[220ms] ease-[cubic-bezier(0.32,0.72,0,1)] group-aria-[expanded=false]/sidebar-toggle:scale-x-[0.3] group-aria-[expanded=false]/sidebar-toggle:opacity-0 motion-reduce:transition-none"
+        className="origin-[4px_10px] opacity-[0.22] transition-[opacity,scale] [transition-duration:var(--nessa-motion-duration-normal)] [transition-timing-function:var(--nessa-motion-easing-standard)] group-data-[sidebar=hidden]/sidebar-toggle:scale-x-[0.3] group-data-[sidebar=hidden]/sidebar-toggle:opacity-0"
       />
     </svg>
   )
@@ -112,7 +101,7 @@ function MoreGlyph() {
 }
 
 const actionClassName =
-  "size-8 text-muted-foreground hover:text-foreground aria-pressed:bg-foreground/8 aria-pressed:text-foreground data-[state=open]:bg-foreground/8 data-[state=open]:text-foreground"
+  "size-8 text-muted-foreground hover:text-foreground data-[shown]:bg-foreground/8 data-[shown]:text-foreground data-[state=open]:bg-foreground/8 data-[state=open]:text-foreground"
 
 function FocusView({
   open,
@@ -157,20 +146,23 @@ function FocusView({
   const sidebarRef = React.useRef<HTMLDivElement | null>(null)
   const sideChatRef = React.useRef<HTMLElement | null>(null)
 
-  const keepFocusOut = (region: HTMLElement | null, fallback: HTMLElement | null) => {
-    const active = region?.ownerDocument.activeElement
-    if (region && active && region.contains(active)) fallback?.focus()
-  }
-  const toggleSidebar = () => {
-    if (!sidebar) return
-    if (!sidebar.hidden) keepFocusOut(sidebarRef.current, sidebarToggleRef.current)
-    sidebar.onHiddenChange(!sidebar.hidden)
-  }
-  const setSideChatShown = (shown: boolean) => {
-    if (!sideChat) return
-    if (!shown) keepFocusOut(sideChatRef.current, sideChatToggleRef.current)
-    sideChat.onShownChange(shown)
-  }
+  const regionsRef = React.useRef({ sidebar: sidebarState, sideChat: sideChatShown })
+  React.useLayoutEffect(() => {
+    const before = regionsRef.current
+    regionsRef.current = { sidebar: sidebarState, sideChat: sideChatShown }
+    const active = panelRef.current?.ownerDocument.activeElement ?? null
+    const lost = (region: HTMLElement | null) =>
+      region !== null && active !== null && (region.contains(active) || active === region.ownerDocument.body)
+    if (before.sidebar === "shown" && sidebarState !== "shown" && lost(sidebarRef.current)) {
+      ;(sidebarToggleRef.current ?? panelRef.current)?.focus()
+    }
+    if (before.sideChat && !sideChatShown && lost(sideChatRef.current)) {
+      ;(sideChatToggleRef.current ?? panelRef.current)?.focus()
+    }
+  }, [sidebarState, sideChatShown])
+
+  const toggleSidebar = () => sidebar?.onHiddenChange(!sidebar.hidden)
+  const setSideChatShown = (shown: boolean) => sideChat?.onShownChange(shown)
   const toggleSideChat = () => setSideChatShown(!sideChatShown)
 
   const header = (
@@ -178,12 +170,12 @@ function FocusView({
       data-slot="focus-view-header"
       className={cn(
         "flex shrink-0 flex-col gap-1 px-4 pt-[0.9375rem] pb-3",
-        !sidebar && cn("px-5 pt-5", actionsPaddingClassName[actionCount]),
+        sidebarState === "none" && cn("px-5 pt-5", actionsPaddingClassName[actionCount]),
       )}
     >
       <DialogPrimitive.Title
         data-slot="focus-view-title"
-        className={cn("m-0 truncate nessa-text-5 font-semibold text-foreground", sidebar && "ms-[2.125rem]")}
+        className={cn("m-0 truncate nessa-text-5 font-semibold text-foreground", hasToggle && "ms-[2.125rem]")}
       >
         {title}
       </DialogPrimitive.Title>
@@ -226,6 +218,7 @@ function FocusView({
             }}
             onKeyDown={(event) => {
               onKeyDown?.(event)
+              if (event.defaultPrevented || event.repeat) return
               const command = focusViewCommand(event, { sidebar: hasToggle, sideChat: sideChat !== undefined })
               if (!command) return
               event.preventDefault()
@@ -256,70 +249,6 @@ function FocusView({
                 )}
                 style={sidebar?.width ? ({ "--focus-view-sidebar-width": sidebar.width } as React.CSSProperties) : undefined}
               >
-                {sidebar ? (
-                  <div
-                    data-slot="focus-view-sidebar"
-                    className={cn(
-                      "flex min-h-0 min-w-0 flex-col overflow-hidden border-e border-hairline bg-sidebar transition-[border-color]",
-                      motionClassName,
-                      sidebarState !== "shown" && "border-e-transparent",
-                    )}
-                  >
-                    <div
-                      className={cn(
-                        "flex min-h-0 w-[var(--focus-view-sidebar-width)] flex-1 flex-col transition-[opacity,translate]",
-                        sidebarState === "shown"
-                          ? "translate-x-0 opacity-100 [transition-duration:160ms,260ms] [transition-timing-function:ease-out,cubic-bezier(0.32,0.72,0,1)]"
-                          : "-translate-x-4 opacity-0 [transition-duration:110ms,220ms] [transition-timing-function:ease-in,cubic-bezier(0.32,0.72,0,1)]",
-                        "motion-reduce:translate-x-0 motion-reduce:transition-[opacity] motion-reduce:duration-[120ms]",
-                      )}
-                    >
-                      {header}
-                      <div
-                        ref={sidebarRef}
-                        id={sidebarId}
-                        role="region"
-                        aria-label={sidebar.label}
-                        data-slot="focus-view-sidebar-content"
-                        inert={sidebarState !== "shown"}
-                        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-1 pb-3"
-                      >
-                        {sidebar.content}
-                      </div>
-                    </div>
-                  </div>
-                ) : null}
-                <div
-                  data-slot="focus-view-main"
-                  className={cn(
-                    "relative flex min-h-0 min-w-0 flex-col",
-                    hasToolbar ? "pt-2.5" : sidebar ? "pt-3" : "",
-                    !hasToolbar && hasToggle && sidebarState === "hidden" && "pt-11",
-                  )}
-                >
-                  {sidebar ? null : header}
-                  {hasToolbar ? (
-                    <div
-                      data-slot="focus-view-toolbar"
-                      className={cn(
-                        "flex min-w-0 shrink-0 items-center gap-2 ps-3 pb-2 transition-[margin-inline-start] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
-                        actionsPaddingClassName[actionCount],
-                        hasToggle && sidebarState === "hidden" && "ms-9",
-                      )}
-                    >
-                      {toolbar}
-                    </div>
-                  ) : null}
-                  <div
-                    ref={setBodyNode}
-                    data-slot="focus-view-body"
-                    data-scrolls={bodyScrolls || undefined}
-                    tabIndex={bodyScrolls ? 0 : undefined}
-                    className="min-h-0 flex-1 overflow-y-auto px-5 py-2 pb-5 outline-none focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-8"
-                  >
-                    {children}
-                  </div>
-                </div>
                 {hasToggle ? (
                   <Tooltip side="bottom" align="start">
                     <Button
@@ -329,7 +258,7 @@ function FocusView({
                       data-slot="focus-view-sidebar-toggle"
                       label={sidebar.hidden ? "Show sidebar" : "Hide sidebar"}
                       shortcut={focusViewShortcuts.toggleSidebar}
-                      aria-expanded={!sidebar.hidden}
+                      data-sidebar={sidebarState}
                       aria-controls={sidebarId}
                       onClick={toggleSidebar}
                       className={cn("group/sidebar-toggle absolute top-3 left-3 z-10", actionClassName)}
@@ -368,7 +297,7 @@ function FocusView({
                         data-slot="focus-view-side-chat-toggle"
                         label={sideChat.shown ? "Hide chat" : "Show chat"}
                         shortcut={focusViewShortcuts.toggleSideChat}
-                        aria-pressed={sideChat.shown}
+                        data-shown={sideChat.shown || undefined}
                         onClick={toggleSideChat}
                         className={actionClassName}
                       >
@@ -388,6 +317,71 @@ function FocusView({
                     </Button>
                   </DialogPrimitive.Close>
                 </div>
+                {sidebar ? (
+                  <div
+                    data-slot="focus-view-sidebar"
+                    className={cn(
+                      "flex min-h-0 min-w-0 flex-col overflow-hidden border-e border-hairline bg-sidebar transition-[border-color]",
+                      motionClassName,
+                      sidebarState !== "shown" && "border-e-transparent",
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        "flex min-h-0 w-[var(--focus-view-sidebar-width)] flex-1 flex-col transition-[opacity,translate]",
+                        sidebarState === "shown"
+                          ? "translate-x-0 opacity-100"
+                          : "-translate-x-4 opacity-0",
+                        motionClassName,
+                      )}
+                    >
+                      {sidebarState === "none" ? null : header}
+                      <div
+                        ref={sidebarRef}
+                        id={sidebarId}
+                        role="region"
+                        aria-label={sidebar.label}
+                        data-slot="focus-view-sidebar-content"
+                        inert={sidebarState !== "shown"}
+                        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-1 pb-3"
+                      >
+                        {sidebar.content}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+                <div
+                  data-slot="focus-view-main"
+                  className={cn(
+                    "relative flex min-h-0 min-w-0 flex-col",
+                    hasToolbar ? "pt-2.5" : sidebar ? "pt-3" : "",
+                    !hasToolbar && hasToggle && sidebarState === "hidden" && "pt-11",
+                  )}
+                >
+                  {sidebarState === "none" ? header : null}
+                  {hasToolbar ? (
+                    <div
+                      data-slot="focus-view-toolbar"
+                      className={cn(
+                        "flex min-w-0 shrink-0 items-center gap-2 ps-3 pb-2 transition-[margin-inline-start]",
+                        motionClassName,
+                        actionsPaddingClassName[actionCount],
+                        hasToggle && sidebarState === "hidden" && "ms-9",
+                      )}
+                    >
+                      {toolbar}
+                    </div>
+                  ) : null}
+                  <div
+                    ref={setBodyNode}
+                    data-slot="focus-view-body"
+                    data-scrolls={bodyScrolls || undefined}
+                    tabIndex={bodyScrolls ? 0 : undefined}
+                    className="min-h-0 flex-1 overflow-y-auto px-5 py-2 pb-5 outline-none focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-8"
+                  >
+                    {children}
+                  </div>
+                </div>
               </div>
               {sideChat ? (
                 <section
@@ -396,7 +390,8 @@ function FocusView({
                   aria-label={sideChat.label}
                   inert={!sideChat.shown}
                   className={cn(
-                    "flex w-[min(27.5rem,36vw)] shrink-0 flex-col overflow-hidden rounded-xl bg-background text-foreground shadow-xl ring-1 ring-hairline transition-[opacity,translate,visibility] duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:translate-x-0",
+                    "flex w-[min(27.5rem,36vw)] shrink-0 flex-col overflow-hidden rounded-xl bg-background text-foreground shadow-xl ring-1 ring-hairline transition-[opacity,translate,visibility]",
+                    motionClassName,
                     sideChat.shown
                       ? "visible translate-x-0 opacity-100"
                       : "pointer-events-none invisible absolute inset-y-0 end-0 translate-x-3 opacity-0",

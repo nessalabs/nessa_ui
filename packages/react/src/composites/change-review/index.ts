@@ -13,4 +13,4 @@ export {
 } from "./change-overview"
 export { ChangeGuideView, type ChangeGuideViewProps } from "./change-guide-view"
 export { ChangeDiffView, type ChangeDiffViewProps } from "./change-diff-view"
-export { type ChangeFolds } from "./review-shared"
+export { type ChangeFolds, type TextRequests } from "./review-shared"

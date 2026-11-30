@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, waitFor } from "storybook/test";
-import { FileIcon, FileTree } from "@nessalabs/ui";
+import { expect, fn, waitFor, within } from "storybook/test";
+import { Button, FileIcon, FileTree } from "@nessalabs/ui";
 
 import { storyDocumentation } from "./story-documentation";
 
@@ -174,5 +174,73 @@ export const Icons: Story = {
     await expect(icons.length).toBe(outputs.length + 3);
     await expect(canvasElement.querySelector("[data-icon-token=markdown]")).not.toBeNull();
     await expect(canvasElement.querySelector("[data-icon-token=react]")).not.toBeNull();
+  },
+};
+
+function PublishAndOpen() {
+  const [state, setState] = React.useState<{ paths: string[]; selected: string | null }>({
+    paths: outputs,
+    selected: null,
+  });
+  React.useEffect(() => {
+    const timer = setTimeout(
+      () => setState({ paths: [...outputs, "docs/handoff.md"], selected: "docs/handoff.md" }),
+      50,
+    );
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div className="flex h-[22rem] w-[17.5rem] flex-col">
+      <FileTree
+        paths={state.paths}
+        selected={state.selected}
+        onSelect={() => {}}
+        label="Outputs"
+        initialExpansion="closed"
+      />
+    </div>
+  );
+}
+
+export const PublishedAndOpened: Story = {
+  parameters: storyDocumentation(
+    "A file arrives and the host selects it in the same render, inside a folded folder: the tree opens the folder and shows the selected row.",
+  ),
+  render: () => <PublishAndOpen />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(row(canvasElement, "docs/handoff.md")).toHaveAttribute("data-item-selected"));
+    await expect(row(canvasElement, "docs/")).toHaveAttribute("aria-expanded", "true");
+  },
+};
+
+function KeepsFolders() {
+  const [paths, setPaths] = React.useState(outputs);
+  return (
+    <div className="flex h-[22rem] w-[17.5rem] flex-col">
+      <Button variant="outline" size="sm" onClick={() => setPaths((current) => [...current, "docs/handoff.md"])}>
+        Publish
+      </Button>
+      <FileTree paths={paths} selected="docs/release-notes.md" onSelect={() => {}} label="Outputs" />
+    </div>
+  );
+}
+
+export const PublishKeepsFolders: Story = {
+  parameters: storyDocumentation(
+    "A new file arrives while the person has folded a folder: the folder stays folded, the selected row stays in view, and the new file appears.",
+  ),
+  render: () => <KeepsFolders />,
+  play: async ({ canvasElement }) => {
+    const images = await waitFor(() => {
+      const found = row(canvasElement, "images/");
+      expect(found).toHaveAttribute("aria-expanded", "true");
+      return found!;
+    });
+    images.click();
+    await waitFor(() => expect(row(canvasElement, "images/")).toHaveAttribute("aria-expanded", "false"));
+    within(canvasElement).getByRole("button", { name: "Publish" }).click();
+    await waitFor(() => expect(row(canvasElement, "docs/handoff.md")).not.toBeNull());
+    await expect(row(canvasElement, "images/")).toHaveAttribute("aria-expanded", "false");
+    await expect(row(canvasElement, "docs/release-notes.md")).toHaveAttribute("data-item-selected");
   },
 };

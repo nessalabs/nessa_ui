@@ -1357,6 +1357,17 @@ export {
   type FocusViewSideChat,
 } from "./components/focus-view"
 export {
+  FileBrowser,
+  activateFileTab,
+  closeFileTab,
+  openFileTab,
+  pruneFileTabs,
+  type FileBrowserFile,
+  type FileBrowserFrame,
+  type FileBrowserProps,
+  type FileTabs,
+} from "./composites/file-browser"
+export {
   DiffCounts,
   DiffFile,
   DiffFileHeader,
@@ -1382,4 +1393,5 @@ export {
   type ChangesViewHandle,
   type ChangesViewProps,
   type ChangeTotals,
+  type TextRequests,
 } from "./composites/change-review"
