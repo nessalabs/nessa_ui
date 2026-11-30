@@ -12,32 +12,13 @@ import {
   usePortalContainer,
   usePortalContainerHost,
 } from "@/lib/portal-container"
-import { observeSize } from "@/lib/size-observer"
+import { useOverflows } from "@/lib/use-overflows"
 import { cn, hasContent } from "@/lib/utils"
 
 import { Button } from "./button"
 
 /** How wide a dialog may grow before it stops and centers; `full` fills the window. */
 type DialogSize = "sm" | "md" | "lg" | "full"
-
-/**
- * Whether an element's content overflows it, kept current as either changes.
- * A scrolling region holding only text must take focus itself, or a keyboard
- * cannot scroll it: keys scroll the focused element's scrollers, and the
- * dialog's focus starts on the panel above the body.
- */
-function useOverflows(node: HTMLElement | null) {
-  const [overflows, setOverflows] = React.useState(false)
-  React.useLayoutEffect(() => {
-    if (!node) return
-    // The 1px tolerance keeps a fractional content height from minting a
-    // tab stop on a body that cannot actually scroll.
-    const measure = () => setOverflows(node.scrollHeight - node.clientHeight > 1)
-    measure()
-    return observeSize(node, measure)
-  }, [node])
-  return overflows
-}
 
 const sizeClassName: Record<DialogSize, string> = {
   sm: "max-w-sm",

@@ -1326,3 +1326,34 @@ export {
   type TerminalSize,
   type TerminalStyle,
 } from "./components/terminal"
+export { type ChangedFile, type ChangedStatus } from "./lib/change-types"
+export {
+  FileIcon,
+  FileTree,
+  fileIconFor,
+  fileIconHue,
+  type FileIconHue,
+  type FileIconProps,
+  type FileTreeProps,
+  type FileTreeStatus,
+} from "./components/file-tree"
+export {
+  FocusView,
+  focusViewCommand,
+  focusViewShortcuts,
+  type FocusViewCommand,
+  type FocusViewProps,
+  type FocusViewSidebar,
+  type FocusViewSideChat,
+} from "./components/focus-view"
+export {
+  FileBrowser,
+  activateFileTab,
+  closeFileTab,
+  openFileTab,
+  pruneFileTabs,
+  type FileBrowserFile,
+  type FileBrowserFrame,
+  type FileBrowserProps,
+  type FileTabs,
+} from "./composites/file-browser"

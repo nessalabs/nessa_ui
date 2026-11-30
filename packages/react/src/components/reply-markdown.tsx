@@ -242,6 +242,7 @@ interface DrawContext {
   renderFence: ((fence: ReplyFence) => React.ReactNode | undefined) | undefined
   /** Prefixed to footnote ids, so two replies on one page do not collide. */
   idPrefix: string
+  taskLabel?: string
 }
 
 function textOf(node: ReplyNode): string {
@@ -573,6 +574,16 @@ function drawElement(
     if (content.length === 1 && isDisplayMath(content[0]))
       return drawMath(content[0], key, true)
   }
+  if (tag === "li") {
+    const isBox = (child: ReplyNode) => typeof child !== "string" && child.tag === "input"
+    const holdsBox = element.children.some(
+      (child) => isBox(child) || (typeof child !== "string" && child.tag === "p" && child.children.some(isBox)),
+    )
+    const own = element.children.filter(
+      (child) => typeof child === "string" || (child.tag !== "ul" && child.tag !== "ol"),
+    )
+    context = { ...context, taskLabel: holdsBox ? own.map(textOf).join("").trim() : undefined }
+  }
   const props = propsOf(element, context)
   const Host = context.components?.[tag]
   if (tag === "input")
@@ -582,6 +593,7 @@ function drawElement(
         type="checkbox"
         disabled
         readOnly
+        aria-label={context.taskLabel || undefined}
         checked={"checked" in element.attrs}
       />
     )

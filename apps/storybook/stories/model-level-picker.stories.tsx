@@ -214,11 +214,11 @@ export const StarsSearchAndKeys: Story = {
     await expect(within(dialog).getAllByRole("option")).toHaveLength(3)
     await expect(first).toHaveFocus()
     await expect(within(first).getByRole("button", { name: "Star Studio Large 5" })).toHaveAttribute("aria-pressed", "false")
-    await expect(within(first).getByRole("button", { name: "Star Studio Large 5" })).toBeVisible()
+    await waitFor(() => expect(within(first).getByRole("button", { name: "Star Studio Large 5" })).toBeVisible())
     await expect(within(dialog).getByRole("button", { name: "Starred" })).toHaveTextContent("2")
     // Starred again, it is back as it was; unstarred by pointer, it stays too.
     await userEvent.keyboard("s")
-    await expect(within(first).getByRole("button", { name: "Unstar Studio Large 5" })).toBeVisible()
+    await waitFor(() => expect(within(first).getByRole("button", { name: "Unstar Studio Large 5" })).toBeVisible())
     await userEvent.click(within(first).getByRole("button", { name: "Unstar Studio Large 5" }))
     await expect(within(dialog).getAllByRole("option")).toHaveLength(3)
     // A model starred from a search on Starred can be unstarred there and
