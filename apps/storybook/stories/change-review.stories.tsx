@@ -354,7 +354,6 @@ export const Reveal: Story = {
         const atBottom = view.scrollTop >= view.scrollHeight - view.clientHeight - 1;
         expect(Math.abs(offset - 4) <= 1 || (atBottom && offset >= 4)).toBe(true);
       },
-      { timeout: 3000 },
     );
     await expect(target).toHaveAttribute("data-open", "true");
   },
