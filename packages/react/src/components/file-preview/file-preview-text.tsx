@@ -16,7 +16,7 @@ import type { FilePreviewRendererProps } from "./file-preview-context"
  * highlighting from their extension for free.
  */
 function FilePreviewText({ file }: FilePreviewRendererProps) {
-  const state = useFileText(file.src)
+  const state = useFileText(file)
   if (state.status === "loading") return <FilePreviewTextLoading />
   if (state.status === "error") {
     return <FilePreviewFallback message="File contents failed to load" />
