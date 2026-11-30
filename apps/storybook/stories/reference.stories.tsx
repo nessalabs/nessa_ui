@@ -17,6 +17,7 @@ import {
   silenceResizeObserver,
 } from "./size-observer-harness"
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 const investorLetter: ReferenceSource = {
   title: "Stripe Investor Letter",
@@ -214,10 +215,12 @@ export const MultipleSources: Story = {
     const next = portal.getByRole("button", { name: "Next source" })
     await expect(previous).toBeDisabled()
     await userEvent.click(next)
-    await expect(portal.getByText("2 / 2")).toBeVisible()
-    await expect(
-      portal.getByText("Embedded Finance Market Report"),
-    ).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(portal.getByText("2 / 2")).toBeVisible(),
+    )
+    await waitForSettled(canvasElement, () =>
+      expect(portal.getByText("Embedded Finance Market Report")).toBeVisible(),
+    )
     // Paging to a shorter quote must not change the card's silhouette.
     await expect(card.getBoundingClientRect().height).toBe(heightBefore)
     await expect(next).toBeDisabled()

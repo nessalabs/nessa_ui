@@ -555,7 +555,6 @@ export const MarkdownStreaming: Story = {
           canvas.getByRole("heading", { name: "Reconciling the Q3 numbers" }),
         ).toBeInTheDocument()
       },
-      { timeout: 4000 },
     )
     await waitFor(
       () => {

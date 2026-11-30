@@ -26,6 +26,7 @@ import { FileSearch } from "lucide-react";
 
 import { SearchIcon } from "./icons/nucleo";
 import { storyDocumentation } from "./story-documentation";
+import { waitForSettled } from "./finish-story-transitions";
 
 const explored = formatAgentActivitySummary({ files: 3, searches: 2 });
 const thought = formatAgentThoughtSummary(1);
@@ -170,7 +171,9 @@ export const Playground: Story = {
     );
     await expect(canvas.queryByRole("button", { name: /read/i })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: thought }));
-    await expect(canvas.getByRole("dialog", { name: thought })).toBeVisible();
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("dialog", { name: thought })).toBeVisible(),
+    );
     await waitFor(() => expect(canvas.getByText(thoughtDetail)).toBeVisible());
     await expect(canvas.queryByRole("button", { name: /read/i })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Done" }));
@@ -321,9 +324,9 @@ export const LiveAndCard: Story = {
       canvas.queryByRole("button", { name: /searching composer/i }),
     ).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: /exploring/i }));
-    await expect(
-      canvas.getByRole("dialog", { name: "Exploring…" }),
-    ).toBeVisible();
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("dialog", { name: "Exploring…" })).toBeVisible(),
+    );
     await waitFor(() =>
       expect(
         canvas.getByRole("button", { name: /searching composer/i }),
@@ -396,7 +399,9 @@ export const Inline: Story = {
     await expect(cue).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(cue);
     await expect(cue).toHaveAttribute("aria-expanded", "true");
-    await expect(canvas.getByText("Read split-view-math.ts")).toBeVisible();
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText("Read split-view-math.ts")).toBeVisible(),
+    );
     // The chevron settles turned down, not merely on its way there.
     const chevron = cue.querySelector("svg:last-child")!;
     // The turn is a transition, which advances only as the page draws frames;

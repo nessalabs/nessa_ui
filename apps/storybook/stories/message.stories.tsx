@@ -34,6 +34,7 @@ import {
 } from "lucide-react"
 
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 
 const avatarImage = `data:image/svg+xml,${encodeURIComponent(
@@ -319,9 +320,9 @@ export const ActionsAndEditing: Story = {
     // Copy confirms by swapping to a check. The copied state lands only
     // after the async clipboard write settles, so the query must retry.
     await userEvent.click(copyAction)
-    await expect(
-      await canvas.findByRole("button", { name: "Copied" }),
-    ).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("button", { name: "Copied" })).toBeVisible(),
+    )
     // Edit swaps the bubble for a prefilled composer.
     await userEvent.click(canvas.getByRole("button", { name: "Edit message" }))
     const editor = canvas.getByRole("textbox", { name: "Edit message" })
@@ -331,18 +332,18 @@ export const ActionsAndEditing: Story = {
     // Cancel restores the original bubble unchanged.
     await userEvent.type(editor, " Really?")
     await userEvent.click(canvas.getByRole("button", { name: "Cancel" }))
-    await expect(
-      canvas.getByText("Do we have all our changes pushed to GitHub?"),
-    ).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText("Do we have all our changes pushed to GitHub?")).toBeVisible(),
+    )
     // Send commits the edited text.
     await userEvent.click(canvas.getByRole("button", { name: "Edit message" }))
     const reopened = canvas.getByRole("textbox", { name: "Edit message" })
     await userEvent.clear(reopened)
     await userEvent.type(reopened, "Is everything on this branch on GitHub?")
     await userEvent.click(canvas.getByRole("button", { name: "Send" }))
-    await expect(
-      canvas.getByText("Is everything on this branch on GitHub?"),
-    ).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText("Is everything on this branch on GitHub?")).toBeVisible(),
+    )
     await expect(
       canvas.queryByRole("textbox", { name: "Edit message" }),
     ).not.toBeInTheDocument()
@@ -592,7 +593,9 @@ export const WithAttachments: Story = {
     await expect(previous).toBeEnabled()
     // Clicking the tile runs the host's own handler.
     await userEvent.click(pdfTile)
-    await expect(canvas.getByText("Opened q3-report.pdf")).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText("Opened q3-report.pdf")).toBeVisible(),
+    )
     // The last attachment disables next.
     await userEvent.click(
       canvas.getByRole("button", { name: "Next attachment" }),

@@ -94,7 +94,9 @@ export const Playground: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole("button", { name: "Open sheet" }))
     const dialog = canvas.getByRole("dialog", { name: "Queued" })
-    await expect(dialog).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(dialog).toBeVisible(),
+    )
     await waitFor(() =>
       expect(canvas.getByRole("heading", { name: "Queued" })).toBeVisible(),
     )
@@ -346,7 +348,9 @@ export const DoneAction: Story = {
     if (!canvasElement.ownerDocument.defaultView?.navigator.webdriver) return
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole("button", { name: "Open sheet" }))
-    await expect(canvas.getByRole("dialog", { name: "Queued" })).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("dialog", { name: "Queued" })).toBeVisible(),
+    )
     const closing = canvas.getByRole("dialog", { name: "Queued" })
     await userEvent.click(canvas.getByRole("button", { name: "Done" }))
     // The sheet outlives its own dismissal: the panel slides out before the

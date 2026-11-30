@@ -13,6 +13,7 @@ import {
   settleMeasurements,
 } from "./size-observer-harness"
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 const meta = {
   title: "Primitives/SegmentedControl",
@@ -392,7 +393,9 @@ export const GlassFollowsItsOptions: Story = {
 
     const before = lensOf().getBoundingClientRect().left
     await userEvent.click(canvas.getByRole("button", { name: "Add option" }))
-    await expect(canvas.getByRole("button", { name: "Hour" })).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("button", { name: "Hour" })).toBeVisible(),
+    )
     await waitFor(async () => {
       await expect(lensOf().getBoundingClientRect().left).not.toBeCloseTo(
         before,

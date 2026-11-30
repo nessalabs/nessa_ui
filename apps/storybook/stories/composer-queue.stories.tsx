@@ -24,6 +24,7 @@ import {
 import { Mic, Plus } from "lucide-react"
 
 import { storyDocumentation } from "./story-documentation"
+import { waitForSettled } from "./finish-story-transitions"
 
 function QueueExample({ withComposer = false }: { withComposer?: boolean }) {
   const [items, setItems] = React.useState([
@@ -152,12 +153,16 @@ export const PendingMessages: Story = {
       ),
     )
     await userEvent.keyboard("{ArrowDown}{Enter}")
-    await expect(canvas.getByText("Pending messages reordered")).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText("Pending messages reordered")).toBeVisible(),
+    )
     await expect(canvas.getAllByRole("listitem")[0]).toHaveTextContent(
       "Then verify the compact layout",
     )
     await userEvent.click(canvas.getAllByRole("button", { name: /^steer /i })[0]!)
-    await expect(canvas.getByText(/Steering:/)).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByText(/Steering:/)).toBeVisible(),
+    )
     await userEvent.click(
       canvas.getAllByRole("button", { name: /^remove /i })[0]!,
     )
@@ -341,7 +346,9 @@ export const QueuedSheet: Story = {
     if (!canvasElement.ownerDocument.defaultView?.navigator.webdriver) return
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole("button", { name: "Queued 2" }))
-    await expect(canvas.getByRole("dialog", { name: "Queued" })).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("dialog", { name: "Queued" })).toBeVisible(),
+    )
     await waitFor(() =>
       expect(
         canvas.getByText(
@@ -374,6 +381,8 @@ export const QueuedSheet: Story = {
     )
     await userEvent.click(canvas.getAllByRole("button", { name: /^remove /i })[0]!)
     await userEvent.click(canvas.getByRole("button", { name: "Done" }))
-    await expect(canvas.getByRole("button", { name: "Queued 1" })).toBeVisible()
+    await waitForSettled(canvasElement, () =>
+      expect(canvas.getByRole("button", { name: "Queued 1" })).toBeVisible(),
+    )
   },
 }

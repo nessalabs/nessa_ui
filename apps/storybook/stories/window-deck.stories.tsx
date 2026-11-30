@@ -485,7 +485,6 @@ export const ControlledWithACustomKeymap: Story = {
 
         expect(offset).toBeLessThan(4)
       },
-      { timeout: 3000 },
     )
     await waitFor(() =>
       expect(deck!.querySelector("[data-settling]")).toBeNull(),
@@ -769,7 +768,6 @@ export const RapidToggling: Story = {
           Math.abs(paneBox.left + paneBox.width / 2 - (box.left + box.width / 2)),
         ).toBeLessThan(4)
       },
-      { timeout: 3000 },
     )
     await waitFor(() => expect(deck.querySelector("[data-settling]")).toBeNull())
   },
@@ -928,7 +926,6 @@ export const DeferredHostUpdates: Story = {
     // arrived in a later commit than the close did.
     await waitFor(
       () => expect(viewport).not.toHaveAttribute("data-settling"),
-      { timeout: 3000 },
     )
     await waitFor(() => {
       const rail = deck.querySelector<HTMLElement>(
