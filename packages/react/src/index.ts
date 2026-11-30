@@ -1326,3 +1326,14 @@ export {
   type TerminalSize,
   type TerminalStyle,
 } from "./components/terminal"
+export { type ChangedFile, type ChangedStatus } from "./lib/change-types"
+export {
+  FileIcon,
+  FileTree,
+  fileIconFor,
+  fileIconHue,
+  type FileIconHue,
+  type FileIconProps,
+  type FileTreeProps,
+  type FileTreeStatus,
+} from "./components/file-tree"

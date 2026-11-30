@@ -130,6 +130,19 @@
   /* Notification wash tints, separate from market and diff semantics. */
   --nessa-notification-error: oklch(0.65 0.13 20);
   --nessa-notification-success: oklch(0.62 0.10 155);
+  --nessa-file-icon-blue: #1a85d4;
+  --nessa-file-icon-cyan: #1ca1c7;
+  --nessa-file-icon-gray: #84848a;
+  --nessa-file-icon-green: #199f43;
+  --nessa-file-icon-indigo: #693acf;
+  --nessa-file-icon-mauve: #594c5b;
+  --nessa-file-icon-orange: #d47628;
+  --nessa-file-icon-pink: #d32a61;
+  --nessa-file-icon-purple: #a631be;
+  --nessa-file-icon-red: #d52c36;
+  --nessa-file-icon-teal: #17a5af;
+  --nessa-file-icon-vermilion: #ff8c5b;
+  --nessa-file-icon-yellow: #d5a910;
   /* The closing-ring trio, in the register people already read as activity:
      energy, effort, uprightness. This is a named set of roles, not three
      slots borrowed from the categorical ramp — see
@@ -298,6 +311,19 @@
   --nessa-chart-label-ink: oklch(0.205 0 0);
   --nessa-notification-error: oklch(0.76 0.12 20);
   --nessa-notification-success: oklch(0.76 0.11 155);
+  --nessa-file-icon-blue: #69b1ff;
+  --nessa-file-icon-cyan: #68cdf2;
+  --nessa-file-icon-gray: #adadb1;
+  --nessa-file-icon-green: #5ecc71;
+  --nessa-file-icon-indigo: #9d6afb;
+  --nessa-file-icon-mauve: #79697b;
+  --nessa-file-icon-orange: #ffa359;
+  --nessa-file-icon-pink: #ff678d;
+  --nessa-file-icon-purple: #d568ea;
+  --nessa-file-icon-red: #ff6762;
+  --nessa-file-icon-teal: #64d1db;
+  --nessa-file-icon-vermilion: #d5512f;
+  --nessa-file-icon-yellow: #ffd452;
   --nessa-activity-ring-1: oklch(0.66 0.225 17);
   --nessa-activity-ring-1-ink: oklch(0.72 0.17 17);
   --nessa-activity-ring-2: oklch(0.87 0.225 131);
