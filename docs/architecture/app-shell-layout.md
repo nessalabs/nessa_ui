@@ -118,6 +118,16 @@ hit strip around it.
 with one hairline separator between them, for shells that want the region
 to read as a single continuous surface.
 
+## Inset content panel
+
+A window whose chrome (a sidebar, a tab strip) sits on the frame puts its
+main content in one `.nessa-inset-panel`: a `--panel` sheet with rounded
+corners, a single `--hairline` rim, and clipped content. The chrome is not
+ruled off with its own border; the space between the frame and the sheet
+is the separation. A child keeps square edges of its own, because the sheet
+clips it to its radius. Nest no second rim inside it: a strip under tabs or a
+pane's own outline doubles the line the sheet already draws.
+
 ## Dragging panes
 
 Set `paneGrabber` to render an `AppShellPaneGrabber` on each pane's top

@@ -20,6 +20,10 @@
   /* A line that only separates: a divider, a panel's edge, a card's rim.
      Faint on purpose; a control's outline people must see stays --border. */
   --hairline: oklch(0 0 0 / 8%);
+  /* The surface a window's main content sits on when it is inset from the
+     frame around it: one step off the background, so the content reads as
+     one sheet without a border doing the work. */
+  --panel: oklch(1 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.556 0 0);
   --sidebar: oklch(0.985 0 0);
@@ -268,6 +272,7 @@
   --border: oklch(1 0 0 / 35%);
   /* Decoration, not a required boundary, so it need not clear 3:1. */
   --hairline: oklch(1 0 0 / 9%);
+  --panel: oklch(0.178 0 0);
   --input: oklch(1 0 0 / 38%);
   /* Focus rings are drawn at 40% opacity, so the ring token has to be bright
      enough that 40% of it still clears 3:1 against the darkest surface it
@@ -545,6 +550,7 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-hairline: var(--hairline);
+  --color-panel: var(--panel);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);

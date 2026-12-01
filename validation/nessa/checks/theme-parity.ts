@@ -84,6 +84,12 @@ const scaleCss = {
       "font-weight": "400",
       "font-variant-numeric": "tabular-nums",
     },
+    ".nessa-inset-panel": {
+      "background": "var(--panel)",
+      "border": "1px solid var(--hairline)",
+      "border-radius": "var(--radius-lg)",
+      "overflow": "clip",
+    },
     "@media (width >= 48rem)": {
       ".nessa-text-input": { "font-size": "var(--_nessa-font-size-4)" },
       ".nessa-text-input-2": { "font-size": "var(--_nessa-font-size-2)" },
