@@ -29,7 +29,7 @@ const panelClassName =
 
 export const Underline: Story = {
   parameters: storyDocumentation(
-    "The default presentation: a rule under the whole strip that the selected tab overdraws, so the indicator reads as part of one continuous line. Each tab takes an optional leading icon and a trailing badge for a count. The play test proves the roles and roving focus are real — one tab stop for the whole list, arrow keys move and select, and the selected tab is the only one with tabindex 0.",
+    "The default presentation: a rule under the whole strip that the selected tab overdraws, so the indicator reads as part of one continuous line. Each tab takes an optional leading icon and a trailing badge for a count, set in the kit's count type, and a count of 0 still shows. The play test proves the roles and roving focus are real — one tab stop for the whole list, arrow keys move and select, and the selected tab is the only one with tabindex 0.",
   ),
   render: () => (
     <Tabs defaultValue="inbox" className="w-96">
@@ -40,7 +40,7 @@ export const Underline: Story = {
         <TabsTrigger value="running" icon={<Sparkles />} badge="3">
           Running
         </TabsTrigger>
-        <TabsTrigger value="archived" icon={<MessageSquare />}>
+        <TabsTrigger value="archived" icon={<MessageSquare />} badge={0}>
           Archived
         </TabsTrigger>
       </TabsList>
@@ -77,6 +77,14 @@ export const Underline: Story = {
     await expect(
       inbox.querySelector('[data-slot="tabs-trigger-badge"]')!.textContent,
     ).toBe("12")
+    // A count of zero is a count, not an empty slot.
+    const archivedBadge = canvas
+      .getByRole("tab", { name: /Archived/ })
+      .querySelector<HTMLElement>('[data-slot="tabs-trigger-badge"]')
+    await expect(archivedBadge?.textContent).toBe("0")
+    await expect(getComputedStyle(archivedBadge!).fontVariantNumeric).toBe(
+      "tabular-nums",
+    )
     // The icon is decorative: its wrapper carries aria-hidden, so the tab's
     // name stays the label plus its count.
     await expect(inbox.querySelector("svg")!.parentElement).toHaveAttribute(
@@ -121,7 +129,7 @@ export const Underline: Story = {
 
 export const Pill: Story = {
   parameters: storyDocumentation(
-    "The pill presentation: the same bordered strip SegmentedControl renders, from the same recipe and agreeing with it on the selected treatment — the two read as one control, so they must not diverge. Use Tabs when the strip swaps a panel and SegmentedControl when it toggles a setting. The tabs share the width equally.",
+    "The pill presentation: the same tinted track SegmentedControl renders, from the same recipe and agreeing with it on the selected treatment — the two read as one control, so they must not diverge. Use Tabs when the strip swaps a panel and SegmentedControl when it toggles a setting. The tabs share the width equally.",
   ),
   render: () => (
     <Tabs defaultValue="threads" className="w-80">
@@ -146,18 +154,15 @@ export const Pill: Story = {
     const files = canvas.getByRole("tab", { name: "Files" })
     await userEvent.click(files)
     await expect(files).toHaveAttribute("aria-selected", "true")
-    // The selected chip paints the same surface SegmentedControl's does, and
-    // the rest stay transparent — asserted against the token rather than
-    // merely against a sibling, which `hover:bg-accent` alone could satisfy.
+    // The selected chip is raised on the same surface SegmentedControl's is,
+    // and the rest stay transparent.
     const pins = canvas.getByRole("tab", { name: "Pins" })
-    const secondary = getComputedStyle(canvasElement.ownerDocument.body)
-      .getPropertyValue("--color-secondary")
-      .trim()
-    await expect(secondary).not.toBe("")
-    await expect(getComputedStyle(files).backgroundColor).not.toBe(
-      "rgba(0, 0, 0, 0)",
-    )
-    await expect(getComputedStyle(pins).backgroundColor).toBe("rgba(0, 0, 0, 0)")
+    await waitFor(async () => {
+      await expect(getComputedStyle(files).backgroundColor).not.toBe(
+        "rgba(0, 0, 0, 0)",
+      )
+      await expect(getComputedStyle(pins).backgroundColor).toBe("rgba(0, 0, 0, 0)")
+    })
   },
 }
 

@@ -1,7 +1,15 @@
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, userEvent, within } from "storybook/test"
-import { Button } from "@nessalabs/ui"
+import {
+  Button,
+  SegmentedControl,
+  SegmentedControlOption,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@nessalabs/ui"
 import { ArrowRight, ChevronDown, Plus } from "lucide-react"
 
 import { stateStyle } from "./state-style"
@@ -339,6 +347,71 @@ export const PressScale: Story = {
     await expect(stateStyle(drops, ":active", "scale")).toBeNull()
     await expect(stateStyle(shrinks, ":active", "scale")).toBe("0.97")
     await expect(stateStyle(shrinks, ":active", "--tw-translate-y")).toBe("0px")
+  },
+}
+
+export const DisabledInverse: Story = {
+  parameters: storyDocumentation(
+    "A disabled `inverse` button keeps its own foreground fill and dims the whole button to 40%, a step further than the other variants' 50%: a solid fill at half strength still reads as a live grey button. The play test proves the fill is the enabled one and reads each opacity.",
+  ),
+  render: () => (
+    <div className="flex gap-2">
+      <Button size="30" variant="inverse">Create issue</Button>
+      <Button size="30" variant="inverse" disabled>Send</Button>
+      <Button size="30" variant="tinted" disabled>Cancel</Button>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const live = canvas.getByRole("button", { name: "Create issue" })
+    const off = canvas.getByRole("button", { name: "Send" })
+    const tinted = canvas.getByRole("button", { name: "Cancel" })
+    await expect(off).toBeDisabled()
+    await expect(getComputedStyle(off).backgroundColor).toBe(getComputedStyle(live).backgroundColor)
+    await expect(getComputedStyle(off).opacity).toBe("0.4")
+    await expect(getComputedStyle(tinted).opacity).toBe("0.5")
+  },
+}
+
+/** The computed `user-select`, read through WebKit's prefixed name where the standard one is absent. */
+function userSelectOf(element: Element) {
+  const style = getComputedStyle(element) as CSSStyleDeclaration & { webkitUserSelect?: string }
+  return style.userSelect || style.webkitUserSelect || ""
+}
+
+export const LabelsAreNotSelectable: Story = {
+  // WebKit is the engine the desktop app runs in, and it reads the prefixed property.
+  tags: ["cross-engine"],
+  parameters: storyDocumentation(
+    "A pressable control's label is not text to select: a double-click or a drag across a button would otherwise paint a selection over the label, which a window shows in its inactive selection colour until it is focused. Button, every option built on it, and a tab set `user-select: none`. The play test reads it on each.",
+  ),
+  render: () => (
+    <div className="flex flex-col items-start gap-3">
+      <Button size="30" variant="inverse">New issue</Button>
+      <SegmentedControl aria-label="Show" defaultValue="comments">
+        <SegmentedControlOption value="comments">Comments</SegmentedControlOption>
+        <SegmentedControlOption value="activity">Activity</SegmentedControlOption>
+      </SegmentedControl>
+      <Tabs defaultValue="active">
+        <TabsList aria-label="Issues">
+          <TabsTrigger value="active" badge={3}>Active</TabsTrigger>
+          <TabsTrigger value="done">Done</TabsTrigger>
+        </TabsList>
+        <TabsContent value="active">Three open.</TabsContent>
+        <TabsContent value="done">None yet.</TabsContent>
+      </Tabs>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const controls = [
+      canvas.getByRole("button", { name: "New issue" }),
+      canvas.getByRole("button", { name: "Comments" }),
+      canvas.getByRole("tab", { name: /Active/ }),
+    ]
+    for (const control of controls) {
+      await expect(userSelectOf(control)).toBe("none")
+    }
   },
 }
 

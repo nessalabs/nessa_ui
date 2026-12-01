@@ -4,7 +4,7 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { Tabs as TabsPrimitive } from "radix-ui"
 
-import { cn } from "@/lib/utils"
+import { cn, hasContent } from "@/lib/utils"
 
 import { segmentedShellVariants } from "./segmented-control"
 
@@ -78,8 +78,9 @@ const tabsListVariants = cva(
           segmentedShellVariants(),
           "[&>[data-slot=tabs-trigger]]:min-h-7 [&>[data-slot=tabs-trigger]]:rounded-md [&>[data-slot=tabs-trigger]]:px-2.5",
           "data-[orientation=horizontal]:[&>[data-slot=tabs-trigger]]:flex-1",
-          "[&>[data-slot=tabs-trigger]]:hover:bg-accent [&>[data-slot=tabs-trigger]]:hover:text-accent-foreground",
-          "[&>[data-slot=tabs-trigger][data-state=active]]:bg-secondary [&>[data-slot=tabs-trigger][data-state=active]]:text-secondary-foreground [&>[data-slot=tabs-trigger][data-state=active]]:shadow-xs",
+          "[&>[data-slot=tabs-trigger]]:hover:text-foreground",
+          "[&>[data-slot=tabs-trigger][data-state=active]]:bg-popover [&>[data-slot=tabs-trigger][data-state=active]]:text-foreground [&>[data-slot=tabs-trigger][data-state=active]]:shadow-xs [&>[data-slot=tabs-trigger][data-state=active]]:shadow-black/18 [&>[data-slot=tabs-trigger][data-state=active]]:inset-ring [&>[data-slot=tabs-trigger][data-state=active]]:inset-ring-hairline",
+          "forced-colors:[&>[data-slot=tabs-trigger][data-state=active]]:outline-1 forced-colors:[&>[data-slot=tabs-trigger][data-state=active]]:outline-solid forced-colors:[&>[data-slot=tabs-trigger][data-state=active]]:-outline-offset-1",
         ],
       },
     },
@@ -148,7 +149,7 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "group/tabs-trigger relative inline-flex min-w-0 items-center justify-center gap-1.5 whitespace-nowrap border-0 bg-transparent font-sans nessa-text-4 font-normal text-muted-foreground outline-none transition-[color,background-color,box-shadow] hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:text-foreground",
+        "group/tabs-trigger relative inline-flex min-w-0 select-none items-center justify-center gap-1.5 whitespace-nowrap border-0 bg-transparent font-sans nessa-text-4 font-normal text-muted-foreground outline-none transition-[color,background-color,box-shadow] hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:text-foreground",
         className,
       )}
       {...props}
@@ -179,10 +180,10 @@ function TabsTrigger({
           {children}
         </span>
       </span>
-      {badge ? (
+      {hasContent(badge) ? (
         <span
           data-slot="tabs-trigger-badge"
-          className="inline-flex shrink-0 items-center justify-center nessa-text-2 font-medium tabular-nums text-muted-foreground group-data-[state=active]/tabs-trigger:text-foreground"
+          className="inline-flex shrink-0 items-center justify-center nessa-count text-muted-foreground group-data-[state=active]/tabs-trigger:text-foreground"
         >
           {badge}
         </span>
