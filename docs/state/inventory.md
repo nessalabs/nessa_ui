@@ -110,7 +110,6 @@ These are reusable library APIs, not evidence that a single application wires ev
 | `components/agent-activity`                | [tools](services/chat/tools.md)              | [Declaration](../../packages/react/src/components/agent-activity.tsx)                |
 | `components/agent-details`                 | [tools](services/chat/tools.md)              | [Declaration](../../packages/react/src/components/agent-details.tsx)                 |
 | `components/conversation-history`          | [history](services/chat/history.md)          | [Declaration](../../packages/react/src/components/conversation-history.tsx)          |
-| `components/swipe-row`                     | [history](services/chat/history.md)          | [Declaration](../../packages/react/src/components/swipe-row.tsx)                     |
 | `components/tool-call`                     | [tools](services/chat/tools.md)              | [Declaration](../../packages/react/src/components/tool-call.tsx)                     |
 | `components/tool-trace`                    | [tools](services/chat/tools.md)              | [Declaration](../../packages/react/src/components/tool-trace.tsx)                    |
 | `components/json-tree`                     | [tools](services/chat/tools.md)              | [Declaration](../../packages/react/src/components/json-tree.tsx)                     |
