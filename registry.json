@@ -58,6 +58,7 @@
           "destructive-foreground": "oklch(0.985 0 0)",
           "border": "oklch(0.922 0 0)",
           "hairline": "oklch(0 0 0 / 8%)",
+          "panel": "oklch(1 0 0)",
           "input": "oklch(0.922 0 0)",
           "ring": "oklch(0.556 0 0)",
           "sidebar": "oklch(0.985 0 0)",
@@ -197,6 +198,7 @@
           "destructive-foreground": "oklch(0.145 0 0)",
           "border": "oklch(1 0 0 / 35%)",
           "hairline": "oklch(1 0 0 / 9%)",
+          "panel": "oklch(0.178 0 0)",
           "input": "oklch(1 0 0 / 38%)",
           "ring": "oklch(0.92 0 0)",
           "sidebar": "oklch(0.141 0.005 285.823)",
@@ -392,6 +394,12 @@
             "font-weight": "400",
             "font-variant-numeric": "tabular-nums"
           },
+          ".nessa-inset-panel": {
+            "background": "var(--panel)",
+            "border": "1px solid var(--hairline)",
+            "border-radius": "var(--radius-lg)",
+            "overflow": "clip"
+          },
           "@media (width >= 48rem)": {
             ".nessa-text-input": {
               "font-size": "var(--_nessa-font-size-4)"
@@ -420,6 +428,7 @@
           "--destructive-foreground": "oklch(0.145 0 0)",
           "--border": "oklch(1 0 0 / 35%)",
           "--hairline": "oklch(1 0 0 / 9%)",
+          "--panel": "oklch(0.178 0 0)",
           "--input": "oklch(1 0 0 / 38%)",
           "--ring": "oklch(0.92 0 0)",
           "--sidebar": "oklch(0.141 0.005 285.823)",

@@ -93,6 +93,17 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* A window's main content inset from the frame around it: one sheet with
+     rounded corners and a single hairline rim, so the frame's chrome (a
+     sidebar, a tab strip) sits beside it instead of being ruled off. The
+     sheet clips what it holds, so a child's square corner never shows. */
+  .nessa-inset-panel {
+    background: var(--panel);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-lg);
+    overflow: clip;
+  }
+
   @media (width >= 48rem) {
     .nessa-text-input {
       font-size: var(--_nessa-font-size-4);
