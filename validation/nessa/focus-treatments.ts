@@ -64,7 +64,6 @@ type FocusComponent =
   | "code-editor"
   | "conversation-rail"
   | "conversation-history"
-  | "swipe-row"
   | "access-request"
   | "undo-card"
   | "tool-trace"
@@ -212,7 +211,7 @@ export const focusTreatments: readonly FocusTreatment[] = Object.freeze([
   } as const)),
   // The conversation row and the empty state that takes focus when the last
   // row goes. The search field is an Input and draws its own ring; the row
-  // actions are SwipeRow's.
+  // actions are ContextMenu items.
   {
     component: "conversation-history",
     layer: "outline",
@@ -254,17 +253,7 @@ export const focusTreatments: readonly FocusTreatment[] = Object.freeze([
     light: { token: "--ring", opacity: 1 },
     dark: { token: "--ring", opacity: 1 },
   },
-  // Each action a swipe row reveals. The row's content is the host's and
-  // draws the host's own outline.
-  {
-    component: "swipe-row",
-    layer: "outline",
-    state: "focus-visible",
-    className: "focus-visible:outline-ring",
-    count: 1,
-    light: { token: "--ring", opacity: 1 },
-    dark: { token: "--ring", opacity: 1 },
-  },
+
   {
     component: "reference",
     layer: "outline",
@@ -820,10 +809,6 @@ export const focusGeometryClasses = Object.freeze([
   { component: "access-request", className: "focus-visible:outline-offset-2", count: 1 },
   { component: "undo-card", className: "focus-visible:outline-2", count: 1 },
   { component: "undo-card", className: "focus-visible:outline-offset-2", count: 1 },
-  // The content, slid open and clipped at the row's edges, has its outline
-  // drawn inset; so do the revealed actions, flush inside the same clip.
-  { component: "swipe-row", className: "focus-visible:outline-2", count: 1 },
-  { component: "swipe-row", className: "focus-visible:-outline-offset-2", count: 2 },
   // The scrollable list region draws its outline inset so the card's
   // overflow clipping cannot swallow it; the row action and toggle buttons
   // sit inside padded rows and keep the standard outset offset.
