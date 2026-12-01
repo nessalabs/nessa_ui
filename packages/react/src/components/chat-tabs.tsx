@@ -462,6 +462,7 @@ function ChatTabs({
               <button
                 {...tabButton}
                 className={cn(
+                  "select-none",
                   plain
                     ? // One weight for every title, selected or not; the
                       // tab's own colour says which is selected. A busy dot

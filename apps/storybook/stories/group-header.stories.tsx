@@ -191,7 +191,7 @@ function DenseExample() {
 
 export const DenseAndHooks: Story = {
   parameters: storyDocumentation(
-    "`size=\"dense\"` is a caption header (level 1, semibold, 24px, its disclosure filling it) for a sidebar's section labels. `chevron` takes the host's glyph, `toggleProps` puts `data-*` attributes and handlers on the one disclosure button (an `onClick` there that calls `preventDefault()` keeps the group as it is), and custom properties retune the height and inks. The play test proves the default header is still the kit's 28px level-2 medium muted label, the dense one is a 24px caption whose disclosure fills it, the toggle carries the host's attributes and stays one button, and each property reaches the header.",
+    "`size=\"dense\"` is a caption header (level 1, semibold, 24px, its disclosure filling it) for a sidebar's section labels. `chevron` takes the host's glyph, `toggleProps` puts `data-*` attributes and handlers on the one disclosure button (an `onClick` there that calls `preventDefault()` keeps the group as it is), and custom properties retune the height and inks. The play test proves the default header is still the kit's 28px level-2 medium muted label with its count in the kit's count type, the dense one is a 24px caption whose disclosure fills it, the toggle carries the host's attributes and stays one button, and each property reaches the header.",
   ),
   render: () => <DenseExample />,
   play: async ({ canvasElement }) => {
@@ -205,6 +205,11 @@ export const DenseAndHooks: Story = {
     await expect(plain.fontSize).toBe(ref("quiet").fontSize)
     await expect(plain.fontWeight).toBe(ref("quiet").fontWeight)
     await expect(plain.color).toBe(ref("quiet").color)
+    // The count is the kit's count type: level 1, regular, tabular figures.
+    const count = getComputedStyle(header(/^Default/).querySelector("[data-slot=group-header-count]")!)
+    await expect(count.fontSize).toBe(ref("caption").fontSize)
+    await expect(count.fontWeight).toBe("400")
+    await expect(count.fontVariantNumeric).toBe("tabular-nums")
 
     await expect(getComputedStyle(canvas.getByRole("heading", { name: "Loud" })).color).toBe(ref("strong").color)
     const plainToggle = canvas.getByRole("button", { name: "Plain chevron" })

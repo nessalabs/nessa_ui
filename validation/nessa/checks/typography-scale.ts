@@ -179,6 +179,15 @@ export const typographyScaleCheck = defineCheck({
       }
     }
 
+    const count = declarations(styles, ".nessa-count")
+    if (count.get("font-family") !== "var(--nessa-font-sans)" ||
+      count.get("font-size") !== "var(--_nessa-font-size-1)" ||
+      count.get("line-height") !== "var(--_nessa-line-height-1)" ||
+      count.get("letter-spacing") !== "var(--_nessa-letter-spacing-1)" ||
+      count.get("font-variant-numeric") !== "tabular-nums") {
+      findings.push(context.fail(".nessa-count must set level 1's coordinated aliases in the UI family with tabular figures.", { contractId: "TOKEN-004", path: STYLES_CSS }))
+    }
+
     // Helpers must lose to any Tailwind utility naming the same property, in the
     // package build and in a consuming application alike.
     for (const [filePath, css] of [[STYLES_CSS, styles], [APP_CSS, await context.parseCss(APP_CSS)]] as const) {

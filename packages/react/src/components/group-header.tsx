@@ -149,7 +149,7 @@ function GroupHeader({
       {count !== undefined ? (
         <span
           data-slot="group-header-count"
-          className="shrink-0 font-normal text-[color:var(--nessa-group-header-count-ink,var(--muted-foreground))] tabular-nums"
+          className="shrink-0 nessa-count text-[color:var(--nessa-group-header-count-ink,var(--muted-foreground))]"
         >
           {count}
         </span>

@@ -687,6 +687,8 @@ export const RowStates: StoryObj = {
     await expect(selected.backgroundColor).not.toBe(resting.backgroundColor)
     await expect(unread.fontWeight).toBe(current.fontWeight)
     await expect(unread.backgroundColor).toBe(resting.backgroundColor)
+    // A row's label is pressed, not selected as text.
+    await expect(resting.userSelect).toBe("none")
     await expect(canvas.getByRole("button", { name: /^Current/ })).toHaveAttribute("aria-current", "page")
     // A badge on a filled row takes the fill's ink, selected as current.
     const badgeInk = (name: string) =>

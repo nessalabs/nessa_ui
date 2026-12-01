@@ -28,8 +28,7 @@ const SegmentedControlContext =
   React.createContext<SegmentedControlContextValue | null>(null)
 
 /**
- * Creates the class names for the bordered strip a set of compact choices
- * sits in.
+ * Creates the class names for the strip a set of compact choices sits in.
  *
  * Shared with `TabsList`'s pill presentation, which renders the same shell:
  * two strips a reader sees as one control should not be painted from two
@@ -44,8 +43,11 @@ const segmentedShellVariants = cva(
   {
     variants: {
       variant: {
-        /** The default strip: a bordered pill holding its options. */
-        outlined: "border border-border p-0.5",
+        /**
+         * The default strip: a borderless track tinted at the hover step of
+         * the foreground, the chosen option raised on it.
+         */
+        tinted: "bg-foreground/(--nessa-state-hover) p-0.5",
         /**
          * No strip at all — the options sit directly on the surface behind
          * them. For a row of choices that is already framed by its container,
@@ -69,7 +71,7 @@ const segmentedShellVariants = cva(
         ],
       },
     },
-    defaultVariants: { variant: "outlined" },
+    defaultVariants: { variant: "tinted" },
   },
 )
 
@@ -204,7 +206,8 @@ export interface SegmentedControlProps
  * controls. Each option is its own tab stop and is chosen with Enter or Space,
  * in every variant.
  *
- * The `outlined` default draws the bordered pill the toolbars use; `bare`
+ * The `tinted` default sets the options on a quiet track and raises the
+ * chosen one on the popover surface with a small shadow; `bare`
  * drops the strip for a row already framed by its container, such as the
  * range tabs inside a chart's own control bar. `glass` sets the options on a
  * translucent track and carries the selection on a lens that slides between
@@ -226,7 +229,7 @@ function SegmentedControl({
   children,
   ...props
 }: SegmentedControlProps) {
-  const resolvedVariant: SegmentedControlVariant = variant ?? "outlined"
+  const resolvedVariant: SegmentedControlVariant = variant ?? "tinted"
   const glass = resolvedVariant === "glass"
   const [uncontrolledValue, setUncontrolledValue] = React.useState<
     string | null
@@ -434,6 +437,19 @@ const glassOptionClassName = cn(
   "group-data-[lens=pending]/segmented-control:aria-pressed:bg-(--nessa-segmented-lens)",
 )
 
+/**
+ * A tinted option rests in muted ink with no fill of its own, turns to the
+ * foreground on hover, and when pressed is raised on the popover surface.
+ * Forced colours drop that surface and its shadow, so there the pressed
+ * option draws a 1px system-colour outline instead.
+ */
+const tintedOptionClassName = cn(
+  "h-6 rounded-md px-2.5 text-muted-foreground hover:bg-transparent hover:text-foreground",
+  "aria-pressed:bg-popover aria-pressed:text-foreground aria-pressed:shadow-xs aria-pressed:shadow-black/18 aria-pressed:inset-ring aria-pressed:inset-ring-hairline aria-pressed:hover:bg-popover",
+  "forced-colors:aria-pressed:outline-1 forced-colors:aria-pressed:outline-solid forced-colors:aria-pressed:-outline-offset-1",
+  "transition-[color,background-color,box-shadow,transform] duration-(--nessa-motion-duration-fast) ease-(--nessa-motion-easing-standard)",
+)
+
 export interface SegmentedControlOptionProps
   extends Omit<React.ComponentProps<typeof Button>, "value"> {
   /** The value this option selects. */
@@ -457,14 +473,19 @@ function SegmentedControlOption({
     )
   }
   const selected = context.value === value
-  const glass = context.variant === "glass"
+  const bare = context.variant === "bare"
 
   return (
     <Button
       data-slot="segmented-control-option"
-      variant={selected && !glass ? "secondary" : "ghost"}
+      variant={selected && bare ? "secondary" : "ghost"}
       size="sm"
-      className={cn("h-7", glass && glassOptionClassName, className)}
+      className={cn(
+        "h-7",
+        context.variant === "tinted" && tintedOptionClassName,
+        context.variant === "glass" && glassOptionClassName,
+        className,
+      )}
       aria-pressed={selected}
       onClick={(domEvent) => {
         onClick?.(domEvent)

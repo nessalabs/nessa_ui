@@ -76,6 +76,14 @@ const scaleCss = {
       "line-height": "var(--_nessa-line-height-2)",
       "letter-spacing": "var(--_nessa-letter-spacing-2)",
     },
+    ".nessa-count": {
+      "font-family": "var(--nessa-font-sans)",
+      "font-size": "var(--_nessa-font-size-1)",
+      "line-height": "var(--_nessa-line-height-1)",
+      "letter-spacing": "var(--_nessa-letter-spacing-1)",
+      "font-weight": "400",
+      "font-variant-numeric": "tabular-nums",
+    },
     "@media (width >= 48rem)": {
       ".nessa-text-input": { "font-size": "var(--_nessa-font-size-4)" },
       ".nessa-text-input-2": { "font-size": "var(--_nessa-font-size-2)" },

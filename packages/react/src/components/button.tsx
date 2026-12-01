@@ -29,7 +29,7 @@ const compactForcedColors =
 // child and would silently override the author. Note the opt-out matches
 // `size-*` only: an icon sized with `h-*`/`w-*` still takes the default.
 const buttonVariants = cva(
-  "inline-flex box-border shrink-0 appearance-none items-center justify-center gap-2 whitespace-nowrap rounded-md border-0 bg-transparent p-0 font-sans nessa-text-4 font-medium text-foreground no-underline transition-[color,background-color,border-color,box-shadow,transform] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 active:translate-y-px [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0",
+  "inline-flex box-border shrink-0 select-none appearance-none items-center justify-center gap-2 whitespace-nowrap rounded-md border-0 bg-transparent p-0 font-sans nessa-text-4 font-medium text-foreground no-underline transition-[color,background-color,border-color,box-shadow,transform] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 active:translate-y-px [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -47,8 +47,10 @@ const buttonVariants = cva(
         tinted: `bg-[color:var(--nessa-button-tinted-rest,color-mix(in_oklab,var(--foreground)_var(--nessa-state-hover),transparent))] text-[color:var(--nessa-button-tinted-ink,var(--foreground))] hover:text-[color:var(--nessa-button-tinted-ink,var(--foreground))] aria-pressed:text-[color:var(--nessa-button-tinted-ink,var(--foreground))] data-[state=open]:text-[color:var(--nessa-button-tinted-ink,var(--foreground))] hover:bg-[color:var(--nessa-button-tinted-hover,color-mix(in_oklab,var(--foreground)_var(--nessa-state-hover-strong),transparent))] aria-pressed:bg-[color:var(--nessa-button-tinted-hover,color-mix(in_oklab,var(--foreground)_var(--nessa-state-hover-strong),transparent))] data-[state=open]:bg-[color:var(--nessa-button-tinted-hover,color-mix(in_oklab,var(--foreground)_var(--nessa-state-hover-strong),transparent))] active:bg-[color:var(--nessa-button-tinted-press,color-mix(in_oklab,var(--foreground)_var(--nessa-state-press),transparent))] ${compactForcedColors} ${compactFocus}`,
         // No fill until hovered, in muted ink: a chip, a filter, a minor action.
         plain: `text-[color:var(--nessa-button-plain-ink,var(--muted-foreground))] hover:bg-[color:var(--nessa-button-plain-hover,color-mix(in_oklab,var(--foreground)_var(--nessa-state-hover-strong),transparent))] hover:text-[color:var(--nessa-button-plain-hover-ink,var(--foreground))] aria-pressed:bg-[color:var(--nessa-button-plain-hover,color-mix(in_oklab,var(--foreground)_var(--nessa-state-hover-strong),transparent))] data-[state=open]:bg-[color:var(--nessa-button-plain-hover,color-mix(in_oklab,var(--foreground)_var(--nessa-state-hover-strong),transparent))] aria-pressed:text-[color:var(--nessa-button-plain-hover-ink,var(--foreground))] data-[state=open]:text-[color:var(--nessa-button-plain-hover-ink,var(--foreground))] active:bg-[color:var(--nessa-button-plain-press,color-mix(in_oklab,var(--foreground)_var(--nessa-state-press),transparent))] ${compactForcedColors} ${compactFocus}`,
-        // A foreground fill with background ink: the one action that matters here.
-        inverse: `bg-[color:var(--nessa-button-inverse-rest,var(--foreground))] text-[color:var(--nessa-button-inverse-ink,var(--background))] hover:bg-[color:var(--nessa-button-inverse-hover,color-mix(in_oklab,var(--nessa-button-inverse-rest,var(--foreground))_90%,transparent))] active:bg-[color:var(--nessa-button-inverse-press,color-mix(in_oklab,var(--nessa-button-inverse-rest,var(--foreground))_85%,transparent))] ${compactFocus}`,
+        // A foreground fill with background ink: the one action that matters
+        // here. Disabled, it dims further than the others, since a solid fill
+        // at half strength still reads as a live grey button.
+        inverse: `disabled:opacity-40 aria-disabled:opacity-40 bg-[color:var(--nessa-button-inverse-rest,var(--foreground))] text-[color:var(--nessa-button-inverse-ink,var(--background))] hover:bg-[color:var(--nessa-button-inverse-hover,color-mix(in_oklab,var(--nessa-button-inverse-rest,var(--foreground))_90%,transparent))] active:bg-[color:var(--nessa-button-inverse-press,color-mix(in_oklab,var(--nessa-button-inverse-rest,var(--foreground))_85%,transparent))] ${compactFocus}`,
         // Destructive ink with a destructive tint on hover: removes or revokes.
         danger: `text-[color:var(--nessa-button-danger-ink,var(--destructive))] hover:bg-[color:var(--nessa-button-danger-hover,color-mix(in_oklab,var(--nessa-button-danger-ink,var(--destructive))_var(--nessa-state-hover-strong),transparent))] active:bg-[color:var(--nessa-button-danger-press,color-mix(in_oklab,var(--nessa-button-danger-ink,var(--destructive))_var(--nessa-state-press),transparent))] ${compactFocus}`,
       },
@@ -64,7 +66,7 @@ const buttonVariants = cva(
         // 22px sits under the 24px target-size floor, so it relies on the
         // spacing exception: keep 1px clear above and below it (a row of
         // pills side by side is fine), or use 24 where rows stack tightly.
-        "30": "h-7.5 gap-1.5 px-2.5 nessa-text-3",
+        "30": "h-7.5 gap-1.5 px-3 nessa-text-3",
         "28": "h-7 gap-1.5 px-3 nessa-text-2",
         "26": "h-6.5 gap-1.5 px-3 nessa-text-2",
         "24": "h-6 gap-1 px-2.5 nessa-text-2 [&_svg:not([class*='size-'])]:size-3.5",
@@ -83,7 +85,7 @@ const buttonVariants = cva(
       // How a press reads: a 1px drop (the kit's default) or a slight shrink.
       press: {
         translate: "",
-        scale: "active:translate-y-0 active:scale-[0.97]",
+        scale: "active:translate-y-0 active:scale-[0.97] ease-(--nessa-motion-easing-standard)",
       },
     },
     compoundVariants: [

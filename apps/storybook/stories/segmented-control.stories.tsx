@@ -24,7 +24,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A compact single-choice switcher: a bordered pill of pressed/unpressed buttons, the pattern Nessa's toolbars use for view and scale toggles (the GanttChart toolbar composes it for Day/Week/Month). One option is always selected, choosing another moves the pressed state and fires onValueChange, and the group takes an aria-label naming the choice it controls. The bare variant drops the strip, and the glass variant sets the options on a translucent track whose selection rides a sliding lens.",
+          "A compact single-choice switcher: a quiet tinted track of pressed/unpressed buttons with the chosen one raised on it, the pattern Nessa's toolbars use for view and scale toggles (the GanttChart toolbar composes it for Day/Week/Month). One option is always selected, choosing another moves the pressed state and fires onValueChange, and the group takes an aria-label naming the choice it controls. The bare variant drops the strip, and the glass variant sets the options on a translucent track whose selection rides a sliding lens.",
       },
     },
   },
@@ -35,7 +35,7 @@ type Story = StoryObj<typeof meta>
 
 export const ViewSwitcher: Story = {
   parameters: storyDocumentation(
-    "An uncontrolled switcher in its natural habitat: three view options with a default. The play test selects another option and proves the pressed state moved by aria-pressed and by computed background — the selected option paints the secondary surface while the rest stay transparent.",
+    "An uncontrolled switcher in its natural habitat: three view options with a default. The play test selects another option and proves the pressed state moved by aria-pressed and by computed background — the selected option is raised on the popover surface while the rest stay transparent, and the track draws no border.",
   ),
   render: () => (
     <SegmentedControl aria-label="Calendar view" defaultValue="week">
@@ -46,6 +46,9 @@ export const ViewSwitcher: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    const group = canvas.getByRole("group", { name: "Calendar view" })
+    await expect(getComputedStyle(group).borderTopWidth).toBe("0px")
+    await expect(getComputedStyle(group).backgroundColor).not.toBe("rgba(0, 0, 0, 0)")
     const week = canvas.getByRole("button", { name: "Week" })
     const month = canvas.getByRole("button", { name: "Month" })
     await expect(week).toHaveAttribute("aria-pressed", "true")
@@ -54,10 +57,14 @@ export const ViewSwitcher: Story = {
     await expect(month).toHaveAttribute("aria-pressed", "true")
     await expect(week).toHaveAttribute("aria-pressed", "false")
     await waitFor(async () => {
+      const popover = getComputedStyle(canvasElement.ownerDocument.body)
+        .getPropertyValue("--popover")
+        .trim()
+      await expect(popover).not.toBe("")
       const pressed = getComputedStyle(month).backgroundColor
       const idle = getComputedStyle(week).backgroundColor
       await expect(pressed).not.toBe("rgba(0, 0, 0, 0)")
-      await expect(idle).not.toBe(pressed)
+      await expect(idle).toBe("rgba(0, 0, 0, 0)")
     })
   },
 }
