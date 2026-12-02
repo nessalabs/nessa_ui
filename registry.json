@@ -126,6 +126,8 @@
           "nessa-chart-label-ink": "oklch(0.205 0 0)",
           "nessa-notification-error": "oklch(0.65 0.13 20)",
           "nessa-notification-success": "oklch(0.62 0.10 155)",
+          "nessa-step-done": "oklch(0.6 0.12 155)",
+          "nessa-step-live": "oklch(0.66 0.14 60)",
           "nessa-file-icon-blue": "#1a85d4",
           "nessa-file-icon-cyan": "#1ca1c7",
           "nessa-file-icon-gray": "#84848a",
@@ -230,6 +232,8 @@
           "nessa-chart-label-ink": "oklch(0.205 0 0)",
           "nessa-notification-error": "oklch(0.76 0.12 20)",
           "nessa-notification-success": "oklch(0.76 0.11 155)",
+          "nessa-step-done": "oklch(0.74 0.12 155)",
+          "nessa-step-live": "oklch(0.78 0.12 65)",
           "nessa-file-icon-blue": "#69b1ff",
           "nessa-file-icon-cyan": "#68cdf2",
           "nessa-file-icon-gray": "#adadb1",
@@ -469,6 +473,8 @@
           "--nessa-chart-label-ink": "oklch(0.205 0 0)",
           "--nessa-notification-error": "oklch(0.76 0.12 20)",
           "--nessa-notification-success": "oklch(0.76 0.11 155)",
+          "--nessa-step-done": "oklch(0.74 0.12 155)",
+          "--nessa-step-live": "oklch(0.78 0.12 65)",
           "--nessa-file-icon-blue": "#69b1ff",
           "--nessa-file-icon-cyan": "#68cdf2",
           "--nessa-file-icon-gray": "#adadb1",
@@ -918,6 +924,111 @@
           "path": "packages/react/src/components/task-list.tsx",
           "type": "registry:ui",
           "target": "components/ui/task-list.tsx"
+        }
+      ]
+    },
+    {
+      "name": "composer-tray",
+      "type": "registry:ui",
+      "title": "Composer tray",
+      "description": "The tray on top of a chat composer: one row of small pills for what the chat has going on (plan, outputs, review, an app), a trailing slot for a control such as scroll-to-latest, and the panel a pill opens just above the row. Pills that do not fit go behind a +N pill that lists them; on hover a pill's icon turns into a remove button. The tray owns which panel is open and which pills were removed.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "nessalabs/nessa_ui/nessa-base",
+        "nessalabs/nessa_ui/utils",
+        "nessalabs/nessa_ui/compose"
+      ],
+      "cssVars": {
+        "theme": {
+          "animate-nessa-enter": "nessa-enter var(--nessa-motion-duration-normal) var(--nessa-motion-easing-standard) both",
+          "animate-nessa-exit": "nessa-exit var(--nessa-motion-duration-fast) var(--nessa-motion-easing-standard) both"
+        }
+      },
+      "css": {
+        "@keyframes nessa-enter": {
+          "from": {
+            "opacity": "0",
+            "scale": "0.96"
+          }
+        },
+        "@keyframes nessa-exit": {
+          "to": {
+            "opacity": "0",
+            "scale": "0.98"
+          }
+        }
+      },
+      "files": [
+        {
+          "path": "packages/react/src/components/composer-tray.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/composer-tray.tsx"
+        },
+        {
+          "path": "packages/react/src/components/composer-tray-model.ts",
+          "type": "registry:ui",
+          "target": "components/ui/composer-tray-model.ts"
+        }
+      ]
+    },
+    {
+      "name": "plan-steps",
+      "type": "registry:ui",
+      "title": "Plan steps",
+      "description": "An agent's plan as a list of steps: waiting, in progress, done, failed and skipped (dropped on purpose, struck through), each with an optional note. A long plan scrolls inside its own height and opens at the step that matters now.",
+      "registryDependencies": [
+        "nessalabs/nessa_ui/nessa-base",
+        "nessalabs/nessa_ui/utils",
+        "nessalabs/nessa_ui/compose"
+      ],
+      "cssVars": {
+        "theme": {
+          "animate-nessa-enter": "nessa-enter var(--nessa-motion-duration-normal) var(--nessa-motion-easing-standard) both",
+          "animate-nessa-check-draw": "nessa-check-draw var(--nessa-motion-duration-normal) var(--nessa-motion-easing-standard) both"
+        }
+      },
+      "css": {
+        "@keyframes nessa-enter": {
+          "from": {
+            "opacity": "0",
+            "scale": "0.96"
+          }
+        },
+        "@keyframes nessa-check-draw": {
+          "from": {
+            "stroke-dashoffset": "14"
+          }
+        }
+      },
+      "files": [
+        {
+          "path": "packages/react/src/components/plan-steps.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/plan-steps.tsx"
+        },
+        {
+          "path": "packages/react/src/components/plan-steps-model.ts",
+          "type": "registry:ui",
+          "target": "components/ui/plan-steps-model.ts"
+        }
+      ]
+    },
+    {
+      "name": "progress-ring",
+      "type": "registry:ui",
+      "title": "Progress ring",
+      "description": "A small ring that fills as work finishes, with a live arc while something runs and a check once it is all done. Decorative; the host says the numbers in words.",
+      "registryDependencies": [
+        "nessalabs/nessa_ui/nessa-base",
+        "nessalabs/nessa_ui/utils"
+      ],
+      "files": [
+        {
+          "path": "packages/react/src/components/progress-ring.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/progress-ring.tsx"
         }
       ]
     },

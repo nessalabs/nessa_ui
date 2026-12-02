@@ -950,6 +950,32 @@ export {
   type TaskListProps,
 } from "./components/task-list"
 export {
+  ComposerTray,
+  ComposerTrayItems,
+  ComposerTrayRow,
+  ComposerTrayTrailing,
+  TrayPanel,
+  TrayPill,
+  type ComposerTrayItemsProps,
+  type ComposerTrayProps,
+  type TrayPanelProps,
+  type TrayPillProps,
+  type TrayPillState,
+} from "./components/composer-tray"
+export {
+  PlanSteps,
+  newlyDone,
+  planProgress,
+  planStepsDefaultLabels,
+  shownStatus,
+  type PlanProgress,
+  type PlanEntry,
+  type PlanEntryStatus,
+  type PlanStepsLabels,
+  type PlanStepsProps,
+} from "./components/plan-steps"
+export { ProgressRing, type ProgressRingProps } from "./components/progress-ring"
+export {
   AppShell,
   AppShellBody,
   AppShellDock,
