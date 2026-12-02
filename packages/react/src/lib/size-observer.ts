@@ -328,8 +328,11 @@ export interface MeasuredSize {
 
 /**
  * The element's content-box size in whole pixels, kept current through
- * {@link observeSize}, or `null` until the first measurement — which never
- * happens on a server.
+ * {@link observeSize}, or `null` until the first measurement. That never
+ * happens on a server, nor in a window without `ResizeObserver` (jsdom): with
+ * no layout engine every box reads as zero, and a chart sized from a made-up
+ * zero is worse than one that waits, so the size stays `null` there and
+ * nothing is observed.
  *
  * The size is taken from layout, not from the element's painted rectangle, so
  * a transform on an ancestor (a dialog scaling in) does not shrink it. The
@@ -341,7 +344,7 @@ export function useMeasuredSize(
   const [size, setSize] = React.useState<MeasuredSize | null>(null)
   React.useLayoutEffect(() => {
     const element = ref.current
-    if (!element) return
+    if (!element || !laysOut(element)) return
     const measure = () => {
       const next = contentBoxSize(element)
       setSize((previous) =>
@@ -356,6 +359,18 @@ export function useMeasuredSize(
     return observeSize(element, measure)
   }, [ref])
   return size
+}
+
+/**
+ * Whether `element`'s window lays boxes out, so a size read from it is real.
+ * `ResizeObserver` is the sign: every engine that lays out has it, and jsdom,
+ * which reads every box as zero, does not.
+ */
+export function laysOut(element: Element): boolean {
+  const view = element.ownerDocument.defaultView as
+    | (Window & typeof globalThis)
+    | null
+  return typeof view?.ResizeObserver === "function"
 }
 
 /**

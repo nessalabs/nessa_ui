@@ -143,12 +143,16 @@ export const Bare: Story = {
 }
 
 /** The lens and the option it should be carrying, read from the rendered strip. */
-function lensAndPressed(canvasElement: HTMLElement, name: string) {
-  const group = within(canvasElement).getByRole("group", { name })
+function lensAndPressed(
+  canvasElement: HTMLElement,
+  name: string,
+  role: "group" | "radiogroup" = "group",
+) {
+  const group = within(canvasElement).getByRole(role, { name })
   const lens = group.querySelector<HTMLElement>(
     '[data-slot="segmented-control-lens"]',
   )
-  const pressed = group.querySelector<HTMLElement>('[aria-pressed="true"]')
+  const pressed = group.querySelector<HTMLElement>("[data-selected]")
   return { group, lens, pressed }
 }
 
@@ -156,8 +160,12 @@ function lensAndPressed(canvasElement: HTMLElement, name: string) {
  * Asserts the lens covers the pressed option exactly. Both are measured in
  * the same engine, so this holds however the fonts lay out.
  */
-async function expectLensOnPressed(canvasElement: HTMLElement, name: string) {
-  const { lens, pressed } = lensAndPressed(canvasElement, name)
+async function expectLensOnPressed(
+  canvasElement: HTMLElement,
+  name: string,
+  role: "group" | "radiogroup" = "group",
+) {
+  const { lens, pressed } = lensAndPressed(canvasElement, name, role)
   await expect(lens).not.toBeNull()
   await expect(pressed).not.toBeNull()
   const lensBox = lens!.getBoundingClientRect()
@@ -209,7 +217,7 @@ export const Glass: Story = {
     await expect(lens).not.toHaveAttribute("data-animate")
     await expect(getComputedStyle(lens!).transitionProperty).toBe("none")
     await expect(
-      getComputedStyle(group.querySelector('[aria-pressed="true"]')!)
+      getComputedStyle(group.querySelector("[data-selected]")!)
         .transitionProperty,
     ).not.toContain("background")
     // A web font landing after first paint widens the options, and the lens
@@ -538,5 +546,166 @@ export const GlassDirection: Story = {
       Math.abs(lensOf().getBoundingClientRect().left - before),
     ).toBeLessThan(0.5)
     finishStoryTransitions(canvasElement)
+  },
+}
+
+function RadioDemo({ dir }: { dir?: "ltr" | "rtl" }) {
+  const [value, setValue] = React.useState("week")
+  return (
+    <div dir={dir} className="flex flex-col items-start gap-3">
+      <Button variant="outline" size="sm">
+        Before
+      </Button>
+      <SegmentedControl
+        mode="radio"
+        aria-label="Calendar scale"
+        value={value}
+        onValueChange={setValue}
+      >
+        <SegmentedControlOption value="day">Day</SegmentedControlOption>
+        <SegmentedControlOption value="week">Week</SegmentedControlOption>
+        <SegmentedControlOption value="quarter" disabled>
+          Quarter
+        </SegmentedControlOption>
+        <SegmentedControlOption value="month">Month</SegmentedControlOption>
+      </SegmentedControl>
+      <Button variant="outline" size="sm">
+        After
+      </Button>
+      <output className="nessa-text-2 text-muted-foreground">
+        Scale: {value}
+      </output>
+    </div>
+  )
+}
+
+/** The option values in the order the group lists them, with their tab stops. */
+function tabOrder(group: HTMLElement) {
+  return Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]')).map(
+    (radio) => `${radio.textContent}:${radio.tabIndex}`,
+  )
+}
+
+export const RadioGroup: Story = {
+  parameters: storyDocumentation(
+    "`mode=\"radio\"` makes the control one radio group: a single Tab stop on the chosen option, the arrow keys moving both focus and the selection, Home and End jumping to the ends, and a disabled option skipped. The look is the variant's own, unchanged. The play test tabs in and out past the group, walks it with every key (wrapping both ways and skipping the disabled option), and asserts after each step that exactly one option is in the tab order, that it is the checked one, and that the host saw each change.",
+  ),
+  render: () => <RadioDemo />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const group = canvas.getByRole("radiogroup", { name: "Calendar scale" })
+    const radio = (name: string) => canvas.getByRole("radio", { name })
+    const before = canvas.getByRole("button", { name: "Before" })
+    const after = canvas.getByRole("button", { name: "After" })
+    await expect(canvas.queryAllByRole("button", { name: "Week" })).toEqual([])
+    await expect(radio("Week")).toHaveAttribute("aria-checked", "true")
+    await expect(radio("Week")).not.toHaveAttribute("aria-pressed")
+    await expect(tabOrder(group)).toEqual([
+      "Day:-1",
+      "Week:0",
+      "Quarter:-1",
+      "Month:-1",
+    ])
+
+    // One Tab stop: in from before, out to after, back onto the chosen one.
+    before.focus()
+    await userEvent.tab()
+    await expect(radio("Week")).toHaveFocus()
+    await userEvent.tab()
+    await expect(after).toHaveFocus()
+    await userEvent.tab({ shift: true })
+    await expect(radio("Week")).toHaveFocus()
+
+    const step = async (key: string, name: string) => {
+      await userEvent.keyboard(key)
+      await expect(radio(name)).toHaveFocus()
+      await expect(radio(name)).toHaveAttribute("aria-checked", "true")
+      await expect(
+        group.querySelectorAll('[aria-checked="true"]').length,
+      ).toBe(1)
+      await expect(
+        tabOrder(group).filter((entry) => entry.endsWith(":0")),
+      ).toEqual([`${name}:0`])
+      await expect(canvas.getByText(`Scale: ${name.toLowerCase()}`)).toBeVisible()
+    }
+    // Right skips the disabled Quarter, then wraps to the start.
+    await step("{ArrowRight}", "Month")
+    await step("{ArrowRight}", "Day")
+    // Left wraps back to the end, then skips Quarter on the way down.
+    await step("{ArrowLeft}", "Month")
+    await step("{ArrowLeft}", "Week")
+    await step("{ArrowDown}", "Month")
+    await step("{ArrowUp}", "Week")
+    await step("{Home}", "Day")
+    await step("{End}", "Month")
+    await expect(radio("Quarter")).toHaveAttribute("aria-checked", "false")
+
+    // Leaving and coming back lands on the new choice, not the first option.
+    await userEvent.tab()
+    await expect(after).toHaveFocus()
+    await userEvent.tab({ shift: true })
+    await expect(radio("Month")).toHaveFocus()
+  },
+}
+
+export const RadioGroupRightToLeft: Story = {
+  parameters: storyDocumentation(
+    "A radio group in a right-to-left context follows the reading direction: Left moves to the next option and Right to the previous one, while Up, Down, Home and End are unchanged. The play test checks both arrows from the chosen option.",
+  ),
+  render: () => <RadioDemo dir="rtl" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const radio = (name: string) => canvas.getByRole("radio", { name })
+    radio("Week").focus()
+    await userEvent.keyboard("{ArrowLeft}")
+    await expect(radio("Month")).toHaveFocus()
+    await expect(radio("Month")).toHaveAttribute("aria-checked", "true")
+    await userEvent.keyboard("{ArrowRight}")
+    await expect(radio("Week")).toHaveFocus()
+    await expect(radio("Week")).toHaveAttribute("aria-checked", "true")
+  },
+}
+
+export const RadioGlass: Story = {
+  parameters: storyDocumentation(
+    "A glass radio group: the lens still glides when an option is clicked, but an arrow key moves it at once, since a keyboard action is repeated too often to wait on motion. The play test clicks one option (the lens is set to glide), then arrows to the next and asserts the lens covers it with no glide configured.",
+  ),
+  render: () => (
+    <SegmentedControl
+      variant="glass"
+      mode="radio"
+      aria-label="Run view radio"
+      defaultValue="summary"
+      debug
+    >
+      <SegmentedControlOption value="summary">Summary</SegmentedControlOption>
+      <SegmentedControlOption value="timeline">Timeline</SegmentedControlOption>
+      <SegmentedControlOption value="files">Files</SegmentedControlOption>
+    </SegmentedControl>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const name = "Run view radio"
+    const reduced = prefersReducedMotion(canvasElement)
+    await canvasElement.ownerDocument.fonts.ready
+    await waitFor(() => expectLensOnPressed(canvasElement, name, "radiogroup"))
+
+    const timeline = canvas.getByRole("radio", { name: "Timeline" })
+    await userEvent.click(timeline)
+    await expect(timeline).toHaveAttribute("aria-checked", "true")
+    const { lens } = lensAndPressed(canvasElement, name, "radiogroup")
+    if (!reduced) await expect(lens).toHaveAttribute("data-animate")
+    await waitFor(async () => {
+      finishStoryTransitions(canvasElement)
+      await expectLensOnPressed(canvasElement, name, "radiogroup")
+    })
+
+    await userEvent.keyboard("{ArrowRight}")
+    const files = canvas.getByRole("radio", { name: "Files" })
+    await expect(files).toHaveFocus()
+    await expect(files).toHaveAttribute("aria-checked", "true")
+    await expect(lens).not.toHaveAttribute("data-animate")
+    await expect(getComputedStyle(lens!).transitionProperty).toBe("none")
+    await expectLensOnPressed(canvasElement, name, "radiogroup")
   },
 }

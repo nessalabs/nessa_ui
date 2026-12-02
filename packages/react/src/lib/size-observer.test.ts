@@ -5,6 +5,7 @@ import test from "node:test"
 
 import {
   changesOnlyStyle,
+  laysOut,
   observeSize,
   type SizeChanges,
 } from "./size-observer"
@@ -423,4 +424,14 @@ test("a report is flushed without a frame when none comes", async () => {
   assert.equal(env.pendingFrames(), 0)
   env.runFrame()
   assert.deepEqual(causes, ["content"])
+})
+
+test("only a window with ResizeObserver counts as laying boxes out", () => {
+  const element = (view: object | null) =>
+    ({ ownerDocument: { defaultView: view } }) as unknown as Element
+  assert.equal(laysOut(element({ ResizeObserver: class {} })), true)
+  // jsdom: a window and a DOM, but every box reads as zero.
+  assert.equal(laysOut(element({ MutationObserver: class {} })), false)
+  // A document without a view, as from a server render or a template.
+  assert.equal(laysOut(element(null)), false)
 })

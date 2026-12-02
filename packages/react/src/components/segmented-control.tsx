@@ -18,10 +18,20 @@ type SegmentedControlVariant = NonNullable<
   VariantProps<typeof segmentedShellVariants>["variant"]
 >
 
+/**
+ * How the options are announced and reached from the keyboard: `buttons` is a
+ * row of toggle buttons, each its own tab stop; `radio` is one radio group, a
+ * single tab stop whose arrow keys move the selection.
+ */
+export type SegmentedControlMode = "buttons" | "radio"
+
 interface SegmentedControlContextValue {
   value: string | null
   setValue: (value: string) => void
   variant: SegmentedControlVariant
+  mode: SegmentedControlMode
+  /** The one option a radio group puts in the tab order, or null for none. */
+  tabStop: string | null
 }
 
 const SegmentedControlContext =
@@ -91,8 +101,12 @@ const glassLensClassName = cn(
   "transition-none duration-(--nessa-motion-duration-slow) ease-(--nessa-motion-easing-standard) motion-safe:data-[animate]:transition-[transform,width,height]",
 )
 
-/** Why the lens was placed: the development trace records it. */
-type LensCause = "mount" | "value" | SizeChangeCause
+/**
+ * Why the lens was placed: the development trace records it. `keyboard` is a
+ * selection an arrow key moved, which lands at once: a keyboard action is
+ * repeated too often to wait on a glide.
+ */
+type LensCause = "mount" | "value" | "keyboard" | SizeChangeCause
 
 /**
  * What a placement did to the lens, for the development trace: `placed` and
@@ -119,6 +133,13 @@ const useIsomorphicLayoutEffect =
 
 const optionSelector = '[data-slot="segmented-control-option"]'
 
+/**
+ * The attribute every option carries while it is the chosen one, in both
+ * modes. Styling and the lens read this one attribute, so they do not depend
+ * on which ARIA state (`aria-pressed` or `aria-checked`) announces the choice.
+ */
+const selectedAttribute = "data-selected"
+
 /** The options that belong to this track, not to a control nested inside it. */
 function ownOptions(track: Element) {
   return Array.from(
@@ -140,8 +161,8 @@ function ownOptions(track: Element) {
  * placement taken mid-press must not keep that nudge after it is released.
  */
 function measurePressed(track: HTMLElement) {
-  const pressed = ownOptions(track).find(
-    (option) => option.getAttribute("aria-pressed") === "true",
+  const pressed = ownOptions(track).find((option) =>
+    option.hasAttribute(selectedAttribute),
   )
   if (!pressed) return null
   const trackBox = track.getBoundingClientRect()
@@ -187,6 +208,16 @@ export interface SegmentedControlProps
   /** Fires with the newly selected option value. */
   onValueChange?: (value: string) => void
   /**
+   * `buttons` (the default): each option is a toggle button and its own tab
+   * stop, chosen with Enter or Space. `radio`: the control is one
+   * `radiogroup` and a single tab stop. Only the chosen option (or, with
+   * none, the first enabled one) is in the tab order; the arrow keys move
+   * both focus and the selection to the next or previous enabled option,
+   * wrapping at the ends and following the reading direction, and Home and
+   * End jump to the first and last.
+   */
+  mode?: SegmentedControlMode
+  /**
    * Development tooling for the `glass` lens: records every selection, every
    * placement (its cause — mount, value, resize, options — what it did —
    * placed, glide, kept, cleared — and the geometry), and the lens's own
@@ -204,7 +235,8 @@ export interface SegmentedControlProps
  * is always selected; choosing another moves the pressed state and fires
  * `onValueChange`. Give the group an `aria-label` naming the choice it
  * controls. Each option is its own tab stop and is chosen with Enter or Space,
- * in every variant.
+ * in every variant; `mode="radio"` makes the control one radio group with a
+ * single tab stop and arrow-key selection instead.
  *
  * The `tinted` default sets the options on a quiet track and raises the
  * chosen one on the popover surface with a small shadow; `bare`
@@ -224,7 +256,9 @@ function SegmentedControl({
   value: valueProp,
   defaultValue,
   onValueChange,
+  mode = "buttons",
   debug = false,
+  onKeyDown,
   ref: forwardedRef,
   children,
   ...props
@@ -283,7 +317,7 @@ function SegmentedControl({
     traceRef.current?.({ ev: "place", cause, outcome, ...measured })
     if (next === previous) return
     lensRef.current = next
-    if (cause !== "mount" && cause !== "value") {
+    if (cause !== "mount" && cause !== "value" && cause !== "keyboard") {
       // An observer reports inside the frame it measured, so the lens has to
       // move in that frame too. A default-priority update would render in a
       // later task and let this frame paint the lens where it used to be —
@@ -332,11 +366,36 @@ function SegmentedControl({
     })
   }, [glass, placeLens])
 
+  // The value an arrow key just chose, read once by the placement that
+  // selection causes. A controlled host that declines the change leaves it
+  // naming a value that never arrives, so it cannot mark a later click.
+  const keyboardSelectionRef = React.useRef<string | null>(null)
+
   // The pressed state is committed to the options before this runs, so the
   // measurement reads the newly chosen option.
   useIsomorphicLayoutEffect(() => {
-    if (glass) placeLens("value")
+    const cause = keyboardSelectionRef.current === value ? "keyboard" : "value"
+    keyboardSelectionRef.current = null
+    if (glass) placeLens(cause)
   }, [glass, value, placeLens])
+
+  // Which option a radio group puts in the tab order. It is read from the
+  // rendered options, because only they know which one is disabled: the
+  // chosen option when it can take focus, otherwise the first that can.
+  const radio = mode === "radio"
+  const [tabStop, setTabStop] = React.useState<string | null>(null)
+  useIsomorphicLayoutEffect(() => {
+    const track = trackRef.current
+    if (!radio || !track) {
+      setTabStop(null)
+      return
+    }
+    const enabled = ownOptions(track).filter(focusable)
+    const chosen = enabled.find((option) =>
+      option.hasAttribute(selectedAttribute),
+    )
+    setTabStop((chosen ?? enabled[0])?.dataset.value ?? null)
+  })
 
   React.useEffect(() => {
     if (!debug) return
@@ -380,15 +439,56 @@ function SegmentedControl({
   )
 
   const context = React.useMemo(
-    () => ({ value, setValue, variant: resolvedVariant }),
-    [value, setValue, resolvedVariant],
+    () => ({ value, setValue, variant: resolvedVariant, mode, tabStop }),
+    [value, setValue, resolvedVariant, mode, tabStop],
   )
+
+  const onRadioKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(event)
+    const track = trackRef.current
+    if (!radio || event.defaultPrevented || !track) return
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    const options = ownOptions(track)
+    const from = options.indexOf(event.target as HTMLElement)
+    if (from === -1) return
+    const enabled = options.filter(focusable)
+    if (enabled.length === 0) return
+    const rtl = getComputedStyle(track).direction === "rtl"
+    const target = radioKeyTarget(event.key, rtl)
+    if (!target) return
+    event.preventDefault()
+    let next: HTMLElement | undefined
+    if (target === "first") next = enabled[0]
+    else if (target === "last") next = enabled[enabled.length - 1]
+    else {
+      // Walk from the focused option to the next enabled one in that
+      // direction, wrapping round past the ends.
+      const step = target === "next" ? 1 : -1
+      for (let i = 1; i <= options.length; i += 1) {
+        const index =
+          (((from + step * i) % options.length) + options.length) %
+          options.length
+        const candidate = options[index]
+        if (candidate && focusable(candidate)) {
+          next = candidate
+          break
+        }
+      }
+    }
+    if (!next) return
+    next.focus()
+    const nextValue = next.dataset.value
+    if (nextValue !== undefined && nextValue !== value) {
+      keyboardSelectionRef.current = nextValue
+      setValue(nextValue)
+    }
+  }
 
   return (
     <SegmentedControlContext.Provider value={context}>
       <div
         ref={composedRef}
-        role="group"
+        role={radio ? "radiogroup" : "group"}
         data-slot="segmented-control"
         data-variant={resolvedVariant}
         data-lens={glass ? (lens ? "placed" : "pending") : undefined}
@@ -398,6 +498,7 @@ function SegmentedControl({
           className,
         )}
         {...props}
+        onKeyDown={radio ? onRadioKeyDown : onKeyDown}
       >
         {glass && lens ? (
           <span
@@ -429,12 +530,12 @@ function SegmentedControl({
  * mount.
  */
 const glassOptionClassName = cn(
-  "relative z-10 rounded-full px-3 text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:text-foreground not-aria-pressed:hover:bg-foreground/[0.04]",
+  "relative z-10 rounded-full px-3 text-muted-foreground hover:bg-transparent hover:text-foreground data-selected:text-foreground not-data-selected:hover:bg-foreground/[0.04]",
   "transition-[color,box-shadow,transform] duration-(--nessa-motion-duration-fast) ease-(--nessa-motion-easing-standard)",
   // Until the lens is placed — on a server render, before any script — the
   // pressed option wears the lens's paint itself, so selection never depends
   // on a measurement having happened.
-  "group-data-[lens=pending]/segmented-control:aria-pressed:bg-(--nessa-segmented-lens)",
+  "group-data-[lens=pending]/segmented-control:data-selected:bg-(--nessa-segmented-lens)",
 )
 
 /**
@@ -445,8 +546,8 @@ const glassOptionClassName = cn(
  */
 const tintedOptionClassName = cn(
   "h-6 rounded-md px-2.5 text-muted-foreground hover:bg-transparent hover:text-foreground",
-  "aria-pressed:bg-popover aria-pressed:text-foreground aria-pressed:shadow-xs aria-pressed:shadow-black/18 aria-pressed:inset-ring aria-pressed:inset-ring-hairline aria-pressed:hover:bg-popover",
-  "forced-colors:aria-pressed:outline-1 forced-colors:aria-pressed:outline-solid forced-colors:aria-pressed:-outline-offset-1",
+  "data-selected:bg-popover data-selected:text-foreground data-selected:shadow-xs data-selected:shadow-black/18 data-selected:inset-ring data-selected:inset-ring-hairline data-selected:hover:bg-popover",
+  "forced-colors:data-selected:outline-1 forced-colors:data-selected:outline-solid forced-colors:data-selected:-outline-offset-1",
   "transition-[color,background-color,box-shadow,transform] duration-(--nessa-motion-duration-fast) ease-(--nessa-motion-easing-standard)",
 )
 
@@ -474,6 +575,7 @@ function SegmentedControlOption({
   }
   const selected = context.value === value
   const bare = context.variant === "bare"
+  const radio = context.mode === "radio"
 
   return (
     <Button
@@ -486,7 +588,17 @@ function SegmentedControlOption({
         context.variant === "glass" && glassOptionClassName,
         className,
       )}
-      aria-pressed={selected}
+      data-value={value}
+      data-selected={selected ? "" : undefined}
+      {...(radio
+        ? {
+            role: "radio",
+            "aria-checked": selected,
+            // Before the group has read its options (a server render, the
+            // first pass) the chosen option holds the tab stop.
+            tabIndex: (context.tabStop ?? context.value) === value ? 0 : -1,
+          }
+        : { "aria-pressed": selected })}
       onClick={(domEvent) => {
         onClick?.(domEvent)
         if (!domEvent.defaultPrevented) context.setValue(value)
@@ -494,6 +606,39 @@ function SegmentedControlOption({
       {...props}
     />
   )
+}
+
+/** Whether an option can take focus: a disabled button cannot. */
+function focusable(option: HTMLElement) {
+  return !(option as HTMLButtonElement).disabled &&
+    option.getAttribute("aria-disabled") !== "true"
+}
+
+/**
+ * Where a key moves the selection in a radio group, or null for a key the
+ * group leaves alone. Left and Right follow the reading direction, so in a
+ * right-to-left control Left moves to the next option.
+ */
+function radioKeyTarget(
+  key: string,
+  rtl: boolean,
+): "next" | "previous" | "first" | "last" | null {
+  switch (key) {
+    case "ArrowDown":
+      return "next"
+    case "ArrowUp":
+      return "previous"
+    case "ArrowRight":
+      return rtl ? "previous" : "next"
+    case "ArrowLeft":
+      return rtl ? "next" : "previous"
+    case "Home":
+      return "first"
+    case "End":
+      return "last"
+    default:
+      return null
+  }
 }
 
 export { SegmentedControl, SegmentedControlOption, segmentedShellVariants }
