@@ -375,6 +375,7 @@ export const ManyItems: Story = {
       within(stack).getByRole("button", { name: /Dev server/ }),
     );
     const plan = await canvas.findByRole("dialog", { name: "Dev server" });
+    await expect(more).toHaveFocus();
     await waitForSettled(canvasElement, () => {
       expect(plan).toBeVisible();
     });

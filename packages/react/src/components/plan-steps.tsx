@@ -71,7 +71,7 @@ function StepGlyph({ status, fresh }: { status: PlanEntryStatus; fresh: boolean 
             fill="none"
             strokeWidth={1.6}
             strokeLinecap="round"
-            className="origin-center animate-spin stroke-(--nessa-step-live) [animation-duration:700ms] motion-reduce:[animation-duration:2.4s]"
+            className="origin-center animate-spin stroke-(--nessa-step-live) [animation-duration:700ms] motion-reduce:animate-none"
           />
         </>
       )}

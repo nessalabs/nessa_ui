@@ -29,6 +29,8 @@ type Version = string | number | undefined
 interface TrayContextValue {
   open: string | null
   setOpen: (value: string | null) => void
+  /** Close the panel only if it is still `value`'s: for an item leaving. */
+  closeIf: (value: string) => void
   baseId: string
   rootRef: React.RefObject<HTMLDivElement | null>
   removed: ReadonlyMap<string, Version>
@@ -63,6 +65,32 @@ function anchorOf(document: Document, baseId: string, value: string) {
 
 const sameStack = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>) =>
   a.size === b.size && [...a].every(([value, order]) => b.get(value) === order)
+
+/** Calls `done` when `element`'s own animation ends or is cancelled (hidden
+ * mid-fade), so a fade can never leave its state behind. */
+function useAnimationDone(
+  ref: React.RefObject<HTMLElement | null>,
+  active: boolean,
+  done: () => void,
+) {
+  const latest = React.useRef(done)
+  React.useLayoutEffect(() => {
+    latest.current = done
+  })
+  React.useEffect(() => {
+    const element = ref.current
+    if (!active || !element) return
+    const finish = (event: Event) => {
+      if (event.target === element) latest.current()
+    }
+    element.addEventListener("animationend", finish)
+    element.addEventListener("animationcancel", finish)
+    return () => {
+      element.removeEventListener("animationend", finish)
+      element.removeEventListener("animationcancel", finish)
+    }
+  }, [ref, active])
+}
 
 const reducedMotion = (document: Document) =>
   document.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? true
@@ -106,11 +134,18 @@ function ComposerTray({
     [openProp, onOpenChange],
   )
 
+  const openRef = React.useRef(open)
+  const setOpenRef = React.useRef(setOpen)
   React.useLayoutEffect(() => {
-    if (open === null) return
-    const document = rootRef.current?.ownerDocument
-    if (document && !document.getElementById(pillId(baseId, open))) setOpen(null)
+    openRef.current = open
+    setOpenRef.current = setOpen
   })
+  const closeIf = React.useCallback((value: string) => {
+    if (openRef.current !== value) return
+    openRef.current = null
+    setOpenRef.current(null)
+  }, [])
+  const inside = React.useRef<Event | null>(null)
 
   React.useEffect(() => {
     if (open === null) return
@@ -119,10 +154,13 @@ function ComposerTray({
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return
       event.preventDefault()
+      const active = document.activeElement
+      const ours = !active || active.localName === "body" || rootRef.current?.contains(active)
       setOpen(null)
-      anchorOf(document, baseId, open)?.focus()
+      if (ours) anchorOf(document, baseId, open)?.focus()
     }
     const onPointer = (event: PointerEvent) => {
+      if (inside.current === event) return
       if (event.target instanceof Node && rootRef.current?.contains(event.target)) return
       setOpen(null)
     }
@@ -138,6 +176,7 @@ function ComposerTray({
     () => ({
       open,
       setOpen,
+      closeIf,
       baseId,
       rootRef,
       removed,
@@ -146,7 +185,7 @@ function ComposerTray({
       setStacked,
       stackList,
     }),
-    [open, setOpen, baseId, removed, remove, stacked, setStacked, stackList],
+    [open, setOpen, closeIf, baseId, removed, remove, stacked, setStacked, stackList],
   )
   return (
     <TrayContext.Provider value={context}>
@@ -155,6 +194,10 @@ function ComposerTray({
         data-slot="composer-tray"
         className={cn("relative flex min-w-0 flex-col font-sans", className)}
         {...props}
+        onPointerDown={(event) => {
+          inside.current = event.nativeEvent
+          props.onPointerDown?.(event)
+        }}
       >
         {children}
         {stacked.size > 0 && (
@@ -213,7 +256,7 @@ function ComposerTrayItems({
   children,
   ...props
 }: ComposerTrayItemsProps) {
-  const { open, setOpen, baseId, stacked, setStacked } = useTray("ComposerTrayItems")
+  const { open, setOpen, closeIf, baseId, stacked, setStacked } = useTray("ComposerTrayItems")
   const ref = React.useRef<HTMLDivElement>(null)
   const [overflowing, setOverflowing] = React.useState(false)
   const stacking = overflow === "stack"
@@ -257,14 +300,17 @@ function ComposerTrayItems({
   }, [stacking, setStacked])
 
   React.useEffect(() => () => setStacked(new Map()), [setStacked])
+  React.useEffect(() => {
+    if (stacked.size === 0) closeIf(STACK)
+  }, [stacked.size, closeIf])
+  React.useEffect(() => () => closeIf(STACK), [closeIf])
 
   const expanded = open === STACK
   return (
     <div
       ref={ref}
-      role="toolbar"
+      role="group"
       aria-label={label}
-      aria-orientation="horizontal"
       data-slot="composer-tray-items"
       data-overflow={overflow}
       data-overflowing={overflowing || undefined}
@@ -362,7 +408,8 @@ export interface TrayPillProps extends Omit<React.ComponentProps<"button">, "val
   removeLabel?: string
   /**
    * What the item is at: a pill removed at one version comes back when it
-   * changes, such as a plan the agent updates again.
+   * changes, such as a plan the agent updates again. Give a value that never
+   * repeats (an id or a counter), or a removed pill can hide again.
    */
   version?: string | number
 }
@@ -432,15 +479,22 @@ function TrayPill({
   onKeyDown,
   ...props
 }: TrayPillProps) {
-  const { open, setOpen, baseId, rootRef, removed, remove, stacked, stackList } =
+  const { open, setOpen, closeIf, baseId, rootRef, removed, remove, stacked, stackList } =
     useTray("TrayPill")
   const [leaving, setLeaving] = React.useState(false)
   const itemRef = React.useRef<HTMLSpanElement>(null)
   const expanded = opens && open === value
   const order = stacked.get(value)
   const inStack = order !== undefined
+  const gone = stillRemoved(removed, value, version)
+  useAnimationDone(itemRef, leaving && !gone, () => remove(value, version))
 
-  if (stillRemoved(removed, value, version)) {
+  React.useEffect(() => {
+    if (gone) closeIf(value)
+  }, [gone, value, closeIf])
+  React.useEffect(() => () => closeIf(value), [value, closeIf])
+
+  if (gone) {
     if (leaving) setLeaving(false)
     return null
   }
@@ -506,9 +560,6 @@ function TrayPill({
         data-leaving={leaving || undefined}
         aria-hidden={inStack || undefined}
         inert={inStack || leaving}
-        onAnimationEnd={(event) => {
-          if (leaving && event.target === event.currentTarget) remove(value, version)
-        }}
         className={cn(
           "group/item relative inline-flex shrink-0 animate-nessa-enter",
           inStack && "pointer-events-none invisible absolute top-0.5 left-0",
@@ -562,7 +613,10 @@ function TrayPill({
             expanded={expanded}
             removable={removable}
             removeLabel={removeLabel}
-            onPick={pick}
+            onPick={() => {
+              pick()
+              rootRef.current?.ownerDocument.getElementById(pillId(baseId, STACK))?.focus()
+            }}
             onRemove={() => takeOff(null, false)}
           >
             {children}
@@ -574,8 +628,7 @@ function TrayPill({
   )
 }
 
-const stackOrder = (row: HTMLElement) =>
-  Number(row.style.getPropertyValue("--tray-stack-order"))
+const stackOrder = (row: HTMLElement) => Number(row.style.getPropertyValue("--tray-stack-order"))
 
 function StackRow({
   order,
@@ -600,6 +653,13 @@ function StackRow({
 }) {
   const ref = React.useRef<HTMLDivElement>(null)
   const [leaving, setLeaving] = React.useState(false)
+  const pending = React.useRef<(() => void) | null>(null)
+  pending.current = leaving ? onRemove : null
+  React.useEffect(() => () => pending.current?.(), [])
+  useAnimationDone(ref, leaving, () => {
+    pending.current = null
+    onRemove()
+  })
   const takeOff = () => {
     const row = ref.current
     if (!row) return
@@ -624,10 +684,10 @@ function StackRow({
       data-slot="tray-stack-row"
       data-leaving={leaving || undefined}
       style={{ "--tray-stack-order": order } as React.CSSProperties}
-      onAnimationEnd={(event) => {
-        if (leaving && event.target === event.currentTarget) onRemove()
-      }}
-      className={cn("group/item relative order-(--tray-stack-order)", leaving && "pointer-events-none animate-nessa-exit")}
+      className={cn(
+        "group/item relative order-(--tray-stack-order)",
+        leaving && "pointer-events-none animate-nessa-exit",
+      )}
     >
       <button
         type="button"
@@ -721,6 +781,8 @@ function TrayPanel({
     panel.style.setProperty("--tray-panel-origin", `${Math.round(x)}px`)
   }, [shown, baseId, value, rootRef])
 
+  useAnimationDone(ref, !shown && leaving, () => setLeaving(false))
+
   if (!shown && !leaving) return null
   return (
     <div
@@ -730,9 +792,7 @@ function TrayPanel({
       aria-labelledby={titleId}
       data-slot="tray-panel"
       data-state={shown ? "open" : "closing"}
-      onAnimationEnd={(event) => {
-        if (event.target === event.currentTarget && !shown) setLeaving(false)
-      }}
+      inert={!shown}
       className={cn(
         "absolute bottom-full left-0 z-20 mb-2 flex max-h-[min(26rem,60vh)] w-[min(27.5rem,100%)] origin-[var(--tray-panel-origin,1.5rem)_100%] flex-col rounded-xl border border-hairline bg-popover text-popover-foreground shadow-xl",
         shown ? "animate-nessa-enter" : "pointer-events-none animate-nessa-exit",
