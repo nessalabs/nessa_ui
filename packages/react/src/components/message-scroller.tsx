@@ -231,13 +231,22 @@ function MessageScrollerContent({
 }
 
 export interface MessageScrollerButtonProps
-  extends React.ComponentProps<"button"> {}
+  extends React.ComponentProps<"button"> {
+  /**
+   * `floating` (the default) sits over the viewport's bottom edge.
+   * `inline` sits in the layout where it is placed — the trailing slot of a
+   * ComposerTray, say — at the height of the pills beside it; it must still
+   * be inside the MessageScroller whose viewport it scrolls.
+   */
+  placement?: "floating" | "inline"
+}
 
 /**
- * The scroll-to-latest control. It floats over the viewport's bottom edge,
- * appears once the reader leaves the live edge, and returns them to it.
+ * The scroll-to-latest control. It appears once the reader leaves the live
+ * edge, and returns them to it.
  */
 function MessageScrollerButton({
+  placement = "floating",
   className,
   onClick,
   children,
@@ -273,6 +282,7 @@ function MessageScrollerButton({
       type="button"
       data-slot="message-scroller-button"
       data-visible={pinned ? "false" : "true"}
+      data-placement={placement}
       aria-label="Scroll to latest messages"
       aria-hidden={pinned || undefined}
       tabIndex={pinned ? -1 : 0}
@@ -281,7 +291,10 @@ function MessageScrollerButton({
         onClick?.(event)
       }}
       className={cn(
-        "absolute inset-x-0 bottom-3 z-10 mx-auto inline-flex size-8 items-center justify-center rounded-full border border-border bg-popover text-popover-foreground shadow-md outline-none transition-[opacity,translate,background-color] hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none [&_svg]:size-4",
+        placement === "floating"
+          ? "absolute inset-x-0 bottom-3 z-10 mx-auto size-8 shadow-md"
+          : "relative size-7 shadow-none",
+        "inline-flex items-center justify-center rounded-full border border-border bg-popover text-popover-foreground outline-none transition-[opacity,translate,background-color] hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none [&_svg]:size-4",
         pinned && "pointer-events-none translate-y-1 opacity-0",
         className,
       )}

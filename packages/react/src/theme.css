@@ -137,6 +137,11 @@
   /* Notification wash tints, separate from market and diff semantics. */
   --nessa-notification-error: oklch(0.65 0.13 20);
   --nessa-notification-success: oklch(0.62 0.10 155);
+  /* A plan step's states: done is a calm green, the step the agent is on
+     now a warm ink, so the live row is found at a glance. Used as glyph
+     strokes and washes, never as text. */
+  --nessa-step-done: oklch(0.6 0.12 155);
+  --nessa-step-live: oklch(0.66 0.14 60);
   --nessa-file-icon-blue: #1a85d4;
   --nessa-file-icon-cyan: #1ca1c7;
   --nessa-file-icon-gray: #84848a;
@@ -319,6 +324,8 @@
   --nessa-chart-label-ink: oklch(0.205 0 0);
   --nessa-notification-error: oklch(0.76 0.12 20);
   --nessa-notification-success: oklch(0.76 0.11 155);
+  --nessa-step-done: oklch(0.74 0.12 155);
+  --nessa-step-live: oklch(0.78 0.12 65);
   --nessa-file-icon-blue: #69b1ff;
   --nessa-file-icon-cyan: #68cdf2;
   --nessa-file-icon-gray: #adadb1;
@@ -566,6 +573,13 @@
   --radius-xl: calc(var(--radius) * 1.5);
   --animate-nessa-enter: nessa-enter var(--nessa-motion-duration-normal)
     var(--nessa-motion-easing-standard) both;
+  /* The way out of something that entered with nessa-enter: faster than
+     the way in, so a dismissal never holds the person up. */
+  --animate-nessa-exit: nessa-exit var(--nessa-motion-duration-fast)
+    var(--nessa-motion-easing-standard) both;
+  /* A check drawing itself the moment a plan step finishes. */
+  --animate-nessa-check-draw: nessa-check-draw var(--nessa-motion-duration-normal)
+    var(--nessa-motion-easing-standard) both;
   /* A boat on its water (DeviceFigure afloat): a slow rise and roll, and
      the swell drifting one wavelength (24 user units) at a time. Ambient
      loops, so their users gate them behind motion-safe. */
@@ -582,6 +596,19 @@
     from {
       opacity: 0;
       scale: 0.96;
+    }
+  }
+
+  @keyframes nessa-exit {
+    to {
+      opacity: 0;
+      scale: 0.98;
+    }
+  }
+
+  @keyframes nessa-check-draw {
+    from {
+      stroke-dashoffset: 14;
     }
   }
 
