@@ -426,26 +426,74 @@ export const ManyItems: Story = {
     await waitForSettled(canvasElement, () => {
       expect(again).toBeVisible();
     });
+    // DOM order is the order shown: Tab and screen readers read it so.
     const picks = Array.from(
       again.querySelectorAll<HTMLButtonElement>("[data-slot=tray-stack-pick]"),
-    ).sort(
-      (a, b) =>
-        Number(
-          a
-            .closest<HTMLElement>("[data-slot=tray-stack-row]")!
-            .style.getPropertyValue("--tray-stack-order"),
-        ) -
-        Number(
-          b
-            .closest<HTMLElement>("[data-slot=tray-stack-row]")!
-            .style.getPropertyValue("--tray-stack-order"),
-        ),
     );
     const disabledAt = picks.findIndex((pick) => pick.disabled);
     await expect(disabledAt).toBeGreaterThan(0);
     picks[disabledAt - 1]!.focus();
     await userEvent.keyboard("{Delete}");
     await expect(picks[disabledAt + 1] ?? picks[disabledAt - 2]).toHaveFocus();
+  },
+};
+
+export const Resizing: Story = {
+  parameters: storyDocumentation(
+    "When the tray narrows or widens, a pill moves between the row and the stack. Focus follows it: a focused pill that goes into the stack hands focus to the +N pill, and a focused stack row that gets room again hands it to its pill. The stack lists its rows in the order the row holds them, in the DOM too, however they arrived.",
+  ),
+  render: () => (
+    <div data-resize className="w-[38rem]">
+      <ComposerTray>
+        <ComposerTrayRow>
+          <ComposerTrayItems label="This chat">
+            <PlanItem steps={triage} running={false} />
+            <Extras />
+          </ComposerTrayItems>
+        </ComposerTrayRow>
+        <PlanPanel steps={triage} running={false} />
+        <ServerPanel />
+      </ComposerTray>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvasElement.querySelector<HTMLElement>("[data-resize]")!;
+    const item = (value: string) =>
+      canvasElement.querySelector<HTMLElement>(
+        `[data-slot=tray-item][data-value="${value}"]`,
+      )!;
+    const pillOf = (value: string) =>
+      item(value).querySelector<HTMLElement>("[data-slot=tray-pill]")!;
+    box.style.width = "80rem";
+    await waitFor(() =>
+      expect(item("doc").hasAttribute("data-stacked")).toBe(false),
+    );
+    pillOf("doc").focus();
+    box.style.width = "34rem";
+    const more = await canvas.findByRole("button", { name: /more$/ });
+    await waitFor(() => expect(more).toHaveFocus());
+    await userEvent.keyboard("{Enter}");
+    const stack = await canvas.findByRole("dialog", {
+      name: "More in this chat",
+    });
+    await waitForSettled(canvasElement, () => {
+      expect(stack).toBeVisible();
+    });
+    box.style.width = "20rem";
+    const order = ["outputs", "review", "deploy", "server", "preview", "doc"];
+    await waitFor(() => {
+      const shown = Array.from(
+        stack.querySelectorAll<HTMLElement>("[data-slot=tray-stack-row]"),
+      ).map((row) => row.dataset.value!);
+      expect(shown.length).toBeGreaterThan(2);
+      expect(shown).toEqual(order.filter((value) => shown.includes(value)));
+    });
+    within(stack)
+      .getByRole("button", { name: /Triage doc/ })
+      .focus();
+    box.style.width = "80rem";
+    await waitFor(() => expect(pillOf("doc")).toHaveFocus());
   },
 };
 

@@ -933,8 +933,7 @@
       "title": "Composer tray",
       "description": "The tray on top of a chat composer: one row of small pills for what the chat has going on (plan, outputs, review, an app), a trailing slot for a control such as scroll-to-latest, and the panel a pill opens just above the row. Pills that do not fit go behind a +N pill that lists them; on hover a pill's icon turns into a remove button. The tray owns which panel is open and which pills were removed.",
       "dependencies": [
-        "lucide-react",
-        "react-dom"
+        "lucide-react"
       ],
       "registryDependencies": [
         "nessalabs/nessa_ui/nessa-base",

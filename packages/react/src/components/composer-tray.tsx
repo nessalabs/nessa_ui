@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { createPortal } from "react-dom"
 import { X } from "lucide-react"
 
 import { useComposedRefs } from "@/lib/compose"
@@ -42,7 +41,46 @@ interface TrayContextValue {
   /** Items that did not fit, by value, with their order in the stack. */
   stacked: ReadonlyMap<string, number>
   setStacked: (next: ReadonlyMap<string, number>) => void
-  stackList: HTMLElement | null
+  /** The stack's rows, one per stacked pill, in stack order. */
+  rows: RowStore
+  /** The item whose pill or stack row has focus, kept across the switch
+   * between the two so focus can follow the item. */
+  focused: React.RefObject<string | null>
+}
+
+interface StackRowEntry {
+  value: string
+  order: number
+  row: Omit<StackRowProps, "value">
+}
+
+/** The stacked pills' rows, published by each pill and drawn by the stack
+ * panel in one ordered list, so their DOM order is the order shown. */
+interface RowStore {
+  set: (value: string, entry: StackRowEntry | undefined) => void
+  subscribe: (listener: () => void) => () => void
+  get: () => readonly StackRowEntry[]
+}
+
+function createRowStore(): RowStore {
+  let entries = new Map<string, StackRowEntry>()
+  let snapshot: readonly StackRowEntry[] = []
+  const listeners = new Set<() => void>()
+  return {
+    set(value, entry) {
+      if (!entry && !entries.has(value)) return
+      entries = new Map(entries)
+      if (entry) entries.set(value, entry)
+      else entries.delete(value)
+      snapshot = [...entries.values()].sort((a, b) => a.order - b.order)
+      listeners.forEach((listener) => listener())
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    get: () => snapshot,
+  }
 }
 
 /** The value the "+N" pill and its panel use. */
@@ -166,7 +204,8 @@ function ComposerTray({
   const rootComposed = useComposedRefs(rootRef, forwardedRef)
   const [removed, setRemoved] = React.useState<ReadonlyMap<string, Version>>(() => new Map())
   const [stacked, setStackedState] = React.useState<ReadonlyMap<string, number>>(() => new Map())
-  const [stackList, setStackList] = React.useState<HTMLElement | null>(null)
+  const [rows] = React.useState(createRowStore)
+  const focused = React.useRef<string | null>(null)
   const remove = React.useCallback((value: string, version: Version) => {
     setRemoved((before) => new Map(before).set(value, version))
   }, [])
@@ -241,9 +280,10 @@ function ComposerTray({
       remove,
       stacked,
       setStacked,
-      stackList,
+      rows,
+      focused,
     }),
-    [open, setOpen, closeIf, closeIfGone, baseId, removed, remove, stacked, setStacked, stackList],
+    [open, setOpen, closeIf, closeIfGone, baseId, removed, remove, stacked, setStacked, rows],
   )
   return (
     <TrayContext.Provider value={context}>
@@ -256,16 +296,21 @@ function ComposerTray({
           inside.current = event.nativeEvent
           props.onPointerDown?.(event)
         }}
+        onFocus={(event) => {
+          focused.current =
+            (event.target as Element).closest("[data-value]")?.getAttribute("data-value") ?? null
+          props.onFocus?.(event)
+        }}
+        onBlur={(event) => {
+          const to = event.relatedTarget
+          if (to && !event.currentTarget.contains(to)) focused.current = null
+          props.onBlur?.(event)
+        }}
       >
         {children}
         {stacked.size > 0 && (
           <TrayPanel value={STACK} title={stackTitle} count={stacked.size}>
-            <div
-              ref={setStackList}
-              role="list"
-              data-slot="composer-tray-stack"
-              className="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-0.5 [scrollbar-width:thin]"
-            />
+            <StackRows />
           </TrayPanel>
         )}
       </div>
@@ -548,7 +593,8 @@ function TrayPill({
     removed,
     remove,
     stacked,
-    stackList,
+    rows,
+    focused,
   } = useTray("TrayPill")
   const { leaving, start: startLeaving, stop: stopLeaving } = useLeaving(version)
   const itemRef = React.useRef<HTMLSpanElement>(null)
@@ -563,11 +609,6 @@ function TrayPill({
   }, [gone, value, closeIf])
   React.useEffect(() => () => closeIfGone(value), [value, closeIfGone])
 
-  if (gone) {
-    if (leaving) stopLeaving()
-    return null
-  }
-
   const activate = (event: React.MouseEvent<HTMLButtonElement>) => {
     onClick?.(event)
     if (event.defaultPrevented) return
@@ -580,6 +621,7 @@ function TrayPill({
     if (!document) return
     const lastInStack = inStack && stacked.size === 1
     if (open === value || (lastInStack && open === STACK)) setOpen(null)
+    const stackList = rootRef.current?.querySelector("[data-slot=composer-tray-stack]")
     if (lastInStack && stackList?.contains(document.activeElement)) {
       const shown = Array.from(rootRef.current!.querySelectorAll<HTMLElement>(ROW_PILLS)).filter(
         (pill) => !pill.hasAttribute("data-stack-pill"),
@@ -599,6 +641,55 @@ function TrayPill({
     if (!removable || (event.key !== "Delete" && event.key !== "Backspace")) return
     event.preventDefault()
     takeOff(from)
+  }
+
+  const focusStackPill = () =>
+    rootRef.current?.ownerDocument.getElementById(pillId(baseId, STACK))?.focus()
+
+  React.useLayoutEffect(() => {
+    rows.set(
+      value,
+      inStack && !gone
+        ? {
+            value,
+            order,
+            row: {
+              icon,
+              count,
+              expanded,
+              removable,
+              removeLabel,
+              disabled: props.disabled,
+              version,
+              children,
+              onPick: (event) => {
+                activate(event)
+                if (opens && !event.defaultPrevented) focusStackPill()
+              },
+              onRemove: (at) => takeOff(null, false, at),
+              onNoneLeft: focusStackPill,
+            },
+          }
+        : undefined,
+    )
+  })
+  React.useLayoutEffect(() => () => rows.set(value, undefined), [rows, value])
+
+  const wasInStack = React.useRef(inStack)
+  React.useLayoutEffect(() => {
+    if (wasInStack.current === inStack) return
+    wasInStack.current = inStack
+    const root = rootRef.current
+    if (gone || !root || focused.current !== value) return
+    const active = root.ownerDocument.activeElement
+    if (active && active.localName !== "body" && !root.contains(active)) return
+    if (inStack) focusStackPill()
+    else root.ownerDocument.getElementById(pillId(baseId, value))?.focus()
+  })
+
+  if (gone) {
+    if (leaving) stopLeaving()
+    return null
   }
 
   const mark = (
@@ -665,54 +756,12 @@ function TrayPill({
           />
         )}
       </span>
-      {inStack &&
-        stackList &&
-        createPortal(
-          <StackRow
-            order={order}
-            icon={icon}
-            count={count}
-            expanded={expanded}
-            removable={removable}
-            removeLabel={removeLabel}
-            disabled={props.disabled}
-            onPick={(event) => {
-              activate(event)
-              if (opens && !event.defaultPrevented)
-                rootRef.current?.ownerDocument.getElementById(pillId(baseId, STACK))?.focus()
-            }}
-            version={version}
-            onRemove={(at) => takeOff(null, false, at)}
-            onNoneLeft={() =>
-              rootRef.current?.ownerDocument.getElementById(pillId(baseId, STACK))?.focus()
-            }
-          >
-            {children}
-          </StackRow>,
-          stackList,
-          value,
-        )}
     </>
   )
 }
 
-const stackOrder = (row: HTMLElement) => Number(row.style.getPropertyValue("--tray-stack-order"))
-
-function StackRow({
-  order,
-  icon,
-  count,
-  expanded,
-  removable,
-  removeLabel,
-  disabled,
-  version,
-  onPick,
-  onRemove,
-  onNoneLeft,
-  children,
-}: {
-  order: number
+interface StackRowProps {
+  value: string
   icon: React.ReactNode
   count: React.ReactNode
   expanded: boolean
@@ -725,7 +774,39 @@ function StackRow({
   /** Focus has nowhere to go in the stack: every other row is disabled. */
   onNoneLeft: () => void
   children: React.ReactNode
-}) {
+}
+
+/** The stack panel's list: every stacked pill's row, in stack order. */
+function StackRows() {
+  const { rows } = useTray("StackRows")
+  const entries = React.useSyncExternalStore(rows.subscribe, rows.get, rows.get)
+  return (
+    <div
+      role="list"
+      data-slot="composer-tray-stack"
+      className="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-0.5 [scrollbar-width:thin]"
+    >
+      {entries.map((entry) => (
+        <StackRow key={entry.value} value={entry.value} {...entry.row} />
+      ))}
+    </div>
+  )
+}
+
+function StackRow({
+  value,
+  icon,
+  count,
+  expanded,
+  removable,
+  removeLabel,
+  disabled,
+  version,
+  onPick,
+  onRemove,
+  onNoneLeft,
+  children,
+}: StackRowProps) {
   const ref = React.useRef<HTMLDivElement>(null)
   const { leaving, start: startLeaving } = useLeaving(version)
   const pending = React.useRef<(() => void) | null>(null)
@@ -743,7 +824,7 @@ function StackRow({
         row.parentElement?.querySelectorAll<HTMLElement>(
           "[data-slot=tray-stack-row]:not([data-leaving])",
         ) ?? [],
-      ).sort((a, b) => stackOrder(a) - stackOrder(b))
+      )
       const pick = (other: HTMLElement) =>
         other.querySelector<HTMLElement>("button[data-slot=tray-stack-pick]:not(:disabled)")
       const next = nextFocus(rows, rows.indexOf(row), (other) => other !== row && !!pick(other))
@@ -758,12 +839,9 @@ function StackRow({
       ref={ref}
       role="listitem"
       data-slot="tray-stack-row"
+      data-value={value}
       data-leaving={leaving || undefined}
-      style={{ "--tray-stack-order": order } as React.CSSProperties}
-      className={cn(
-        "group/item relative order-(--tray-stack-order)",
-        leaving && "pointer-events-none animate-nessa-exit",
-      )}
+      className={cn("group/item relative", leaving && "pointer-events-none animate-nessa-exit")}
     >
       <button
         type="button"
