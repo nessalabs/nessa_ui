@@ -291,6 +291,9 @@ function Extras() {
       <TrayPill value="deploy" opens={false} icon={<Globe />} count="2/3">
         Deploy
       </TrayPill>
+      <TrayPill value="server" icon={<SquareTerminal />} count="running">
+        Dev server
+      </TrayPill>
       <TrayPill
         value="preview"
         opens={false}
@@ -299,9 +302,6 @@ function Extras() {
         count=":5173"
       >
         Preview
-      </TrayPill>
-      <TrayPill value="server" icon={<SquareTerminal />} count="running">
-        Dev server
       </TrayPill>
       <TrayPill
         value="doc"
@@ -418,6 +418,34 @@ export const ManyItems: Story = {
           ?.contains(button),
       ).toBe(true),
     );
+    // Deleting the row just before a disabled one moves focus past it.
+    await userEvent.click(more);
+    const again = await canvas.findByRole("dialog", {
+      name: "More in this chat",
+    });
+    await waitForSettled(canvasElement, () => {
+      expect(again).toBeVisible();
+    });
+    const picks = Array.from(
+      again.querySelectorAll<HTMLButtonElement>("[data-slot=tray-stack-pick]"),
+    ).sort(
+      (a, b) =>
+        Number(
+          a
+            .closest<HTMLElement>("[data-slot=tray-stack-row]")!
+            .style.getPropertyValue("--tray-stack-order"),
+        ) -
+        Number(
+          b
+            .closest<HTMLElement>("[data-slot=tray-stack-row]")!
+            .style.getPropertyValue("--tray-stack-order"),
+        ),
+    );
+    const disabledAt = picks.findIndex((pick) => pick.disabled);
+    await expect(disabledAt).toBeGreaterThan(0);
+    picks[disabledAt - 1]!.focus();
+    await userEvent.keyboard("{Delete}");
+    await expect(picks[disabledAt + 1] ?? picks[disabledAt - 2]).toHaveFocus();
   },
 };
 

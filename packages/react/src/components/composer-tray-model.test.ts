@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { pillsThatFit, stillRemoved } from "./composer-tray-model"
+import { nextFocus, pillsThatFit, stillRemoved } from "./composer-tray-model"
 
 const WIDTHS = [40, 64, 90]
 
@@ -68,4 +68,17 @@ test("a removed pill comes back when its item moves on, and only then", () => {
       assert.equal(stillRemoved(removed, "outputs", now), false)
     }
   }
+})
+
+test("focus after a removal: the first usable item after, else the nearest before, never the one leaving", () => {
+  for (let length = 1; length <= 6; length++)
+    for (let mask = 0; mask < 1 << length; mask++)
+      for (let at = 0; at < length; at++) {
+        const items = Array.from({ length }, (_, index) => index)
+        const usable = (index: number) => index !== at && (mask & (1 << index)) !== 0
+        const picked = nextFocus(items, at, usable)
+        const after = items.filter((index) => index > at && usable(index))
+        const before = items.filter((index) => index < at && usable(index))
+        assert.equal(picked, after[0] ?? before.at(-1))
+      }
 })

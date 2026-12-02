@@ -7,7 +7,7 @@ import { X } from "lucide-react"
 import { useComposedRefs } from "@/lib/compose"
 import { cn } from "@/lib/utils"
 
-import { pillsThatFit, stillRemoved } from "./composer-tray-model"
+import { nextFocus, pillsThatFit, stillRemoved } from "./composer-tray-model"
 
 /**
  * The tray on top of a chat's composer: one row of small pills for what the
@@ -589,8 +589,7 @@ function TrayPill({
     if (from && from.contains(document.activeElement)) {
       const pills = Array.from(rootRef.current!.querySelectorAll<HTMLElement>(ROW_PILLS))
       const at = pills.findIndex((pill) => from.contains(pill))
-      const next = at >= 0 ? (pills[at + 1] ?? pills[at - 1]) : pills[0]
-      next?.focus()
+      nextFocus(pills, at, (pill) => !from.contains(pill))?.focus()
     }
     if (!fade || reducedMotion(document)) remove(value, at)
     else startLeaving()
@@ -684,6 +683,9 @@ function TrayPill({
             }}
             version={version}
             onRemove={(at) => takeOff(null, false, at)}
+            onNoneLeft={() =>
+              rootRef.current?.ownerDocument.getElementById(pillId(baseId, STACK))?.focus()
+            }
           >
             {children}
           </StackRow>,
@@ -707,6 +709,7 @@ function StackRow({
   version,
   onPick,
   onRemove,
+  onNoneLeft,
   children,
 }: {
   order: number
@@ -719,6 +722,8 @@ function StackRow({
   version: Version
   onPick: (event: React.MouseEvent<HTMLButtonElement>) => void
   onRemove: (version: Version) => void
+  /** Focus has nowhere to go in the stack: every other row is disabled. */
+  onNoneLeft: () => void
   children: React.ReactNode
 }) {
   const ref = React.useRef<HTMLDivElement>(null)
@@ -734,15 +739,16 @@ function StackRow({
     const row = ref.current
     if (!row) return
     if (row.contains(row.ownerDocument.activeElement)) {
-      const rest = Array.from(
+      const rows = Array.from(
         row.parentElement?.querySelectorAll<HTMLElement>(
           "[data-slot=tray-stack-row]:not([data-leaving])",
         ) ?? [],
-      )
-        .filter((other) => other !== row)
-        .sort((a, b) => stackOrder(a) - stackOrder(b))
-      const after = rest.find((other) => stackOrder(other) > order) ?? rest.at(-1)
-      after?.querySelector<HTMLElement>("button")?.focus()
+      ).sort((a, b) => stackOrder(a) - stackOrder(b))
+      const pick = (other: HTMLElement) =>
+        other.querySelector<HTMLElement>("button[data-slot=tray-stack-pick]:not(:disabled)")
+      const next = nextFocus(rows, rows.indexOf(row), (other) => other !== row && !!pick(other))
+      if (next) pick(next)!.focus()
+      else if (rows.length > 1) onNoneLeft()
     }
     if (reducedMotion(row.ownerDocument)) onRemove(version)
     else startLeaving()
@@ -761,6 +767,7 @@ function StackRow({
     >
       <button
         type="button"
+        data-slot="tray-stack-pick"
         disabled={disabled}
         aria-expanded={expanded || undefined}
         aria-keyshortcuts={removable ? "Delete" : undefined}

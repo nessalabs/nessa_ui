@@ -32,3 +32,20 @@ export function stillRemoved(
 ): boolean {
   return removed.has(value) && removed.get(value) === version
 }
+
+/**
+ * Where focus goes when the item at `at` leaves: the first usable item
+ * after it, else the nearest usable one before it, else nothing (the caller
+ * picks its own fallback). The leaving item itself is never picked.
+ */
+export function nextFocus<T>(
+  items: readonly T[],
+  at: number,
+  usable: (item: T) => boolean,
+): T | undefined {
+  for (let index = at + 1; index < items.length; index++)
+    if (usable(items[index]!)) return items[index]
+  for (let index = Math.min(at, items.length) - 1; index >= 0; index--)
+    if (usable(items[index]!)) return items[index]
+  return undefined
+}
