@@ -31,6 +31,9 @@ interface TrayContextValue {
   setOpen: (value: string | null) => void
   /** Close the panel only if it is still `value`'s: for an item leaving. */
   closeIf: (value: string) => void
+  /** After an item unmounted: close its panel if its pill did not come back
+   * (a StrictMode replay) and the tray itself is still there. */
+  closeIfGone: (value: string) => void
   baseId: string
   rootRef: React.RefObject<HTMLDivElement | null>
   removed: ReadonlyMap<string, Version>
@@ -81,7 +84,8 @@ function useAnimationDone(
     const element = ref.current
     if (!active || !element) return
     const finish = (event: Event) => {
-      if (event.target === element) latest.current()
+      if (event.target === element && (event as AnimationEvent).animationName === "nessa-exit")
+        latest.current()
     }
     element.addEventListener("animationend", finish)
     element.addEventListener("animationcancel", finish)
@@ -145,6 +149,16 @@ function ComposerTray({
     openRef.current = null
     setOpenRef.current(null)
   }, [])
+  const closeIfGone = React.useCallback(
+    (value: string) => {
+      queueMicrotask(() => {
+        const root = rootRef.current
+        if (!root?.isConnected) return
+        if (!root.ownerDocument.getElementById(pillId(baseId, value))) closeIf(value)
+      })
+    },
+    [baseId, closeIf],
+  )
   const inside = React.useRef<Event | null>(null)
 
   React.useEffect(() => {
@@ -177,6 +191,7 @@ function ComposerTray({
       open,
       setOpen,
       closeIf,
+      closeIfGone,
       baseId,
       rootRef,
       removed,
@@ -185,7 +200,7 @@ function ComposerTray({
       setStacked,
       stackList,
     }),
-    [open, setOpen, closeIf, baseId, removed, remove, stacked, setStacked, stackList],
+    [open, setOpen, closeIf, closeIfGone, baseId, removed, remove, stacked, setStacked, stackList],
   )
   return (
     <TrayContext.Provider value={context}>
@@ -256,7 +271,8 @@ function ComposerTrayItems({
   children,
   ...props
 }: ComposerTrayItemsProps) {
-  const { open, setOpen, closeIf, baseId, stacked, setStacked } = useTray("ComposerTrayItems")
+  const { open, setOpen, closeIf, closeIfGone, baseId, stacked, setStacked } =
+    useTray("ComposerTrayItems")
   const ref = React.useRef<HTMLDivElement>(null)
   const [overflowing, setOverflowing] = React.useState(false)
   const stacking = overflow === "stack"
@@ -303,7 +319,7 @@ function ComposerTrayItems({
   React.useEffect(() => {
     if (stacked.size === 0) closeIf(STACK)
   }, [stacked.size, closeIf])
-  React.useEffect(() => () => closeIf(STACK), [closeIf])
+  React.useEffect(() => () => closeIfGone(STACK), [closeIfGone])
 
   const expanded = open === STACK
   return (
@@ -479,8 +495,18 @@ function TrayPill({
   onKeyDown,
   ...props
 }: TrayPillProps) {
-  const { open, setOpen, closeIf, baseId, rootRef, removed, remove, stacked, stackList } =
-    useTray("TrayPill")
+  const {
+    open,
+    setOpen,
+    closeIf,
+    closeIfGone,
+    baseId,
+    rootRef,
+    removed,
+    remove,
+    stacked,
+    stackList,
+  } = useTray("TrayPill")
   const [leaving, setLeaving] = React.useState(false)
   const itemRef = React.useRef<HTMLSpanElement>(null)
   const expanded = opens && open === value
@@ -492,7 +518,7 @@ function TrayPill({
   React.useEffect(() => {
     if (gone) closeIf(value)
   }, [gone, value, closeIf])
-  React.useEffect(() => () => closeIf(value), [value, closeIf])
+  React.useEffect(() => () => closeIfGone(value), [value, closeIfGone])
 
   if (gone) {
     if (leaving) setLeaving(false)
@@ -615,7 +641,8 @@ function TrayPill({
             removeLabel={removeLabel}
             onPick={() => {
               pick()
-              rootRef.current?.ownerDocument.getElementById(pillId(baseId, STACK))?.focus()
+              if (opens)
+                rootRef.current?.ownerDocument.getElementById(pillId(baseId, STACK))?.focus()
             }}
             onRemove={() => takeOff(null, false)}
           >
