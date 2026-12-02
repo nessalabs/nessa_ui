@@ -464,6 +464,9 @@ function Removable() {
             <TrayPill value="outputs" opens={false} icon={<Files />} count="3">
               Outputs
             </TrayPill>
+            <TrayPill value="deploy" opens={false} disabled icon={<Globe />}>
+              Deploy
+            </TrayPill>
             <TrayPill
               value="review"
               opens={false}
@@ -537,5 +540,27 @@ export const Remove: Story = {
       expect(canvas.getByRole("button", { name: /^Plan/ })).toBeVisible();
     });
     await expect(canvas.queryByRole("button", { name: /Outputs/ })).toBeNull();
+    // Arrow keys pass over a disabled pill.
+    canvas.getByRole("button", { name: /^Plan/ }).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(canvas.getByRole("button", { name: /Review/ })).toHaveFocus();
+    // The agent updating the plan while its pill fades out keeps the new
+    // plan: the removal was of the version the person dismissed.
+    const planItem = canvas
+      .getByRole("button", { name: /^Plan/ })
+      .closest<HTMLElement>("[data-slot=tray-item]")!;
+    within(planItem)
+      .getByRole("button", { name: "Remove from tray", hidden: true })
+      .click();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Agent updates the plan" }),
+    );
+    await waitForSettled(canvasElement, () => {
+      const plan = canvas.getByRole("button", { name: /^Plan/ });
+      expect(plan).toBeVisible();
+      expect(
+        plan.closest("[data-slot=tray-item]")?.hasAttribute("data-leaving"),
+      ).toBe(false);
+    });
   },
 };

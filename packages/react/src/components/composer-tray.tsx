@@ -84,11 +84,12 @@ function useAnimationDone(
   React.useEffect(() => {
     const element = ref.current
     if (!active || !element) return
+    const finishWith = latest.current
     let settled = false
     const settle = () => {
       if (settled) return
       settled = true
-      latest.current()
+      finishWith()
     }
     const finish = (event: Event) => {
       if (event.target === element && (event as AnimationEvent).animationName === "nessa-exit")
@@ -114,6 +115,26 @@ function useAnimationDone(
       element.removeEventListener("animationcancel", finish)
     }
   }, [ref, active])
+}
+
+/** The pills in the row a person can move to: shown, staying, and enabled. */
+const ROW_PILLS =
+  "[data-slot=tray-item]:not([data-stacked]):not([data-leaving]) [data-slot=tray-pill]:not(:disabled), [data-stack-pill]"
+
+/**
+ * A removal in progress, fixed to the version the person dismissed. A new
+ * version arriving during the fade ends it: that is a different item, and
+ * it stays.
+ */
+function useLeaving(version: Version) {
+  const [at, setAt] = React.useState<{ version: Version } | null>(null)
+  const leaving = at !== null && Object.is(at.version, version)
+  if (at !== null && !leaving) setAt(null)
+  return {
+    leaving,
+    start: () => setAt({ version }),
+    stop: () => setAt(null),
+  }
 }
 
 const reducedMotion = (document: Document) =>
@@ -359,9 +380,7 @@ function ComposerTrayItems({
         onKeyDown?.(event)
         if (event.defaultPrevented) return
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
-        const pills = Array.from(
-          event.currentTarget.querySelectorAll<HTMLElement>("[data-slot=tray-pill]"),
-        ).filter((pill) => !pill.closest("[data-stacked]"))
+        const pills = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(ROW_PILLS))
         const at = pills.findIndex((pill) => pill === event.target)
         if (at < 0) return
         const next = pills[at + (event.key === "ArrowRight" ? 1 : -1)]
@@ -531,7 +550,7 @@ function TrayPill({
     stacked,
     stackList,
   } = useTray("TrayPill")
-  const [leaving, setLeaving] = React.useState(false)
+  const { leaving, start: startLeaving, stop: stopLeaving } = useLeaving(version)
   const itemRef = React.useRef<HTMLSpanElement>(null)
   const expanded = opens && open === value
   const order = stacked.get(value)
@@ -545,7 +564,7 @@ function TrayPill({
   React.useEffect(() => () => closeIfGone(value), [value, closeIfGone])
 
   if (gone) {
-    if (leaving) setLeaving(false)
+    if (leaving) stopLeaving()
     return null
   }
 
@@ -556,29 +575,25 @@ function TrayPill({
     else onSelect?.()
   }
 
-  const takeOff = (from: HTMLElement | null, fade = true) => {
+  const takeOff = (from: HTMLElement | null, fade = true, at: Version = version) => {
     const document = rootRef.current?.ownerDocument
     if (!document) return
     const lastInStack = inStack && stacked.size === 1
     if (open === value || (lastInStack && open === STACK)) setOpen(null)
     if (lastInStack && stackList?.contains(document.activeElement)) {
-      const shown = rootRef.current!.querySelectorAll<HTMLElement>(
-        "[data-slot=tray-item]:not([data-stacked]):not([data-leaving]) [data-slot=tray-pill]",
+      const shown = Array.from(rootRef.current!.querySelectorAll<HTMLElement>(ROW_PILLS)).filter(
+        (pill) => !pill.hasAttribute("data-stack-pill"),
       )
-      shown[shown.length - 1]?.focus()
+      shown.at(-1)?.focus()
     }
     if (from && from.contains(document.activeElement)) {
-      const pills = Array.from(
-        rootRef.current!.querySelectorAll<HTMLElement>(
-          "[data-slot=tray-item]:not([data-stacked]):not([data-leaving]) [data-slot=tray-pill], [data-stack-pill]",
-        ),
-      )
+      const pills = Array.from(rootRef.current!.querySelectorAll<HTMLElement>(ROW_PILLS))
       const at = pills.findIndex((pill) => from.contains(pill))
       const next = at >= 0 ? (pills[at + 1] ?? pills[at - 1]) : pills[0]
       next?.focus()
     }
-    if (!fade || reducedMotion(document)) remove(value, version)
-    else setLeaving(true)
+    if (!fade || reducedMotion(document)) remove(value, at)
+    else startLeaving()
   }
 
   const onDelete = (event: React.KeyboardEvent, from: HTMLElement | null) => {
@@ -667,7 +682,8 @@ function TrayPill({
               if (opens && !event.defaultPrevented)
                 rootRef.current?.ownerDocument.getElementById(pillId(baseId, STACK))?.focus()
             }}
-            onRemove={() => takeOff(null, false)}
+            version={version}
+            onRemove={(at) => takeOff(null, false, at)}
           >
             {children}
           </StackRow>,
@@ -688,6 +704,7 @@ function StackRow({
   removable,
   removeLabel,
   disabled,
+  version,
   onPick,
   onRemove,
   children,
@@ -699,18 +716,19 @@ function StackRow({
   removable: boolean
   removeLabel: string
   disabled?: boolean
+  version: Version
   onPick: (event: React.MouseEvent<HTMLButtonElement>) => void
-  onRemove: () => void
+  onRemove: (version: Version) => void
   children: React.ReactNode
 }) {
   const ref = React.useRef<HTMLDivElement>(null)
-  const [leaving, setLeaving] = React.useState(false)
+  const { leaving, start: startLeaving } = useLeaving(version)
   const pending = React.useRef<(() => void) | null>(null)
-  pending.current = leaving ? onRemove : null
+  pending.current = leaving ? () => onRemove(version) : null
   React.useEffect(() => () => pending.current?.(), [])
   useAnimationDone(ref, leaving, () => {
     pending.current = null
-    onRemove()
+    onRemove(version)
   })
   const takeOff = () => {
     const row = ref.current
@@ -726,8 +744,8 @@ function StackRow({
       const after = rest.find((other) => stackOrder(other) > order) ?? rest.at(-1)
       after?.querySelector<HTMLElement>("button")?.focus()
     }
-    if (reducedMotion(row.ownerDocument)) onRemove()
-    else setLeaving(true)
+    if (reducedMotion(row.ownerDocument)) onRemove(version)
+    else startLeaving()
   }
   return (
     <div
