@@ -273,8 +273,10 @@ export const Working: Story = {
 };
 
 function Extras() {
+  const [picked, setPicked] = React.useState("");
   return (
     <>
+      <output hidden data-picked={picked} />
       <TrayPill value="outputs" opens={false} icon={<Files />} count="3">
         Outputs
       </TrayPill>
@@ -289,13 +291,24 @@ function Extras() {
       <TrayPill value="deploy" opens={false} icon={<Globe />} count="2/3">
         Deploy
       </TrayPill>
-      <TrayPill value="preview" opens={false} icon={<Globe />} count=":5173">
+      <TrayPill
+        value="preview"
+        opens={false}
+        disabled
+        icon={<Globe />}
+        count=":5173"
+      >
         Preview
       </TrayPill>
       <TrayPill value="server" icon={<SquareTerminal />} count="running">
         Dev server
       </TrayPill>
-      <TrayPill value="doc" opens={false} icon={<Files />}>
+      <TrayPill
+        value="doc"
+        opens={false}
+        icon={<Files />}
+        onClick={() => setPicked("doc")}
+      >
         Triage doc
       </TrayPill>
     </>
@@ -371,6 +384,15 @@ export const ManyItems: Story = {
     });
     const rows = within(stack).getAllByRole("listitem");
     await expect(more.textContent).toBe(`+${rows.length}`);
+    await expect(
+      within(stack).getByRole("button", { name: /Preview/ }),
+    ).toBeDisabled();
+    await userEvent.click(
+      within(stack).getByRole("button", { name: /Triage doc/ }),
+    );
+    await expect(
+      canvasElement.querySelector("output[data-picked]"),
+    ).toHaveAttribute("data-picked", "doc");
     await userEvent.click(
       within(stack).getByRole("button", { name: /Dev server/ }),
     );

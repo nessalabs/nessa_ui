@@ -525,7 +525,9 @@ function TrayPill({
     return null
   }
 
-  const pick = () => {
+  const activate = (event: React.MouseEvent<HTMLButtonElement>) => {
+    onClick?.(event)
+    if (event.defaultPrevented) return
     if (opens) setOpen(expanded ? null : value)
     else onSelect?.()
   }
@@ -601,11 +603,7 @@ function TrayPill({
           aria-haspopup={opens ? "dialog" : undefined}
           aria-controls={expanded ? panelId(baseId, value) : undefined}
           aria-keyshortcuts={removable ? "Delete" : undefined}
-          onClick={(event) => {
-            onClick?.(event)
-            if (event.defaultPrevented) return
-            pick()
-          }}
+          onClick={activate}
           onKeyDown={(event) => {
             onKeyDown?.(event)
             if (!event.defaultPrevented) onDelete(event, itemRef.current)
@@ -639,9 +637,10 @@ function TrayPill({
             expanded={expanded}
             removable={removable}
             removeLabel={removeLabel}
-            onPick={() => {
-              pick()
-              if (opens)
+            disabled={props.disabled}
+            onPick={(event) => {
+              activate(event)
+              if (opens && !event.defaultPrevented)
                 rootRef.current?.ownerDocument.getElementById(pillId(baseId, STACK))?.focus()
             }}
             onRemove={() => takeOff(null, false)}
@@ -664,6 +663,7 @@ function StackRow({
   expanded,
   removable,
   removeLabel,
+  disabled,
   onPick,
   onRemove,
   children,
@@ -674,7 +674,8 @@ function StackRow({
   expanded: boolean
   removable: boolean
   removeLabel: string
-  onPick: () => void
+  disabled?: boolean
+  onPick: (event: React.MouseEvent<HTMLButtonElement>) => void
   onRemove: () => void
   children: React.ReactNode
 }) {
@@ -718,6 +719,7 @@ function StackRow({
     >
       <button
         type="button"
+        disabled={disabled}
         aria-expanded={expanded || undefined}
         aria-keyshortcuts={removable ? "Delete" : undefined}
         onClick={onPick}
@@ -729,6 +731,7 @@ function StackRow({
         className={cn(
           "flex w-full items-center gap-2.25 rounded-lg px-2.5 py-1.75 text-left nessa-text-3 text-foreground outline-none",
           "transition-colors duration-(--nessa-motion-duration-fast) hover:bg-accent focus-visible:bg-accent",
+          "disabled:pointer-events-none disabled:opacity-50",
           "[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:shrink-0",
         )}
       >
