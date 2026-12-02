@@ -709,3 +709,83 @@ export const RadioGlass: Story = {
     await expectLensOnPressed(canvasElement, name, "radiogroup")
   },
 }
+
+/** A store outside React's tree, so an option can change with no render of the group. */
+function createFlag() {
+  let value = false
+  const listeners = new Set<() => void>()
+  return {
+    get: () => value,
+    toggle: () => {
+      value = !value
+      for (const listener of listeners) listener()
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+}
+
+function SelfDisablingOption({
+  flag,
+  value,
+  children,
+}: {
+  flag: ReturnType<typeof createFlag>
+  value: string
+  children: React.ReactNode
+}) {
+  const disabled = React.useSyncExternalStore(flag.subscribe, flag.get)
+  return (
+    <SegmentedControlOption value={value} disabled={disabled}>
+      {children}
+    </SegmentedControlOption>
+  )
+}
+
+function RadioOptionsOnTheirOwnDemo() {
+  const [flag] = React.useState(createFlag)
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <Button variant="outline" size="sm" onClick={flag.toggle}>
+        Disable Week
+      </Button>
+      <SegmentedControl
+        mode="radio"
+        aria-label="Self-managed scale"
+        defaultValue="week"
+      >
+        <SegmentedControlOption value="day">Day</SegmentedControlOption>
+        <SelfDisablingOption flag={flag} value="week">
+          Week
+        </SelfDisablingOption>
+        <SegmentedControlOption value="month">Month</SegmentedControlOption>
+      </SegmentedControl>
+    </div>
+  )
+}
+
+export const RadioOptionsChangeOnTheirOwn: Story = {
+  parameters: storyDocumentation(
+    "An option can be disabled by a component of its own, with no render of the group. The group still keeps exactly one option in the tab order: when the chosen option is disabled, the first enabled one takes the tab stop. The play test disables the chosen option from outside React's tree and tabs back into the group.",
+  ),
+  render: () => <RadioOptionsOnTheirOwnDemo />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const group = canvas.getByRole("radiogroup", { name: "Self-managed scale" })
+    const toggle = canvas.getByRole("button", { name: "Disable Week" })
+    await expect(tabOrder(group)).toEqual(["Day:-1", "Week:0", "Month:-1"])
+    await userEvent.click(toggle)
+    await waitFor(() =>
+      expect(tabOrder(group)).toEqual(["Day:0", "Week:-1", "Month:-1"]),
+    )
+    toggle.focus()
+    await userEvent.tab()
+    await expect(canvas.getByRole("radio", { name: "Day" })).toHaveFocus()
+    await userEvent.click(toggle)
+    await waitFor(() =>
+      expect(tabOrder(group)).toEqual(["Day:-1", "Week:0", "Month:-1"]),
+    )
+  },
+}

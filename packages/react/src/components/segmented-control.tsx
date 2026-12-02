@@ -382,9 +382,12 @@ function SegmentedControl({
   // Which option a radio group puts in the tab order. It is read from the
   // rendered options, because only they know which one is disabled: the
   // chosen option when it can take focus, otherwise the first that can.
+  // An option can be disabled, added or removed by a component of its own
+  // without this control rendering, so the options are watched as well as
+  // read after each render of the control.
   const radio = mode === "radio"
   const [tabStop, setTabStop] = React.useState<string | null>(null)
-  useIsomorphicLayoutEffect(() => {
+  const readTabStop = React.useCallback(() => {
     const track = trackRef.current
     if (!radio || !track) {
       setTabStop(null)
@@ -395,7 +398,28 @@ function SegmentedControl({
       option.hasAttribute(selectedAttribute),
     )
     setTabStop((chosen ?? enabled[0])?.dataset.value ?? null)
-  })
+  }, [radio])
+  useIsomorphicLayoutEffect(readTabStop)
+  useIsomorphicLayoutEffect(() => {
+    const track = trackRef.current
+    const view = track?.ownerDocument.defaultView
+    if (!radio || !track || typeof view?.MutationObserver !== "function") {
+      return
+    }
+    const observer = new view.MutationObserver(readTabStop)
+    observer.observe(track, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [
+        "disabled",
+        "aria-disabled",
+        "data-value",
+        selectedAttribute,
+      ],
+    })
+    return () => observer.disconnect()
+  }, [radio, readTabStop])
 
   React.useEffect(() => {
     if (!debug) return
