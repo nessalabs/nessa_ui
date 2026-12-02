@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { useComposedRefs } from "@/lib/compose"
 import { cn } from "@/lib/utils"
 
 import {
@@ -143,10 +144,12 @@ function PlanSteps({
   running = true,
   labels: labelsProp,
   className,
+  ref: forwardedRef,
   ...props
 }: PlanStepsProps) {
   const labels = { ...planStepsDefaultLabels, ...labelsProp }
   const listRef = React.useRef<HTMLOListElement>(null)
+  const composed = useComposedRefs(listRef, forwardedRef)
   const before = React.useRef<readonly PlanEntry[] | undefined>(undefined)
   const fresh = newlyDone(before.current, steps)
   const { focus } = planProgress(steps, running)
@@ -178,7 +181,8 @@ function PlanSteps({
 
   return (
     <ol
-      ref={listRef}
+      {...props}
+      ref={composed}
       role="list"
       data-slot="plan-steps"
       data-overflowing={overflowing || undefined}
@@ -187,7 +191,6 @@ function PlanSteps({
         "data-[overflowing]:[mask-image:linear-gradient(#000_calc(100%-14px),transparent)]",
         className,
       )}
-      {...props}
     >
       {steps.map((step, index) => {
         const status = shownStatus(step.status, running)

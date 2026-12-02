@@ -457,7 +457,7 @@ function Removable() {
       >
         Agent updates the plan
       </button>
-      <ComposerTray>
+      <ComposerTray ref={(node) => node?.setAttribute("data-host-ref", "")}>
         <ComposerTrayRow>
           <ComposerTrayItems label="This chat">
             <PlanItemVersioned steps={triage} version={version} />
@@ -508,6 +508,11 @@ export const Remove: Story = {
   render: () => <Removable />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    // A host's own ref rides along with the tray's: removal below only
+    // works while the tray still holds its root.
+    await expect(
+      canvasElement.querySelector("[data-slot=composer-tray]"),
+    ).toHaveAttribute("data-host-ref");
     const outputs = canvas.getByRole("button", { name: /Outputs/ });
     const item = outputs.closest<HTMLElement>("[data-slot=tray-item]")!;
     // The × shows on hover (checked in real-pointer screenshots); a click

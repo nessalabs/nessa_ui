@@ -4,6 +4,7 @@ import * as React from "react"
 import { createPortal } from "react-dom"
 import { X } from "lucide-react"
 
+import { useComposedRefs } from "@/lib/compose"
 import { cn } from "@/lib/utils"
 
 import { pillsThatFit, stillRemoved } from "./composer-tray-model"
@@ -83,13 +84,32 @@ function useAnimationDone(
   React.useEffect(() => {
     const element = ref.current
     if (!active || !element) return
+    let settled = false
+    const settle = () => {
+      if (settled) return
+      settled = true
+      latest.current()
+    }
     const finish = (event: Event) => {
       if (event.target === element && (event as AnimationEvent).animationName === "nessa-exit")
-        latest.current()
+        settle()
     }
+    const exiting = () =>
+      typeof element.getAnimations === "function" &&
+      element
+        .getAnimations()
+        .some(
+          (animation) =>
+            animation instanceof CSSAnimation && animation.animationName === "nessa-exit",
+        )
+    const view = element.ownerDocument.defaultView
+    const frame = view?.requestAnimationFrame(() => {
+      if (!exiting()) settle()
+    })
     element.addEventListener("animationend", finish)
     element.addEventListener("animationcancel", finish)
     return () => {
+      if (frame !== undefined) view?.cancelAnimationFrame(frame)
       element.removeEventListener("animationend", finish)
       element.removeEventListener("animationcancel", finish)
     }
@@ -115,12 +135,14 @@ function ComposerTray({
   stackTitle = "More in this chat",
   className,
   children,
+  ref: forwardedRef,
   ...props
 }: ComposerTrayProps) {
   const [uncontrolled, setUncontrolled] = React.useState<string | null>(defaultOpen)
   const open = openProp === undefined ? uncontrolled : openProp
   const baseId = React.useId()
   const rootRef = React.useRef<HTMLDivElement>(null)
+  const rootComposed = useComposedRefs(rootRef, forwardedRef)
   const [removed, setRemoved] = React.useState<ReadonlyMap<string, Version>>(() => new Map())
   const [stacked, setStackedState] = React.useState<ReadonlyMap<string, number>>(() => new Map())
   const [stackList, setStackList] = React.useState<HTMLElement | null>(null)
@@ -205,10 +227,10 @@ function ComposerTray({
   return (
     <TrayContext.Provider value={context}>
       <div
-        ref={rootRef}
+        {...props}
+        ref={rootComposed}
         data-slot="composer-tray"
         className={cn("relative flex min-w-0 flex-col font-sans", className)}
-        {...props}
         onPointerDown={(event) => {
           inside.current = event.nativeEvent
           props.onPointerDown?.(event)
@@ -269,11 +291,13 @@ function ComposerTrayItems({
   className,
   onKeyDown,
   children,
+  ref: forwardedRef,
   ...props
 }: ComposerTrayItemsProps) {
   const { open, setOpen, closeIf, closeIfGone, baseId, stacked, setStacked } =
     useTray("ComposerTrayItems")
   const ref = React.useRef<HTMLDivElement>(null)
+  const composed = useComposedRefs(ref, forwardedRef)
   const [overflowing, setOverflowing] = React.useState(false)
   const stacking = overflow === "stack"
 
@@ -324,7 +348,8 @@ function ComposerTrayItems({
   const expanded = open === STACK
   return (
     <div
-      ref={ref}
+      {...props}
+      ref={composed}
       role="group"
       aria-label={label}
       data-slot="composer-tray-items"
@@ -351,7 +376,6 @@ function ComposerTrayItems({
           : "overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden data-[overflowing]:[mask-image:linear-gradient(90deg,#000_calc(100%-28px),transparent)]",
         className,
       )}
-      {...props}
     >
       {children}
       {stacking && stacked.size > 0 && (
@@ -786,6 +810,7 @@ function TrayPanel({
   closeLabel = "Close",
   className,
   children,
+  ref: forwardedRef,
   ...props
 }: TrayPanelProps) {
   const { open, setOpen, baseId, rootRef } = useTray("TrayPanel")
@@ -793,6 +818,7 @@ function TrayPanel({
   const [leaving, setLeaving] = React.useState(false)
   const [wasShown, setWasShown] = React.useState(shown)
   const ref = React.useRef<HTMLDivElement>(null)
+  const composed = useComposedRefs(ref, forwardedRef)
   const titleId = `${panelId(baseId, value)}-title`
 
   if (wasShown !== shown) {
@@ -816,7 +842,8 @@ function TrayPanel({
   if (!shown && !leaving) return null
   return (
     <div
-      ref={ref}
+      {...props}
+      ref={composed}
       id={panelId(baseId, value)}
       role="dialog"
       aria-labelledby={titleId}
@@ -828,7 +855,6 @@ function TrayPanel({
         shown ? "animate-nessa-enter" : "pointer-events-none animate-nessa-exit",
         className,
       )}
-      {...props}
     >
       <div className="flex items-center gap-2 px-3.5 pt-2.5 pb-1.5">
         <span id={titleId} className="min-w-0 truncate nessa-text-3 font-medium">
