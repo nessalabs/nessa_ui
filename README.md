@@ -1,60 +1,39 @@
 # Nessa UI
 
-Nessa UI is the open design system for Nessa products. It builds on the
-shadcn/ui source model and provides two ways to adopt the same components:
+The design system for Nessa apps: React components, design tokens and themes,
+built on [shadcn/ui](https://ui.shadcn.com). Storybook shows every component
+and is where you try them out.
 
-- install `@nessalabs/ui` as a conventional React package;
-- copy owned source into an application through the `@nessa` shadcn registry.
+You can use the components two ways:
 
-Storybook is the visual workshop and living component documentation.
-
-The [state atlas](docs/state/README.md) maps every public feature family, explains
-host ownership and cancellation boundaries, and links actual verification evidence.
-
-## Architecture contract
-
-All future component, theming, packaging, registry, documentation, and tooling
-work is governed by the
-[Nessa Design System Core Contract](./docs/architecture/design-system-contract.md).
-Implementation plans sequence changes but cannot silently override that
-contract; amendments require explicit architecture review.
-
-## Workspace
-
-```text
-apps/storybook    visual workshop, stories, and accessibility tests
-packages/react    components, tokens, and package entrypoints
-public/r          generated shadcn registry artifacts
-registry.json     public registry catalog
-docs/architecture permanent design-system contracts
-skills            task-shaped guides for agents working in this repo
-```
+- **Copy the source** into your app with the shadcn CLI, and own it from then
+  on.
+- **Install the package** `@nessalabs/ui`. It is not on npm yet, so for now
+  use the registry or a local build.
 
 ## Start Storybook
 
-The workspace requires Node.js 22.13 or newer and pnpm 11.9.0.
+You need Node.js 22.13+ and pnpm 11.9.0.
 
 ```bash
 ./start.sh
 ```
 
-Then open [http://localhost:6006](http://localhost:6006).
+Then open <http://localhost:6006>. The script checks your Node and pnpm
+versions, installs from the lockfile, and starts Storybook. Set
+`NESSA_STORYBOOK_HOST` or `NESSA_STORYBOOK_PORT` to change the address.
 
-`start.sh` verifies the repository's Node and pnpm versions, reconciles
-workspace dependencies against the frozen lockfile, and starts Storybook.
-Override its address with `NESSA_STORYBOOK_HOST` or `NESSA_STORYBOOK_PORT`.
-
-## Consume the package
-
-The repository uses pnpm, while consumers can use their package manager of
-choice:
+## Copy a component into your app
 
 ```bash
-pnpm add @nessalabs/ui @fontsource-variable/geist @fontsource-variable/geist-mono
-npm install @nessalabs/ui @fontsource-variable/geist @fontsource-variable/geist-mono
-yarn add @nessalabs/ui @fontsource-variable/geist @fontsource-variable/geist-mono
-bun add @nessalabs/ui @fontsource-variable/geist @fontsource-variable/geist-mono
+pnpm dlx shadcn@latest add nessalabs/nessa_ui/button
 ```
+
+This also brings the shared files the component needs. If you copy a file by
+hand, copy everything in its `registryDependencies` too, or its imports (such
+as `@/lib/size-observer`) will not resolve.
+
+## Use the package
 
 ```tsx
 import { Button } from "@nessalabs/ui"
@@ -67,15 +46,10 @@ export function Example() {
 }
 ```
 
-The default stylesheet includes Nessa tokens and component utilities without
-resetting the host application. Import it before the application's stylesheet;
-Nessa's named cascade layer lets host Tailwind utilities remain authoritative.
-Nessa-owned applications can opt into Tailwind Preflight and global body
-defaults with `@nessalabs/ui/app.css`. A token-only entry is available at
-`@nessalabs/ui/theme.css`.
-
-Package consumers customize the system by overriding semantic variables after
-the Nessa import. Registry consumers own the copied variables directly:
+Import `styles.css` before your own styles. It does not reset your page, and
+your Tailwind classes still win. Nessa's own apps use `app.css` instead, which
+adds the reset and page defaults; `theme.css` holds only the tokens. To change
+colors, override the semantic variables after the import:
 
 ```css
 :root {
@@ -85,55 +59,37 @@ the Nessa import. Registry consumers own the copied variables directly:
 }
 ```
 
-## Consume the registry
+## What is where
 
-Because this is a public GitHub registry, a project can install a component and
-its Nessa base directly from the repository in one command:
-
-```bash
-pnpm dlx shadcn@latest add nessalabs/nessa_ui/button
+```text
+apps/storybook      stories, visual and accessibility tests
+packages/react      the components, tokens and package entry points
+registry.json       the list of components the shadcn CLI can install
+public/r            generated registry files
+docs/architecture   the design-system contract
+skills              guides for agents working in this repo
 ```
 
-`shadcn add` also installs the shared files a component imports. Copying a
-component's file by hand does not: bring along every item in its
-`registryDependencies` too. Components that measure themselves — the charts,
-WindowDeck, the composers, SegmentedControl, Table and others — import
-`@/lib/size-observer`, and without it the copied file fails to resolve that
-import.
-
-Generate static JSON artifacts for registry hosting or inspection:
-
-```bash
-pnpm build:registry
-```
+Every change follows the
+[design-system contract](./docs/architecture/design-system-contract.md).
+Changing the contract itself needs an architecture review.
 
 ## Commands
 
-| Command | Purpose |
+| Command | Does |
 | --- | --- |
-| `./start.sh` | Verify the toolchain and start the Storybook workshop |
-| `pnpm storybook` | Start the visual workshop |
-| `pnpm build` | Build the React package and compiled theme CSS |
-| `pnpm build:storybook` | Produce the static Storybook site |
-| `pnpm build:registry` | Generate installable shadcn registry JSON |
-| `pnpm test` | Run Storybook render and accessibility checks in Chromium |
-| `pnpm typecheck` | Type-check every workspace package |
-| `pnpm validate` | Run the fast, read-only design-contract source gate |
-| `pnpm validate:full` | Run the complete review/CI artifact and contract gate |
+| `pnpm storybook` | Start Storybook |
+| `pnpm build` | Build the package and theme CSS |
+| `pnpm build:registry` | Build the registry files |
+| `pnpm test` | Render and accessibility checks in Chromium |
+| `pnpm typecheck` | Type-check every package |
+| `pnpm validate` | Quick check against the contract |
+| `pnpm validate:full` | The full check CI runs |
 
-Validation details, focused commands, and performance guarantees live in
-[`validation/README.md`](./validation/README.md).
-
-Contributor setup, protected-main practices, and the explicitly authorized
-worktree workflow live in [CONTRIBUTING.md](./CONTRIBUTING.md). Agents must also
-follow [AGENTS.md](./AGENTS.md).
-
-## Naming
-
-- Brand: **Nessa UI**
-- npm: `@nessalabs/ui`
-- shadcn registry namespace: `@nessa`
-- repository: `nessalabs/nessa_ui`
+More on checks in [validation/README.md](./validation/README.md). The
+[state atlas](docs/state/README.md) maps each component family and how it is
+tested. Before contributing, read [CONTRIBUTING.md](./CONTRIBUTING.md); agents
+also follow [AGENTS.md](./AGENTS.md).
 
 ## License
 
