@@ -189,13 +189,17 @@ export const FollowsTheEnd: Story = {
 }
 
 export const TabReachesUndrawnRows: Story = {
-  parameters: storyDocumentation("Tab from the last control drawn reaches the next row with a control, however far below it is, and Shift+Tab comes back."),
-  render: () => <Stack initial={rows(0, 300)} label="Tab rows" actions={(index) => index === 0 || index === 150} />,
+  parameters: storyDocumentation("Tab from a control reaches the next row with a control, however many rows between them are not drawn: past the drawn range, or between a focused row kept drawn and the rows on screen. Shift+Tab comes back."),
+  render: () => <Stack initial={rows(0, 300)} label="Tab rows" actions={(index) => index === 0 || index === 150 || index === 298} />,
   play: async ({ canvasElement }) => {
     const scroller = region(canvasElement, "Tab rows")
     await opened(scroller, "row-299")
-    scroller.scrollTop = 0
-    scroller.dispatchEvent(new Event("scroll"))
+    const jump = async (top: number) => {
+      scroller.scrollTop = top
+      scroller.dispatchEvent(new Event("scroll"))
+      await frame()
+    }
+    await jump(0)
     await waitFor(() => expect(within(scroller).getByRole("button", { name: "Open row-0" })).toBeVisible())
     within(scroller).getByRole("button", { name: "Open row-0" }).focus()
     await userEvent.tab()
@@ -204,5 +208,12 @@ export const TabReachesUndrawnRows: Story = {
     await expectScreenDrawn(scroller)
     await userEvent.tab({ shift: true })
     await waitFor(() => expect(within(scroller).getByRole("button", { name: "Open row-0" })).toHaveFocus())
+    // Focus stays on row 0, kept drawn, while the screen moves to the end:
+    // the rows between them are a gap Tab must not jump.
+    await jump(scroller.scrollHeight)
+    await waitFor(() => expect(within(scroller).getByRole("button", { name: "Open row-298" })).toBeVisible())
+    await expect(within(scroller).getByRole("button", { name: "Open row-0" })).toHaveFocus()
+    await userEvent.tab()
+    await waitFor(() => expect(within(scroller).getByRole("button", { name: "Open row-150" })).toHaveFocus())
   },
 }

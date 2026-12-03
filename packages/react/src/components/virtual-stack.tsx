@@ -465,23 +465,32 @@ export function VirtualStack<T>({
   }, [virtualize, keys, drawn, layout, held, keep])
 
   /**
-   * Tab from the last control drawn (or Shift+Tab from the first) would skip
-   * every row not drawn. Before the browser moves focus, draw the rows past
-   * the edge until one has a control, so Tab lands in it.
+   * Tab from a control with only stand-ins before the next one would skip
+   * every row not drawn. Before the browser moves focus, draw the rows of
+   * that gap from its near end until one has a control, so Tab lands in it.
    */
   const reachNextTabStop = (direction: 1 | -1) => {
     const stack = stackRef.current
     const layout = layoutRef.current
     if (!virtualize || !stack || !layout) return
-    const stops = [...stack.querySelectorAll<HTMLElement>(tabbable)]
     const active = stack.ownerDocument.activeElement
-    if (stops.length > 0 && active !== (direction === 1 ? stops.at(-1) : stops[0])) return
-    const rows = [...stack.children].filter(
-      (row): row is HTMLElement => row instanceof HTMLElement && row.dataset.virtualRow !== undefined,
-    )
-    const edge = direction === 1 ? rows.at(-1) : rows[0]
-    let index = edge?.dataset.key === undefined ? undefined : layout.index.get(edge.dataset.key)
-    if (index === undefined) return
+    const key = rowKey(active, stack)
+    const row = key === null ? null : stack.querySelector<HTMLElement>(`[data-virtual-row][data-key="${CSS.escape(key)}"]`)
+    if (!row) return
+    // A control further along in the focused row takes the Tab itself.
+    const inRow = [...row.querySelectorAll<HTMLElement>(tabbable)]
+    const at = inRow.indexOf(active as HTMLElement)
+    if (direction === 1 ? at < inRow.length - 1 : at > 0) return
+    // Drawn rows without a control pass; a drawn control ends the search; a
+    // stand-in is a gap Tab would jump over, wherever it is (past the drawn
+    // range, or between it and a row kept for focus or `keep`).
+    let sibling = direction === 1 ? row.nextElementSibling : row.previousElementSibling
+    while (sibling instanceof HTMLElement && sibling.dataset.virtualSpace === undefined) {
+      if (sibling.querySelector(tabbable)) return
+      sibling = direction === 1 ? sibling.nextElementSibling : sibling.previousElementSibling
+    }
+    if (!(sibling instanceof HTMLElement)) return
+    let index = direction === 1 ? Number(sibling.dataset.from) - 1 : Number(sibling.dataset.to)
     // Rows are drawn in growing batches, so a control far away costs a few
     // renders, not one per row.
     const extra: string[] = []
