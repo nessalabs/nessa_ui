@@ -543,8 +543,8 @@ export function VirtualStack<T>({
     <div
       ref={stackRef}
       data-slot="virtual-stack"
-      className={cn("flex flex-col", className)}
-      style={{ gap }}
+      className={cn("flex flex-col gap-(--virtual-stack-gap)", className)}
+      style={{ "--virtual-stack-gap": `${gap}px` } as React.CSSProperties}
       onFocus={(event) => {
         const key = stackRef.current ? rowKey(event.target, stackRef.current) : null
         if (key !== null)

@@ -100,6 +100,13 @@ const firstShown = (scroller: HTMLElement) => {
   const view = scroller.getBoundingClientRect()
   return drawn(scroller).find((element) => element.getBoundingClientRect().bottom > view.top + 40)!
 }
+/** The stack has laid out and shows its last row at the end: `toBeVisible` alone does not look at the scroll. */
+const opened = (scroller: HTMLElement, last: string) =>
+  waitFor(() => {
+    expect(within(scroller).getByText(last)).toBeVisible()
+    expect(scroller.scrollTop).toBeGreaterThan(0)
+    expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThan(1)
+  })
 const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)))
 
 /** Every row whose box meets the scroller's visible area is drawn, and nothing is blank. */
@@ -123,7 +130,7 @@ export const Playground: Story = {
   render: () => <Stack initial={rows(0, 5000)} label="Rows" />,
   play: async ({ canvasElement }) => {
     const scroller = region(canvasElement, "Rows")
-    await waitFor(() => expect(within(scroller).getByText("row-4999")).toBeVisible())
+    await opened(scroller, "row-4999")
     await expect(drawn(scroller).length).toBeLessThan(80)
     for (const share of [0.5, 0.02, 0.9, 0, 0.33, 1]) {
       scroller.scrollTop = share * (scroller.scrollHeight - scroller.clientHeight)
@@ -141,7 +148,7 @@ export const HeldPlace: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const scroller = region(canvasElement, "Held rows")
-    await waitFor(() => expect(within(scroller).getByText("row-399")).toBeVisible())
+    await opened(scroller, "row-399")
     scroller.scrollTop = scroller.scrollHeight / 2
     scroller.dispatchEvent(new Event("scroll"))
     await frame()
@@ -186,7 +193,7 @@ export const TabReachesUndrawnRows: Story = {
   render: () => <Stack initial={rows(0, 300)} label="Tab rows" actions={(index) => index === 0 || index === 150} />,
   play: async ({ canvasElement }) => {
     const scroller = region(canvasElement, "Tab rows")
-    await waitFor(() => expect(within(scroller).getByText("row-299")).toBeVisible())
+    await opened(scroller, "row-299")
     scroller.scrollTop = 0
     scroller.dispatchEvent(new Event("scroll"))
     await waitFor(() => expect(within(scroller).getByRole("button", { name: "Open row-0" })).toBeVisible())

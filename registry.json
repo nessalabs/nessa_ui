@@ -2384,7 +2384,11 @@
       "type": "registry:ui",
       "title": "Virtual Stack",
       "description": "A scrolling stack of rows of any height that draws only the rows near the screen: measured sizes, the reader's place held when rows change above it, the end followed while new rows arrive, and the rows under a selection or focus kept drawn.",
+      "dependencies": [
+        "react-dom"
+      ],
       "registryDependencies": [
+        "nessalabs/nessa_ui/nessa-base",
         "nessalabs/nessa_ui/size-observer",
         "nessalabs/nessa_ui/utils",
         "nessalabs/nessa_ui/virtual-window"
