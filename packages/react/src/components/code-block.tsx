@@ -9,6 +9,7 @@ import type {
 import { Check, Copy } from "lucide-react"
 
 import { composeEventHandler, composeRefs } from "@/lib/compose"
+import { highlightWorkers } from "@/lib/highlight-workers"
 import { useNearScreen } from "@/lib/near-screen"
 import { useOptionalNessaColorMode } from "@/provider/nessa-color-mode"
 import { cn } from "@/lib/utils"
@@ -148,7 +149,14 @@ let highlighter: Promise<{
   File: typeof import("@pierre/diffs/react").File
   preloadHighlighter: typeof import("@pierre/diffs").preloadHighlighter
   getSharedHighlighter: typeof import("@pierre/diffs").getSharedHighlighter
+  HighlightPool: (props: HighlightPoolProps) => React.ReactNode
 }> | null = null
+
+interface HighlightPoolProps {
+  /** The theme the surface below draws with. */
+  theme: DiffsThemeNames | ThemesType | undefined
+  children: React.ReactNode
+}
 
 /**
  * Every route to the highlighter goes through here, because registration is
@@ -189,16 +197,43 @@ function isUnarrivedModule(error: unknown): boolean {
 }
 
 function loadHighlighter() {
+  const workers = highlightWorkers()
   highlighter ??= Promise.all([
     import("@pierre/diffs"),
     import("@pierre/diffs/react"),
+    workers === null ? null : import("@pierre/diffs/worker"),
   ])
-    .then(([diffs, react]) => {
+    .then(([diffs, react, pools]) => {
       diffs.registerCustomTheme("nessa-dark", async () => nessaDarkTheme)
+      // Made after the theme is registered: the pool resolves its theme on
+      // this thread and hands the workers the result.
+      const pool =
+        workers === null || pools === null
+          ? undefined
+          : pools.getOrCreateWorkerPoolSingleton({
+              poolOptions: {
+                workerFactory: workers.create,
+                poolSize: workers.count ?? 2,
+              },
+              highlighterOptions: { theme: defaultCodeTheme },
+            })
+      // The pool draws every surface in its one theme, so a surface asking
+      // for another highlights on this thread instead.
+      function HighlightPool({ theme, children }: HighlightPoolProps) {
+        const shared =
+          pool !== undefined &&
+          diffs.areThemesEqual(theme ?? defaultCodeTheme, defaultCodeTheme)
+        return (
+          <react.WorkerPoolContext.Provider value={shared ? pool : undefined}>
+            {children}
+          </react.WorkerPoolContext.Provider>
+        )
+      }
       return {
         File: react.File,
         preloadHighlighter: diffs.preloadHighlighter,
         getSharedHighlighter: diffs.getSharedHighlighter,
+        HighlightPool,
       }
     })
     .catch((error: unknown) => {
@@ -215,7 +250,15 @@ function loadHighlighter() {
 }
 
 const LazyFile = React.lazy(() =>
-  loadHighlighter().then((module) => ({ default: module.File })),
+  loadHighlighter().then(({ File, HighlightPool }) => ({
+    default: function PooledFile(props: React.ComponentProps<typeof File>) {
+      return (
+        <HighlightPool theme={props.options?.theme}>
+          <File {...props} />
+        </HighlightPool>
+      )
+    },
+  })),
 )
 
 export interface LazyHighlighterBoundaryProps {

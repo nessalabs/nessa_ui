@@ -704,6 +704,43 @@
       ]
     },
     {
+      "name": "highlight-workers",
+      "type": "registry:lib",
+      "title": "setHighlightWorkers",
+      "description": "Names the factory for the workers that syntax highlighting runs in, so code blocks and diffs draw as plain text at once and take their colours without holding up scrolling.",
+      "files": [
+        {
+          "path": "packages/react/src/lib/highlight-workers.ts",
+          "type": "registry:lib",
+          "target": "lib/highlight-workers.ts"
+        }
+      ]
+    },
+    {
+      "name": "start-highlight-workers",
+      "type": "registry:lib",
+      "title": "startHighlightWorkers",
+      "description": "Runs syntax highlighting in workers the host's bundler emits from this package's source: the worker's script and the call that names it.",
+      "dependencies": [
+        "@pierre/diffs"
+      ],
+      "registryDependencies": [
+        "nessalabs/nessa_ui/highlight-workers"
+      ],
+      "files": [
+        {
+          "path": "packages/react/src/lib/highlight-worker.ts",
+          "type": "registry:lib",
+          "target": "lib/highlight-worker.ts"
+        },
+        {
+          "path": "packages/react/src/lib/start-highlight-workers.ts",
+          "type": "registry:lib",
+          "target": "lib/start-highlight-workers.ts"
+        }
+      ]
+    },
+    {
       "name": "near-screen",
       "type": "registry:lib",
       "title": "useNearScreen",
@@ -1086,6 +1123,7 @@
       ],
       "registryDependencies": [
         "nessalabs/nessa_ui/compose",
+        "nessalabs/nessa_ui/highlight-workers",
         "nessalabs/nessa_ui/near-screen",
         "nessalabs/nessa_ui/nessa-base",
         "nessalabs/nessa_ui/nessa-provider",

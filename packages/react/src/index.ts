@@ -1341,6 +1341,10 @@ export {
   type WindowSettle,
 } from "./lib/virtual-window"
 export { useNearScreen } from "./lib/near-screen"
+export {
+  setHighlightWorkers,
+  type HighlightWorkers,
+} from "./lib/highlight-workers"
 export { GitHistory, layoutGitHistory, type GitHistoryProps, type GitCommit, type GitGraphRow } from "./components/git-history"
 export { GitCommitDetails, type GitCommitDetailsProps, type GitCommitDetailsData, type GitChangedFile, type GitCommitResource } from "./components/git-commit-details"
 

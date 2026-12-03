@@ -35,7 +35,17 @@ const ToolCallDiffSurface = React.lazy(() =>
   // are marked the same way, so the boundary recognises a diff surface that
   // never arrived instead of re-throwing it into the host application.
   Promise.all([import("./tool-call-diff-surface"), loadHighlighter()])
-    .then(([module]) => ({ default: module.ToolCallDiffSurface }))
+    .then(([{ ToolCallDiffSurface: Surface }, { HighlightPool }]) => ({
+      default: function PooledSurface(
+        props: React.ComponentProps<typeof Surface>,
+      ) {
+        return (
+          <HighlightPool theme={props.options?.theme}>
+            <Surface {...props} />
+          </HighlightPool>
+        )
+      },
+    }))
     .catch(rethrowAsUnarrived),
 )
 
