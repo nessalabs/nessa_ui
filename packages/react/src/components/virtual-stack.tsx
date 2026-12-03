@@ -124,6 +124,18 @@ function tabStops(root: Element): HTMLElement[] {
   )
 }
 
+/**
+ * Screen pixels per layout pixel inside `element`: 1 unless an ancestor is
+ * transformed (scaled), as an opening dialog is for a moment.
+ */
+function paintScale(element: HTMLElement): number {
+  const painted = element.getBoundingClientRect().height
+  if (element.offsetHeight === 0 || painted === 0) return 1
+  const scale = painted / element.offsetHeight
+  // offsetHeight is whole pixels: within a percent is rounding, not a scale.
+  return Math.abs(scale - 1) < 0.01 ? 1 : scale
+}
+
 function rowKey(node: Node | null, stack: HTMLElement): string | null {
   let at: Node | null = node
   while (at && at !== stack) {
@@ -252,7 +264,8 @@ export function VirtualStack<T>({
 
   /** Where the stack's top sits in the scroller's content. */
   const stackTop = (scroller: HTMLElement, stack: HTMLElement) =>
-    stack.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+    (stack.getBoundingClientRect().top - scroller.getBoundingClientRect().top) / paintScale(scroller) +
+    scroller.scrollTop
 
   /**
    * One layout pass: note a reader's move, measure what is drawn, put the
@@ -274,12 +287,15 @@ export function VirtualStack<T>({
     const origin = stackTop(scroller, stack)
     const top = scroller.scrollTop - origin
 
+    // Painted sizes are in screen pixels, which a scaled ancestor (a dialog
+    // opening) changes; spacers, scrollTop and clientHeight are layout pixels.
+    const scale = paintScale(scroller)
     let changed = false
     for (const row of stack.children) {
       if (!(row instanceof HTMLElement) || row.dataset.virtualRow === undefined) continue
       const key = row.dataset.key
       if (key === undefined) continue
-      const height = row.getBoundingClientRect().height
+      const height = row.getBoundingClientRect().height / scale
       if (measured.current.get(key) !== height) {
         measured.current.set(key, height)
         changed = true
@@ -371,7 +387,6 @@ export function VirtualStack<T>({
   // Every commit: measure and settle before paint. A new range renders again
   // synchronously (an update from a layout effect) and comes back here.
   React.useLayoutEffect(() => {
-    if (!virtualize) return
     const next = pass("commit")
     if (next) setDrawn(next)
     else if (layoutRef.current !== drawnLayout.current) setRendered((count) => count + 1)
@@ -395,7 +410,7 @@ export function VirtualStack<T>({
   React.useEffect(() => {
     const scroller = scrollRef.current
     const stack = stackRef.current
-    if (!virtualize || !scroller || !stack) return
+    if (!scroller || !stack) return
     const stop = observeSize(stack, () => run("size"), {
       boxes: (element) => Array.from(element.children),
     })
@@ -422,7 +437,7 @@ export function VirtualStack<T>({
       onViewport.disconnect()
       scroller.removeEventListener("scroll", onScroll)
     }
-  }, [virtualize, scrollRef, run])
+  }, [scrollRef, run])
 
   // A selection keeps the rows it spans drawn, so copying gets all of it.
   React.useEffect(() => {

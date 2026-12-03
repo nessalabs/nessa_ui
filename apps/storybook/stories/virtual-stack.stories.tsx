@@ -38,11 +38,13 @@ function Stack({
   label,
   footer = false,
   actions,
+  virtualize,
 }: {
   initial: Row[]
   label: string
   footer?: boolean
   actions?: (index: number) => boolean
+  virtualize?: boolean
 }) {
   const scroller = React.useRef<HTMLDivElement>(null)
   const [items, setItems] = React.useState(initial)
@@ -65,7 +67,7 @@ function Stack({
         <Button onClick={() => setGrown((now) => now + 4)}>Grow the last row</Button>
       </div>
       <div ref={scroller} role="region" aria-label={label} tabIndex={0} className="h-[480px] overflow-auto rounded-xl border border-border bg-background p-3">
-        <VirtualStack debug items={items} getKey={getKey} scrollRef={scroller} gap={12}>
+        <VirtualStack debug virtualize={virtualize} items={items} getKey={getKey} scrollRef={scroller} gap={12}>
           {(item, index) => (
             <Card
               item={index === items.length - 1 ? { ...item, lines: item.lines + grown } : item}
@@ -247,5 +249,42 @@ export const SelectionKeepsRows: Story = {
     for (const key of ["row-196", "row-197", "row-198", "row-199"])
       await expect(scroller.querySelector(`[data-key="${key}"]`)).not.toBeNull()
     selection.removeAllRanges()
+  },
+}
+
+export const Scaled: Story = {
+  parameters: storyDocumentation("Inside a scaled ancestor (a dialog opening), rows are measured in layout pixels, so rows added above still leave the watched row where it was."),
+  render: () => (
+    <div style={{ transform: "scale(0.75)", transformOrigin: "top left" }}>
+      <Stack initial={rows(0, 400)} label="Scaled rows" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const scroller = region(canvasElement, "Scaled rows")
+    await opened(scroller, "row-399")
+    scroller.scrollTop = scroller.scrollHeight / 2
+    scroller.dispatchEvent(new Event("scroll"))
+    await frame()
+    const watched = firstShown(scroller)
+    const before = watched.getBoundingClientRect().top
+    await userEvent.click(canvas.getByRole("button", { name: "Add 20 above" }))
+    await frame()
+    const again = scroller.querySelector<HTMLElement>(`[data-key="${watched.dataset.key}"]`)!
+    await expect(Math.abs(again.getBoundingClientRect().top - before)).toBeLessThan(1)
+  },
+}
+
+export const AllRowsDrawn: Story = {
+  parameters: storyDocumentation("With virtualize={false} every row is in the page for the browser's own find, and the end is still followed while rows arrive."),
+  render: () => <Stack initial={rows(0, 60)} label="Every row" virtualize={false} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const scroller = region(canvasElement, "Every row")
+    await opened(scroller, "row-59")
+    await expect(drawn(scroller)).toHaveLength(60)
+    await userEvent.click(canvas.getByRole("button", { name: "Add a row" }))
+    await waitFor(() => expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThan(1))
+    await expect(within(scroller).getByText("below-60")).toBeVisible()
   },
 }
