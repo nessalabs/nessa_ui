@@ -421,17 +421,20 @@ function ToolCallDiff({
   const region = React.useRef<HTMLDivElement>(null)
   const near = useNearScreen(region)
   const attach = React.useMemo(() => composeRefs(region, ref), [ref])
-  const skeleton = (
-    <div
-      data-slot="tool-call-diff-skeleton"
-      aria-hidden="true"
-      // Sized from the edit rather than a fixed bar, so a long edit
-      // does not open a 96px gap and then shove the transcript down
-      // when the real diff lands. An approximation, not a
-      // reservation: hunks, wrapping and the file header all move it.
+  // What stands in before the diff comes near the screen: the edited file
+  // as plain text, so the page's Find reaches it (and scrolling to a match
+  // brings the diff near), clipped to about the diff's own height so the
+  // transcript does not jump when the real diff lands. An approximation,
+  // not a reservation: hunks, wrapping and the file header all move it.
+  const standIn = (
+    <pre
+      data-slot="tool-call-diff-pending"
+      aria-label={`${name} after the edit`}
       style={{ height: `calc(${diffSkeletonLines(from, to)} * 1.5rem + 1.5rem)` }}
-      className="w-full motion-safe:animate-pulse rounded-xl bg-muted/60"
-    />
+      className="w-full overflow-hidden rounded-xl bg-muted/40 p-4 font-mono text-muted-foreground"
+    >
+      {to}
+    </pre>
   )
   return (
     <div
@@ -460,7 +463,7 @@ function ToolCallDiff({
       {...props}
     >
       {/*
-        The engine arrives with the first diff on screen: the skeleton holds
+        The engine arrives with the first diff on screen: the stand-in holds
         the region open until it does, and if it never does the edited file
         still reads as plain text rather than taking the transcript with it.
       */}
@@ -489,7 +492,7 @@ function ToolCallDiff({
           </div>
         }
       >
-        <React.Suspense fallback={skeleton}>
+        <React.Suspense fallback={standIn}>
           {near ? (
             <ToolCallDiffSurface
               from={from}
@@ -499,7 +502,7 @@ function ToolCallDiff({
               options={options}
             />
           ) : (
-            skeleton
+            standIn
           )}
         </React.Suspense>
       </LazyHighlighterBoundary>
