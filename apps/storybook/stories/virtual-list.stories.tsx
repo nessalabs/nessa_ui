@@ -7,7 +7,7 @@ import { storyDocumentation } from "./story-documentation"
 import { waitForSettled } from "./finish-story-transitions"
 
 const items = Array.from({ length: 10000 }, (_, index) => `Row ${index + 1}`)
-const meta = { title: "Layout/Virtual List", component: VirtualList, tags: ["autodocs", "test"], parameters: { docs: { description: { component: "Reusable fixed-row virtual list. Supply items, stable getKey, and a row renderer. Default viewport 400px, rows 40px, overscan 5. Offscreen rows unmount; keep durable state in the host. A focused row is retained until focus leaves it. Use virtualize=false for full DOM traversal. Variable-height content needs a measured virtualizer instead." } } } } satisfies Meta<typeof VirtualList>
+const meta = { title: "Layout/Virtual List", component: VirtualList, tags: ["autodocs", "test"], parameters: { docs: { description: { component: "Reusable fixed-row virtual list. Supply items, stable getKey, and a row renderer. Default viewport 400px, rows 40px, overscan 5. Offscreen rows unmount; keep durable state in the host. A focused row is retained until focus leaves it. Use virtualize=false for full DOM traversal. Variable-height content uses VirtualStack instead." } } } } satisfies Meta<typeof VirtualList>
 export default meta
 type Story = StoryObj
 export const Playground: Story = {

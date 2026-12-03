@@ -8,7 +8,8 @@ import type {
 } from "@pierre/diffs"
 import { Check, Copy } from "lucide-react"
 
-import { composeEventHandler } from "@/lib/compose"
+import { composeEventHandler, composeRefs } from "@/lib/compose"
+import { useNearScreen } from "@/lib/near-screen"
 import { useOptionalNessaColorMode } from "@/provider/nessa-color-mode"
 import { cn } from "@/lib/utils"
 
@@ -502,9 +503,13 @@ function CodeBlock({
   lineNumbers,
   wrap,
   className,
+  ref,
   ...props
 }: CodeBlockProps) {
   const config = React.useContext(CodeBlockContext)
+  const region = React.useRef<HTMLDivElement>(null)
+  const near = useNearScreen(region)
+  const attach = React.useMemo(() => composeRefs(region, ref), [ref])
   const requestedMode = mode ?? config.mode ?? "system"
   const resolved = {
     theme: theme ?? config.theme ?? defaultCodeTheme,
@@ -534,6 +539,7 @@ function CodeBlock({
   )
   return (
     <div
+      ref={attach}
       data-slot="code-block"
       className={cn(
         "group/copy relative min-w-0 max-w-full overflow-hidden rounded-xl nessa-text-3 leading-6",
@@ -565,9 +571,13 @@ function CodeBlock({
         }
       >
         <React.Suspense fallback={<CodeBlockSkeleton code={code} />}>
-          <div data-slot="code-block-surface" ref={forgetDrawnCode} className="contents">
-            <LazyFile file={file} options={options} />
-          </div>
+          {near ? (
+            <div data-slot="code-block-surface" ref={forgetDrawnCode} className="contents">
+              <LazyFile file={file} options={options} />
+            </div>
+          ) : (
+            <CodeBlockSkeleton code={code} />
+          )}
         </React.Suspense>
       </LazyHighlighterBoundary>
       <CopyButton text={code} label="Copy code" />

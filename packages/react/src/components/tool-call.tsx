@@ -5,6 +5,7 @@ import type { DiffsThemeNames, ThemesType } from "@pierre/diffs"
 import { ChevronRight, FileText } from "lucide-react"
 import { Collapsible, Tabs } from "radix-ui"
 
+import { useNearScreen } from "@/lib/near-screen"
 import { shimmerClasses, useShimmer } from "@/lib/shimmer"
 import { cn } from "@/lib/utils"
 import {
@@ -403,8 +404,25 @@ function ToolCallDiff({
       resolved.wrap,
     ],
   )
+  // Computing and highlighting a diff is the costliest thing a transcript
+  // draws, so it waits until the diff comes near the screen.
+  const region = React.useRef<HTMLDivElement>(null)
+  const near = useNearScreen(region)
+  const skeleton = (
+    <div
+      data-slot="tool-call-diff-skeleton"
+      aria-hidden="true"
+      // Sized from the edit rather than a fixed bar, so a long edit
+      // does not open a 96px gap and then shove the transcript down
+      // when the real diff lands. An approximation, not a
+      // reservation: hunks, wrapping and the file header all move it.
+      style={{ height: `calc(${diffSkeletonLines(from, to)} * 1.5rem + 1.5rem)` }}
+      className="w-full motion-safe:animate-pulse rounded-xl bg-muted/60"
+    />
+  )
   return (
     <div
+      ref={region}
       data-slot="tool-call-diff"
       className={cn(
         "w-full min-w-0 max-w-full overflow-hidden rounded-xl nessa-text-3 leading-6",
@@ -458,27 +476,18 @@ function ToolCallDiff({
           </div>
         }
       >
-        <React.Suspense
-          fallback={
-            <div
-              data-slot="tool-call-diff-skeleton"
-              aria-hidden="true"
-              // Sized from the edit rather than a fixed bar, so a long edit
-              // does not open a 96px gap and then shove the transcript down
-              // when the real diff lands. An approximation, not a
-              // reservation: hunks, wrapping and the file header all move it.
-              style={{ height: `calc(${diffSkeletonLines(from, to)} * 1.5rem + 1.5rem)` }}
-              className="w-full motion-safe:animate-pulse rounded-xl bg-muted/60"
+        <React.Suspense fallback={skeleton}>
+          {near ? (
+            <ToolCallDiffSurface
+              from={from}
+              to={to}
+              name={name}
+              {...(language !== undefined && { language })}
+              options={options}
             />
-          }
-        >
-          <ToolCallDiffSurface
-            from={from}
-            to={to}
-            name={name}
-            {...(language !== undefined && { language })}
-            options={options}
-          />
+          ) : (
+            skeleton
+          )}
         </React.Suspense>
       </LazyHighlighterBoundary>
     </div>

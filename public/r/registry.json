@@ -691,6 +691,32 @@
       ]
     },
     {
+      "name": "virtual-window",
+      "type": "registry:lib",
+      "title": "Virtual window",
+      "description": "The pure arithmetic of a window over rows whose heights are known only once drawn: where each row starts, which rows a stretch of the scroll covers, and one layout pass that keeps what the reader was looking at in place, follows the end, and picks the rows to draw.",
+      "files": [
+        {
+          "path": "packages/react/src/lib/virtual-window.ts",
+          "type": "registry:lib",
+          "target": "lib/virtual-window.ts"
+        }
+      ]
+    },
+    {
+      "name": "near-screen",
+      "type": "registry:lib",
+      "title": "useNearScreen",
+      "description": "Whether an element has come near the screen of its nearest scroller, latched once true, so costly work such as syntax highlighting waits until someone can see it.",
+      "files": [
+        {
+          "path": "packages/react/src/lib/near-screen.ts",
+          "type": "registry:lib",
+          "target": "lib/near-screen.ts"
+        }
+      ]
+    },
+    {
       "name": "use-overflows",
       "type": "registry:lib",
       "title": "useOverflows",
@@ -1060,6 +1086,7 @@
       ],
       "registryDependencies": [
         "nessalabs/nessa_ui/compose",
+        "nessalabs/nessa_ui/near-screen",
         "nessalabs/nessa_ui/nessa-base",
         "nessalabs/nessa_ui/nessa-provider",
         "nessalabs/nessa_ui/utils"
@@ -2353,6 +2380,24 @@
       ]
     },
     {
+      "name": "virtual-stack",
+      "type": "registry:ui",
+      "title": "Virtual Stack",
+      "description": "A scrolling stack of rows of any height that draws only the rows near the screen: measured sizes, the reader's place held when rows change above it, the end followed while new rows arrive, and the rows under a selection or focus kept drawn.",
+      "registryDependencies": [
+        "nessalabs/nessa_ui/size-observer",
+        "nessalabs/nessa_ui/utils",
+        "nessalabs/nessa_ui/virtual-window"
+      ],
+      "files": [
+        {
+          "path": "packages/react/src/components/virtual-stack.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/virtual-stack.tsx"
+        }
+      ]
+    },
+    {
       "name": "file-diff-list",
       "type": "registry:ui",
       "title": "File Diff List",
@@ -2471,7 +2516,8 @@
         "nessalabs/nessa_ui/utils",
         "nessalabs/nessa_ui/code-block",
         "nessalabs/nessa_ui/shimmer",
-        "nessalabs/nessa_ui/diff-lines"
+        "nessalabs/nessa_ui/diff-lines",
+        "nessalabs/nessa_ui/near-screen"
       ],
       "files": [
         {

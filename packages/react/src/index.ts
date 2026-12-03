@@ -1326,6 +1326,21 @@ export {
 } from "./theme/nessa-theme-scope"
 export { cn } from "./lib/utils"
 export { VirtualList, type VirtualListProps } from "./components/virtual-list"
+export { VirtualStack, type VirtualStackHandle, type VirtualStackProps } from "./components/virtual-stack"
+export {
+  anchorAt,
+  estimateFrom,
+  layoutWindow,
+  rowsBetween,
+  settleWindow,
+  spaceFor,
+  topFor,
+  type WindowAnchor,
+  type WindowLayout,
+  type WindowPass,
+  type WindowSettle,
+} from "./lib/virtual-window"
+export { useNearScreen } from "./lib/near-screen"
 export { GitHistory, layoutGitHistory, type GitHistoryProps, type GitCommit, type GitGraphRow } from "./components/git-history"
 export { GitCommitDetails, type GitCommitDetailsProps, type GitCommitDetailsData, type GitChangedFile, type GitCommitResource } from "./components/git-commit-details"
 
