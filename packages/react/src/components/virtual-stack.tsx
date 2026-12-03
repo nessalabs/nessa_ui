@@ -499,57 +499,71 @@ export function VirtualStack<T>({
   }, [virtualize, keys, drawn, layout, held, keep])
 
   /**
-   * Tab from a control with only stand-ins before the next one would skip
-   * every row not drawn. Before the browser moves focus, draw the rows of
-   * that gap from its near end until one has a control, so Tab lands in it.
+   * Tab moves focus to the next control in the page, and a row not drawn has
+   * none, so Tab would pass over every stand-in between the focused element
+   * and that control: from a row inside the stack, from the scroller or a
+   * control before or after it, in either direction. Before the browser
+   * moves focus, the stand-in it would pass over is drawn from its near end
+   * until a control appears in it, so Tab lands where it would with every row
+   * drawn.
    */
   const reachNextTabStop = (direction: 1 | -1) => {
     const stack = stackRef.current
     const layout = layoutRef.current
     if (!virtualize || !stack || !layout) return
-    const active = stack.ownerDocument.activeElement
-    const key = rowKey(active, stack)
-    const row = key === null ? null : stack.querySelector<HTMLElement>(`[data-virtual-row][data-key="${CSS.escape(key)}"]`)
-    if (!row) return
-    // A control further along in the focused row takes the Tab itself.
-    const inRow = tabStops(row)
-    const at = inRow.indexOf(active as HTMLElement)
-    if (direction === 1 ? at < inRow.length - 1 : at > 0) return
-    // Drawn rows without a control pass; a drawn control ends the search; a
-    // stand-in is a gap Tab would jump over, wherever it is (past the drawn
-    // range, or between it and a row kept for focus or `keep`).
-    let sibling = direction === 1 ? row.nextElementSibling : row.previousElementSibling
-    while (sibling instanceof HTMLElement && sibling.dataset.virtualSpace === undefined) {
-      if (tabStops(sibling).length > 0) return
-      sibling = direction === 1 ? sibling.nextElementSibling : sibling.previousElementSibling
+    const document = stack.ownerDocument
+    /** Whether `to` comes after `from` in the order Tab moves in. */
+    const beyond = (from: Node, to: Node) => {
+      if (from === document.body) return true
+      const position = from.compareDocumentPosition(to)
+      if (position & Node.DOCUMENT_POSITION_CONTAINED_BY) return direction === 1
+      return (position & (direction === 1 ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING)) !== 0
     }
-    if (!(sibling instanceof HTMLElement)) return
-    let index = direction === 1 ? Number(sibling.dataset.from) - 1 : Number(sibling.dataset.to)
+    /** The stand-in Tab would pass over on its way to the next control. */
+    const passed = (): HTMLElement | undefined => {
+      const active = document.activeElement ?? document.body
+      const stops = tabStops(document.body)
+      const ordered = direction === 1 ? stops : stops.reverse()
+      const next = ordered.find((stop) => stop !== active && beyond(active, stop) && !stop.contains(active))
+      const spaces = [...stack.children].filter(
+        (child): child is HTMLElement => child instanceof HTMLElement && child.dataset.virtualSpace !== undefined,
+      )
+      if (direction === -1) spaces.reverse()
+      return spaces.find((space) => beyond(active, space) && (next === undefined || beyond(space, next)))
+    }
     // Rows are drawn in growing batches, so a control far away costs a few
     // renders, not one per row.
     const extra: string[] = []
     for (let batch = 1; extra.length < tabReach; batch *= 2) {
-      const added: string[] = []
-      for (let step = 0; step < batch; step += 1) {
-        index += direction
-        const key = layout.keys[index]
-        if (key === undefined) break
-        added.push(key)
-      }
+      const space = passed()
+      if (space === undefined) return
+      const from = Number(space.dataset.from)
+      const to = Number(space.dataset.to)
+      const added =
+        direction === 1
+          ? layout.keys.slice(from, Math.min(to, from + batch))
+          : layout.keys.slice(Math.max(from, to - batch), to)
       if (added.length === 0) return
       extra.push(...added)
       flushSync(() => setHeld((current) => ({ ...current, extra: [...extra] })))
-      if (
-        added.some((key) =>
-          {
-            const drawn = stack.querySelector(`[data-virtual-row][data-key="${CSS.escape(key)}"]`)
-            return drawn !== null && tabStops(drawn).length > 0
-          },
-        )
-      )
-        return
     }
   }
+  const reachRef = React.useRef(reachNextTabStop)
+  reachRef.current = reachNextTabStop
+
+  React.useEffect(() => {
+    const stack = stackRef.current
+    if (!virtualize || !stack) return
+    const document = stack.ownerDocument
+    // Captured on the document: Tab can come from outside the stack and
+    // still pass over its stand-ins.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return
+      reachRef.current(event.shiftKey ? -1 : 1)
+    }
+    document.addEventListener("keydown", onKeyDown, true)
+    return () => document.removeEventListener("keydown", onKeyDown, true)
+  }, [virtualize])
 
   const parts: React.ReactNode[] = []
   let next = 0
@@ -604,10 +618,6 @@ export function VirtualStack<T>({
         // focused for when it comes back, so it stays drawn.
         if (event.relatedTarget === null && !event.currentTarget.ownerDocument.hasFocus()) return
         setHeld((current) => (current.focus === null ? current : { ...current, focus: null }))
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return
-        reachNextTabStop(event.shiftKey ? -1 : 1)
       }}
     >
       {parts}

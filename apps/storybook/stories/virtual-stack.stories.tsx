@@ -197,7 +197,7 @@ export const FollowsTheEnd: Story = {
 }
 
 export const TabReachesUndrawnRows: Story = {
-  parameters: storyDocumentation("Tab from a control reaches the next row with a control, however many rows between them are not drawn: past the drawn range, or between a focused row kept drawn and the rows on screen. Shift+Tab comes back."),
+  parameters: storyDocumentation("Tab from a control reaches the next row with a control, however many rows between them are not drawn: past the drawn range, between a focused row kept drawn and the rows on screen, or entering the stack from the scroller before it. Shift+Tab comes back."),
   render: () => <Stack initial={rows(0, 300)} label="Tab rows" actions={(index) => index === 0 || index === 150 || index === 298} />,
   play: async ({ canvasElement }) => {
     const scroller = region(canvasElement, "Tab rows")
@@ -223,6 +223,14 @@ export const TabReachesUndrawnRows: Story = {
     await expect(within(scroller).getByRole("button", { name: "Open row-0" })).toHaveFocus()
     await userEvent.tab()
     await waitFor(() => expect(within(scroller).getByRole("button", { name: "Open row-150" })).toHaveFocus())
+    // Entering from the scroller itself, which sits before every row: the
+    // first control is row 0's, though only the end is drawn.
+    await jump(scroller.scrollHeight)
+    scroller.focus()
+    await frame()
+    await expect(scroller.querySelector('[data-key="row-0"]')).toBeNull()
+    await userEvent.tab()
+    await waitFor(() => expect(within(scroller).getByRole("button", { name: "Open row-0" })).toHaveFocus())
   },
 }
 

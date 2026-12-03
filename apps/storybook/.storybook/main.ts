@@ -42,6 +42,13 @@ const config: StorybookConfig = {
         "../../../packages/agent-stream/src/contract.ts",
       ),
     }
+    // Code surfaces import the highlight worker pool only when a host names
+    // workers, which stories never do; listed so the dependency scan finds it
+    // up front instead of reloading a running test when it first meets it.
+    config.optimizeDeps = {
+      ...config.optimizeDeps,
+      include: [...(config.optimizeDeps?.include ?? []), "@pierre/diffs/worker"],
+    }
     return config
   },
 }
