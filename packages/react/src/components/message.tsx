@@ -3,6 +3,7 @@
 import * as React from "react"
 import { ChevronLeft, ChevronRight, FileText } from "lucide-react"
 
+import { useKeptState } from "@/lib/kept-state"
 import { cn } from "@/lib/utils"
 
 export type MessageAlign = "start" | "end"
@@ -509,7 +510,7 @@ function MessageAttachments({
   ...props
 }: MessageAttachmentsProps) {
   const items = React.Children.toArray(children)
-  const [index, setIndex] = React.useState(0)
+  const [index, setIndex] = useKeptState("message-attachments:index", 0)
   const active = Math.min(index, Math.max(items.length - 1, 0))
   return (
     <div
