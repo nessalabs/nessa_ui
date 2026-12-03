@@ -2516,6 +2516,7 @@
         "radix-ui"
       ],
       "registryDependencies": [
+        "nessalabs/nessa_ui/compose",
         "nessalabs/nessa_ui/nessa-base",
         "nessalabs/nessa_ui/utils",
         "nessalabs/nessa_ui/code-block",

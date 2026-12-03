@@ -5,6 +5,7 @@ import type { DiffsThemeNames, ThemesType } from "@pierre/diffs"
 import { ChevronRight, FileText } from "lucide-react"
 import { Collapsible, Tabs } from "radix-ui"
 
+import { composeRefs } from "@/lib/compose"
 import { useNearScreen } from "@/lib/near-screen"
 import { shimmerClasses, useShimmer } from "@/lib/shimmer"
 import { cn } from "@/lib/utils"
@@ -373,6 +374,7 @@ function ToolCallDiff({
   wrap,
   className,
   style,
+  ref,
   ...props
 }: ToolCallDiffProps) {
   const config = useCodeBlockConfig()
@@ -408,6 +410,7 @@ function ToolCallDiff({
   // draws, so it waits until the diff comes near the screen.
   const region = React.useRef<HTMLDivElement>(null)
   const near = useNearScreen(region)
+  const attach = React.useMemo(() => composeRefs(region, ref), [ref])
   const skeleton = (
     <div
       data-slot="tool-call-diff-skeleton"
@@ -422,7 +425,7 @@ function ToolCallDiff({
   )
   return (
     <div
-      ref={region}
+      ref={attach}
       data-slot="tool-call-diff"
       className={cn(
         "w-full min-w-0 max-w-full overflow-hidden rounded-xl nessa-text-3 leading-6",

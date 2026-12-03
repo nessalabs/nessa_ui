@@ -17,7 +17,13 @@ function Card({ item, action = false }: { item: Row; action?: boolean }) {
   return (
     <div className="rounded-lg border border-border bg-card p-3 font-sans nessa-text-3 text-foreground">
       <div className="font-medium">{item.id}</div>
-      {action && <Button size="sm" variant="ghost">Open {item.id}</Button>}
+      {action && (
+        <>
+          <Button size="sm" variant="ghost">Open {item.id}</Button>
+          {/* A roving group's other option: a button Tab does not stop on. */}
+          <Button size="sm" variant="ghost" tabIndex={-1}>More {item.id}</Button>
+        </>
+      )}
       {Array.from({ length: item.lines }, (_, line) => (
         <p key={line} className="text-muted-foreground">
           Line {line + 1} of a row whose height is only known once it is drawn.

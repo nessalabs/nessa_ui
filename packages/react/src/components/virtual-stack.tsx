@@ -111,8 +111,18 @@ interface Held {
   readonly extra: readonly string[]
 }
 
-const tabbable =
+const tabCandidates =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
+
+/** The controls under `root` that Tab actually stops on: not disabled, not taken out with a negative tabindex (a roving group's other options), and shown. */
+function tabStops(root: Element): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(tabCandidates)].filter(
+    (element) =>
+      element.tabIndex >= 0 &&
+      !element.closest("[inert]") &&
+      element.getClientRects().length > 0,
+  )
+}
 
 function rowKey(node: Node | null, stack: HTMLElement): string | null {
   let at: Node | null = node
@@ -478,7 +488,7 @@ export function VirtualStack<T>({
     const row = key === null ? null : stack.querySelector<HTMLElement>(`[data-virtual-row][data-key="${CSS.escape(key)}"]`)
     if (!row) return
     // A control further along in the focused row takes the Tab itself.
-    const inRow = [...row.querySelectorAll<HTMLElement>(tabbable)]
+    const inRow = tabStops(row)
     const at = inRow.indexOf(active as HTMLElement)
     if (direction === 1 ? at < inRow.length - 1 : at > 0) return
     // Drawn rows without a control pass; a drawn control ends the search; a
@@ -486,7 +496,7 @@ export function VirtualStack<T>({
     // range, or between it and a row kept for focus or `keep`).
     let sibling = direction === 1 ? row.nextElementSibling : row.previousElementSibling
     while (sibling instanceof HTMLElement && sibling.dataset.virtualSpace === undefined) {
-      if (sibling.querySelector(tabbable)) return
+      if (tabStops(sibling).length > 0) return
       sibling = direction === 1 ? sibling.nextElementSibling : sibling.previousElementSibling
     }
     if (!(sibling instanceof HTMLElement)) return
@@ -507,7 +517,10 @@ export function VirtualStack<T>({
       flushSync(() => setHeld((current) => ({ ...current, extra: [...extra] })))
       if (
         added.some((key) =>
-          stack.querySelector(`[data-virtual-row][data-key="${CSS.escape(key)}"]`)?.querySelector(tabbable),
+          {
+            const drawn = stack.querySelector(`[data-virtual-row][data-key="${CSS.escape(key)}"]`)
+            return drawn !== null && tabStops(drawn).length > 0
+          },
         )
       )
         return
