@@ -428,13 +428,23 @@ export function VirtualStack<T>({
     scroller.style.overflowAnchor = "none"
     const onScroll = () => run("scroll")
     let width = scroller.clientWidth
+    // The pass runs in the next frame, as the size pass does, never inside the
+    // observer's own callback: a pass there redraws rows, which can bring the
+    // scroller's scrollbar in or out and resize it again before the observer
+    // has delivered, and WebKit reports that as a ResizeObserver loop error.
+    let viewportFrame = 0
+    const view = scroller.ownerDocument.defaultView ?? window
     const onViewport = new ResizeObserver(() => {
-      // Rows reflow at a new width: sizes measured at the old one are stale.
-      if (scroller.clientWidth !== width) {
-        width = scroller.clientWidth
-        measured.current.clear()
-      }
-      run("viewport")
+      if (viewportFrame) return
+      viewportFrame = view.requestAnimationFrame(() => {
+        viewportFrame = 0
+        // Rows reflow at a new width: sizes measured at the old one are stale.
+        if (scroller.clientWidth !== width) {
+          width = scroller.clientWidth
+          measured.current.clear()
+        }
+        run("viewport")
+      })
     })
     onViewport.observe(scroller)
     scroller.addEventListener("scroll", onScroll, { passive: true })
@@ -442,6 +452,7 @@ export function VirtualStack<T>({
       scroller.style.overflowAnchor = anchoring
       stop()
       onViewport.disconnect()
+      if (viewportFrame) view.cancelAnimationFrame(viewportFrame)
       scroller.removeEventListener("scroll", onScroll)
     }
   }, [scrollRef, run])
