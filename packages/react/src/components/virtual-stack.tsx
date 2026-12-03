@@ -115,7 +115,7 @@ const tabCandidates =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
 
 /** The controls under `root` that Tab actually stops on: not disabled, not taken out with a negative tabindex (a roving group's other options), and shown. */
-function tabStops(root: Element): HTMLElement[] {
+function tabStops(root: ParentNode): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(tabCandidates)].filter(
     (element) =>
       element.tabIndex >= 0 &&
@@ -511,18 +511,22 @@ export function VirtualStack<T>({
     const stack = stackRef.current
     const layout = layoutRef.current
     if (!virtualize || !stack || !layout) return
-    const document = stack.ownerDocument
+    const page = stack.ownerDocument
     /** Whether `to` comes after `from` in the order Tab moves in. */
-    const beyond = (from: Node, to: Node) => {
-      if (from === document.body) return true
+    const beyond = (from: Element, to: Node) => {
+      // Focus on the page itself: Tab starts at its first control and
+      // Shift+Tab at its last, so everything is ahead either way.
+      if (from.localName === "body") return true
       const position = from.compareDocumentPosition(to)
       if (position & Node.DOCUMENT_POSITION_CONTAINED_BY) return direction === 1
       return (position & (direction === 1 ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING)) !== 0
     }
     /** The stand-in Tab would pass over on its way to the next control. */
     const passed = (): HTMLElement | undefined => {
-      const active = document.activeElement ?? document.body
-      const stops = tabStops(document.body)
+      const active = page.activeElement
+      if (active === null) return undefined
+      // Read only: the page's controls, to know where Tab goes next.
+      const stops = tabStops(page)
       const ordered = direction === 1 ? stops : stops.reverse()
       const next = ordered.find((stop) => stop !== active && beyond(active, stop) && !stop.contains(active))
       const spaces = [...stack.children].filter(
