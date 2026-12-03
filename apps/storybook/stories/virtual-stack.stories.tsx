@@ -223,3 +223,29 @@ export const TabReachesUndrawnRows: Story = {
     await waitFor(() => expect(within(scroller).getByRole("button", { name: "Open row-150" })).toHaveFocus())
   },
 }
+
+export const SelectionKeepsRows: Story = {
+  parameters: storyDocumentation("A selection from a row into the card after the stack keeps every row it spans drawn, wherever the reader scrolls, so copying gets all of it."),
+  render: () => <Stack initial={rows(0, 200)} label="Selected rows" footer />,
+  play: async ({ canvasElement }) => {
+    const scroller = region(canvasElement, "Selected rows")
+    await opened(scroller, "row-199")
+    const start = scroller.querySelector<HTMLElement>('[data-key="row-196"]')!
+    const end = within(scroller).getByText(/A card after the rows/)
+    const range = document.createRange()
+    range.setStart(start, 0)
+    range.setEnd(end, end.childNodes.length)
+    const selection = document.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+    // selectionchange arrives as its own task, after this one.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await frame()
+    scroller.scrollTop = 0
+    scroller.dispatchEvent(new Event("scroll"))
+    await frame()
+    for (const key of ["row-196", "row-197", "row-198", "row-199"])
+      await expect(scroller.querySelector(`[data-key="${key}"]`)).not.toBeNull()
+    selection.removeAllRanges()
+  },
+}

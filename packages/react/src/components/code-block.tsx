@@ -537,6 +537,21 @@ function CodeBlock({
     }),
     [filename, resolved.lineNumbers, resolved.mode, resolved.theme, resolved.wrap],
   )
+  // The code as plain text: what stands in before the block nears the screen
+  // and what is left if the highlighter cannot load.
+  const plain = (
+    <pre
+      data-slot="code-block-plain"
+      // Focusable because it scrolls: a keyboard user must be able to
+      // reach the part of it that is off-screen.
+      tabIndex={0}
+      role="region"
+      aria-label={filename ?? "Code"}
+      className="w-full overflow-auto rounded-xl bg-muted/40 p-4 font-mono text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    >
+      {code}
+    </pre>
+  )
   return (
     <div
       ref={attach}
@@ -555,20 +570,7 @@ function CodeBlock({
         here, only its colouring is not.
       */}
       <LazyHighlighterBoundary
-        fallback={
-          <pre
-            data-slot="code-block-plain"
-            // Focusable because it scrolls: the degraded surface is the only
-            // way to read the code once the engine is gone, and a keyboard
-            // user must be able to reach the part of it that is off-screen.
-            tabIndex={0}
-            role="region"
-            aria-label={filename ?? "Code"}
-            className="w-full overflow-auto rounded-xl bg-muted/40 p-4 font-mono text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            {code}
-          </pre>
-        }
+        fallback={plain}
       >
         <React.Suspense fallback={<CodeBlockSkeleton code={code} />}>
           {near ? (
@@ -576,7 +578,9 @@ function CodeBlock({
               <LazyFile file={file} options={options} />
             </div>
           ) : (
-            <CodeBlockSkeleton code={code} />
+            // Not near the screen yet: the code as plain text, so it is
+            // there for find and for copying, coloured once it comes near.
+            plain
           )}
         </React.Suspense>
       </LazyHighlighterBoundary>

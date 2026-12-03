@@ -433,10 +433,19 @@ export function VirtualStack<T>({
       const selection = document.getSelection()
       let next: readonly string[] = []
       if (selection && !selection.isCollapsed) {
-        const ends = [rowKey(selection.anchorNode, stack), rowKey(selection.focusNode, stack)]
-          .filter((key): key is string => key !== null)
-          .map((key) => layoutRef.current!.index.get(key))
-          .filter((index): index is number => index !== undefined)
+        const layout = layoutRef.current!
+        // An end outside the stack (in content before or after it) counts as
+        // the stack's own first or last row, so the rows between stay drawn.
+        const endIndex = (node: Node | null): number | undefined => {
+          if (node === null) return undefined
+          const key = rowKey(node, stack)
+          if (key !== null) return layout.index.get(key)
+          if (stack.contains(node) || layout.keys.length === 0) return undefined
+          return stack.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING ? 0 : layout.keys.length - 1
+        }
+        const ends = [endIndex(selection.anchorNode), endIndex(selection.focusNode)].filter(
+          (index): index is number => index !== undefined,
+        )
         if (ends.length > 0) {
           const keys = layoutRef.current!.keys
           const from = Math.min(...ends)
