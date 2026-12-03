@@ -274,3 +274,35 @@ export const RefilledWhileHidden: StoryObj = {
     await expect(block().getBoundingClientRect().height).toBeGreaterThan(0)
   },
 }
+
+export const FocusedWhilePlain: StoryObj = {
+  parameters: storyDocumentation(
+    "A code block far down a scroller stands in as plain text. Reached by keyboard while still plain, it keeps focus where it is and takes its colours once focus moves on.",
+  ),
+  render: () => (
+    <div className="flex flex-col gap-2">
+      <div
+        role="region"
+        aria-label="Scrolled code"
+        className="h-64 w-[min(40rem,calc(100vw-2rem))] overflow-auto"
+      >
+        <div className="h-[200rem]" />
+        <CodeBlock code={sampleCode} language="tsx" />
+      </div>
+      <button type="button">After the code</button>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const block = canvasElement.querySelector('[data-slot="code-block"]')!
+    const plain = block.querySelector<HTMLElement>('[data-slot="code-block-plain"]')!
+    plain.focus()
+    // Focus scrolled it on screen, so it is near: it still holds focus.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await expect(plain).toHaveFocus()
+    await expect(block.querySelector("diffs-container")).toBeNull()
+    canvasElement.querySelector("button")!.focus()
+    await waitFor(() => expect(renderedCode(block)).toMatch(/useReveal/), {
+      timeout: 15000,
+    })
+  },
+}

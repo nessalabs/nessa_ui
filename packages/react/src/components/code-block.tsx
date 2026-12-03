@@ -580,6 +580,10 @@ function CodeBlock({
     }),
     [filename, resolved.lineNumbers, resolved.mode, resolved.theme, resolved.wrap],
   )
+  // Swapping the plain text for the coloured surface would drop keyboard
+  // focus on the page, so a focused plain block stays as it is until focus
+  // moves on.
+  const [plainFocused, setPlainFocused] = React.useState(false)
   // The code as plain text: what stands in before the block nears the screen
   // and what is left if the highlighter cannot load.
   const plain = (
@@ -588,6 +592,8 @@ function CodeBlock({
       // Focusable because it scrolls: a keyboard user must be able to
       // reach the part of it that is off-screen.
       tabIndex={0}
+      onFocus={() => setPlainFocused(true)}
+      onBlur={() => setPlainFocused(false)}
       role="region"
       aria-label={filename ?? "Code"}
       className="w-full overflow-auto rounded-xl bg-muted/40 p-4 font-mono text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -616,13 +622,14 @@ function CodeBlock({
         fallback={plain}
       >
         <React.Suspense fallback={<CodeBlockSkeleton code={code} />}>
-          {near ? (
+          {near && !plainFocused ? (
             <div data-slot="code-block-surface" ref={forgetDrawnCode} className="contents">
               <LazyFile file={file} options={options} />
             </div>
           ) : (
-            // Not near the screen yet: the code as plain text, so it is
-            // there for find and for copying, coloured once it comes near.
+            // Not near the screen yet (or holding focus): the code as plain
+            // text, so it is there for find and for copying, coloured once
+            // it comes near.
             plain
           )}
         </React.Suspense>
