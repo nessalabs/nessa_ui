@@ -1,0 +1,15 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "highlight-workers",
+  "title": "setHighlightWorkers",
+  "description": "Names the factory for the workers that syntax highlighting runs in, so code blocks and diffs draw as plain text at once and take their colours without holding up scrolling.",
+  "files": [
+    {
+      "path": "packages/react/src/lib/highlight-workers.ts",
+      "content": "/**\n * Where syntax highlighting runs.\n *\n * Highlighting a diff or a long code block is regular-expression work that\n * takes tens of milliseconds, and on the page's own thread it lands in the\n * frame that brings the block near the screen: a long list scrolled quickly\n * drops frames for every block that comes into view. Moved to workers, the\n * block draws its code as plain text at once and takes its colours when a\n * worker answers, so scrolling never waits on it.\n *\n * Only the host can make a worker, because a worker's script is a file its\n * bundler emits. The host names the factory once, before the first code\n * block draws; with none named, highlighting stays on the page's thread.\n * With Vite:\n *\n * ```ts\n * import HighlightWorker from \"@pierre/diffs/worker/worker.js?worker\"\n * setHighlightWorkers(() => new HighlightWorker())\n * ```\n */\nexport interface HighlightWorkers {\n  create: () => Worker\n  /** How many workers share the work. Defaults to 2. */\n  count?: number\n}\n\nlet configured: HighlightWorkers | null = null\n\n/**\n * Names the factory the code surfaces make their workers with. Call it before\n * the first code block draws: the pool is made once, by the first block, from\n * what is named then.\n */\nexport function setHighlightWorkers(\n  create: (() => Worker) | null,\n  options: { count?: number } = {},\n): void {\n  configured = create === null ? null : { create, ...options }\n}\n\n/** What the host named, read once by the first code surface. */\nexport function highlightWorkers(): HighlightWorkers | null {\n  return configured\n}\n",
+      "type": "registry:lib",
+      "target": "lib/highlight-workers.ts"
+    }
+  ],
+  "type": "registry:lib"
+}

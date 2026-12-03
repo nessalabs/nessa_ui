@@ -5,6 +5,8 @@ import type { DiffsThemeNames, ThemesType } from "@pierre/diffs"
 import { ChevronRight, FileText } from "lucide-react"
 import { Collapsible, Tabs } from "radix-ui"
 
+import { composeRefs } from "@/lib/compose"
+import { useNearScreen } from "@/lib/near-screen"
 import { shimmerClasses, useShimmer } from "@/lib/shimmer"
 import { cn } from "@/lib/utils"
 import {
@@ -33,7 +35,17 @@ const ToolCallDiffSurface = React.lazy(() =>
   // are marked the same way, so the boundary recognises a diff surface that
   // never arrived instead of re-throwing it into the host application.
   Promise.all([import("./tool-call-diff-surface"), loadHighlighter()])
-    .then(([module]) => ({ default: module.ToolCallDiffSurface }))
+    .then(([{ ToolCallDiffSurface: Surface }, { HighlightPool }]) => ({
+      default: function PooledSurface(
+        props: React.ComponentProps<typeof Surface>,
+      ) {
+        return (
+          <HighlightPool theme={props.options?.theme}>
+            <Surface {...props} />
+          </HighlightPool>
+        )
+      },
+    }))
     .catch(rethrowAsUnarrived),
 )
 
@@ -372,6 +384,7 @@ function ToolCallDiff({
   wrap,
   className,
   style,
+  ref,
   ...props
 }: ToolCallDiffProps) {
   const config = useCodeBlockConfig()
@@ -403,8 +416,29 @@ function ToolCallDiff({
       resolved.wrap,
     ],
   )
+  // Computing and highlighting a diff is the costliest thing a transcript
+  // draws, so it waits until the diff comes near the screen.
+  const region = React.useRef<HTMLDivElement>(null)
+  const near = useNearScreen(region)
+  const attach = React.useMemo(() => composeRefs(region, ref), [ref])
+  // What stands in before the diff comes near the screen: the edited file
+  // as plain text, so the page's Find reaches it (and scrolling to a match
+  // brings the diff near), clipped to about the diff's own height so the
+  // transcript does not jump when the real diff lands. An approximation,
+  // not a reservation: hunks, wrapping and the file header all move it.
+  const standIn = (
+    <pre
+      data-slot="tool-call-diff-pending"
+      aria-label={`${name} after the edit`}
+      style={{ height: `calc(${diffSkeletonLines(from, to)} * 1.5rem + 1.5rem)` }}
+      className="w-full overflow-hidden rounded-xl bg-muted/40 p-4 font-mono text-muted-foreground"
+    >
+      {to}
+    </pre>
+  )
   return (
     <div
+      ref={attach}
       data-slot="tool-call-diff"
       className={cn(
         "w-full min-w-0 max-w-full overflow-hidden rounded-xl nessa-text-3 leading-6",
@@ -429,7 +463,7 @@ function ToolCallDiff({
       {...props}
     >
       {/*
-        The engine arrives with the first diff on screen: the skeleton holds
+        The engine arrives with the first diff on screen: the stand-in holds
         the region open until it does, and if it never does the edited file
         still reads as plain text rather than taking the transcript with it.
       */}
@@ -458,27 +492,18 @@ function ToolCallDiff({
           </div>
         }
       >
-        <React.Suspense
-          fallback={
-            <div
-              data-slot="tool-call-diff-skeleton"
-              aria-hidden="true"
-              // Sized from the edit rather than a fixed bar, so a long edit
-              // does not open a 96px gap and then shove the transcript down
-              // when the real diff lands. An approximation, not a
-              // reservation: hunks, wrapping and the file header all move it.
-              style={{ height: `calc(${diffSkeletonLines(from, to)} * 1.5rem + 1.5rem)` }}
-              className="w-full motion-safe:animate-pulse rounded-xl bg-muted/60"
+        <React.Suspense fallback={standIn}>
+          {near ? (
+            <ToolCallDiffSurface
+              from={from}
+              to={to}
+              name={name}
+              {...(language !== undefined && { language })}
+              options={options}
             />
-          }
-        >
-          <ToolCallDiffSurface
-            from={from}
-            to={to}
-            name={name}
-            {...(language !== undefined && { language })}
-            options={options}
-          />
+          ) : (
+            standIn
+          )}
         </React.Suspense>
       </LazyHighlighterBoundary>
     </div>

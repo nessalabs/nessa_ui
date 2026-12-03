@@ -1,0 +1,15 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "near-screen",
+  "title": "useNearScreen",
+  "description": "Whether an element has come near the screen of its nearest scroller, latched once true, so costly work such as syntax highlighting waits until someone can see it.",
+  "files": [
+    {
+      "path": "packages/react/src/lib/near-screen.ts",
+      "content": "import * as React from \"react\"\n\n/**\n * Whether an element has come near the screen, and stays true once it has.\n *\n * For work that only pays off when someone can see the result, such as\n * syntax highlighting: a surface draws a cheap stand-in until this turns\n * true, then the real thing. Latched, so scrolling away and back does not\n * redo the work while the element stays mounted.\n *\n * `margin` grows the screen on every side, as an IntersectionObserver\n * `rootMargin` on the nearest scroller around the element: a margin on the\n * page alone would still be clipped by that scroller, so a row just below\n * its edge would only count once it was already showing. Where there is no IntersectionObserver (a test document) the\n * element counts as near at once, so nothing waits forever.\n */\nexport function useNearScreen(\n  ref: React.RefObject<Element | null>,\n  margin = \"50% 0px\",\n): boolean {\n  const [near, setNear] = React.useState(false)\n  React.useLayoutEffect(() => {\n    if (near) return\n    const element = ref.current\n    if (!element) return\n    const View = element.ownerDocument.defaultView?.IntersectionObserver\n    if (typeof View !== \"function\") {\n      setNear(true)\n      return\n    }\n    const observer = new View(\n      (entries) => {\n        if (entries.some((entry) => entry.isIntersecting)) {\n          observer.disconnect()\n          setNear(true)\n        }\n      },\n      { root: scrollerAround(element), rootMargin: margin },\n    )\n    observer.observe(element)\n    return () => observer.disconnect()\n  }, [near, ref, margin])\n  return near\n}\n\nfunction scrollerAround(element: Element): Element | null {\n  const view = element.ownerDocument.defaultView\n  for (let at = element.parentElement; at; at = at.parentElement) {\n    const overflow = view?.getComputedStyle(at).overflowY\n    if (overflow === \"auto\" || overflow === \"scroll\") return at\n  }\n  return null\n}\n",
+      "type": "registry:lib",
+      "target": "lib/near-screen.ts"
+    }
+  ],
+  "type": "registry:lib"
+}

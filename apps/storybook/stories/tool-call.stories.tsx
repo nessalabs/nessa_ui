@@ -196,6 +196,32 @@ export const EditDiff: Story = {
   },
 }
 
+export const EditDiffOffScreen: Story = {
+  parameters: storyDocumentation(
+    "A diff far below the screen waits to compute and highlight until it comes near, and until then stands in as the edited file in plain text, so the page's Find still reaches it.",
+  ),
+  render: () => (
+    <div
+      role="region"
+      aria-label="Scrolled edits"
+      tabIndex={0}
+      className="h-64 w-[min(40rem,calc(100vw-2rem))] overflow-auto"
+    >
+      <div className="h-[200rem]" />
+      <ToolCallDiff from={editBefore} to={editAfter} filename="src/lib/format.ts" fileHeader={false} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const scroller = within(canvasElement).getByRole("region", { name: "Scrolled edits" })
+    const diff = scroller.querySelector('[data-slot="tool-call-diff"]')!
+    const pending = diff.querySelector('[data-slot="tool-call-diff-pending"]')
+    await expect(pending).not.toBeNull()
+    await expect(pending!.textContent).toContain("remainder")
+    // Not computed or highlighted while far away: no engine surface yet.
+    await expect(diff.querySelector("diffs-container")).toBeNull()
+  },
+}
+
 export const FileActions: Story = {
   parameters: storyDocumentation(
     "ToolCallFile chips list the files a call touched. With `onClick` a chip renders as a button and the host wires the action — opening the file, revealing it in a tree — while without one it is a plain reference.",

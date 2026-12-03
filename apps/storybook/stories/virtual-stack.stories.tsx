@@ -1,0 +1,298 @@
+import * as React from "react"
+import { Button, VirtualStack } from "@nessalabs/ui"
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import { expect, userEvent, waitFor, within } from "storybook/test"
+import { storyDocumentation } from "./story-documentation"
+
+interface Row {
+  id: string
+  lines: number
+}
+
+const lineCounts = [1, 3, 2, 8, 1, 5, 14, 2, 4, 1, 6, 22]
+const row = (index: number): Row => ({ id: `row-${index}`, lines: lineCounts[index % lineCounts.length]! })
+const rows = (from: number, to: number) => Array.from({ length: to - from }, (_, at) => row(from + at))
+
+function Card({ item, action = false }: { item: Row; action?: boolean }) {
+  return (
+    <div className="rounded-lg border border-border bg-card p-3 font-sans nessa-text-3 text-foreground">
+      <div className="font-medium">{item.id}</div>
+      {action && (
+        <>
+          <Button size="sm" variant="ghost">Open {item.id}</Button>
+          {/* A roving group's other option: a button Tab does not stop on. */}
+          <Button size="sm" variant="ghost" tabIndex={-1}>More {item.id}</Button>
+        </>
+      )}
+      {Array.from({ length: item.lines }, (_, line) => (
+        <p key={line} className="text-muted-foreground">
+          Line {line + 1} of a row whose height is only known once it is drawn.
+        </p>
+      ))}
+    </div>
+  )
+}
+
+function Stack({
+  initial,
+  label,
+  footer = false,
+  actions,
+  virtualize,
+}: {
+  initial: Row[]
+  label: string
+  footer?: boolean
+  actions?: (index: number) => boolean
+  virtualize?: boolean
+}) {
+  const scroller = React.useRef<HTMLDivElement>(null)
+  const [items, setItems] = React.useState(initial)
+  const [grown, setGrown] = React.useState(0)
+  const added = React.useRef(0)
+  const getKey = React.useCallback((item: Row) => item.id, [])
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        <Button
+          onClick={() => {
+            added.current += 1
+            const next = added.current
+            setItems((now) => [...Array.from({ length: 20 }, (_, at) => ({ id: `above-${next}-${at}`, lines: (at % 4) + 1 })), ...now])
+          }}
+        >
+          Add 20 above
+        </Button>
+        <Button onClick={() => setItems((now) => [...now, { id: `below-${now.length}`, lines: 3 }])}>Add a row</Button>
+        <Button onClick={() => setGrown((now) => now + 4)}>Grow the last row</Button>
+      </div>
+      <div ref={scroller} role="region" aria-label={label} tabIndex={0} className="h-[480px] overflow-auto rounded-xl border border-border bg-background p-3">
+        <VirtualStack debug virtualize={virtualize} items={items} getKey={getKey} scrollRef={scroller} gap={12}>
+          {(item, index) => (
+            <Card
+              item={index === items.length - 1 ? { ...item, lines: item.lines + grown } : item}
+              action={actions?.(index) ?? false}
+            />
+          )}
+        </VirtualStack>
+        {footer && (
+          <div className="mt-3 rounded-lg border border-border bg-muted p-3 font-sans nessa-text-3 text-muted-foreground">
+            A card after the rows, like a live reply or an approval.
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const meta = {
+  title: "Layout/Virtual Stack",
+  component: VirtualStack,
+  tags: ["autodocs", "test"],
+  parameters: {
+    docs: {
+      description: {
+        component:
+          "A stack of rows of any height inside a scroller you own, drawing only the rows near the screen. Rows are measured as they draw; rows not drawn keep their measured or estimated space. The reader's place is held when rows are added or grow above it, the end is followed while the reader stays at it, and rows under a selection or focus stay drawn. Pass virtualize={false} when every row must be in the document.",
+      },
+    },
+  },
+} satisfies Meta<typeof VirtualStack>
+export default meta
+type Story = StoryObj
+
+const region = (canvasElement: HTMLElement, name: string) => within(canvasElement).getByRole("region", { name })
+const drawn = (scroller: HTMLElement) => [...scroller.querySelectorAll<HTMLElement>("[data-virtual-row]")]
+const followWithin = 24
+const firstShown = (scroller: HTMLElement) => {
+  const view = scroller.getBoundingClientRect()
+  return drawn(scroller).find((element) => element.getBoundingClientRect().bottom > view.top + 40)!
+}
+/** The stack has laid out and shows its last row at the end: `toBeVisible` alone does not look at the scroll. */
+const opened = (scroller: HTMLElement, last: string) =>
+  waitFor(() => {
+    expect(within(scroller).getByText(last)).toBeVisible()
+    expect(scroller.scrollTop).toBeGreaterThan(0)
+    expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThan(1)
+  })
+const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)))
+
+/** Every row whose box meets the scroller's visible area is drawn, and nothing is blank. */
+async function expectScreenDrawn(scroller: HTMLElement) {
+  const box = scroller.getBoundingClientRect()
+  const style = getComputedStyle(scroller)
+  const view = {
+    top: box.top + scroller.clientTop + parseFloat(style.paddingTop),
+    bottom: box.top + scroller.clientTop + scroller.clientHeight - parseFloat(style.paddingBottom),
+  }
+  const covered = drawn(scroller)
+    .map((element) => element.getBoundingClientRect())
+    .filter((box) => box.bottom > view.top && box.top < view.bottom)
+  await expect(covered.length).toBeGreaterThan(0)
+  await expect(Math.min(...covered.map((box) => box.top))).toBeLessThanOrEqual(view.top + 1)
+  await expect(Math.max(...covered.map((box) => box.bottom))).toBeGreaterThanOrEqual(view.bottom - 1)
+}
+
+export const Playground: Story = {
+  parameters: storyDocumentation("Five thousand rows of mixed height, opened at the end. Only the rows near the screen are in the document, and large jumps in both directions find the screen already drawn."),
+  render: () => <Stack initial={rows(0, 5000)} label="Rows" />,
+  play: async ({ canvasElement }) => {
+    const scroller = region(canvasElement, "Rows")
+    await opened(scroller, "row-4999")
+    await expect(drawn(scroller).length).toBeLessThan(80)
+    for (const share of [0.5, 0.02, 0.9, 0, 0.33, 1]) {
+      scroller.scrollTop = share * (scroller.scrollHeight - scroller.clientHeight)
+      scroller.dispatchEvent(new Event("scroll"))
+      await frame()
+      await expectScreenDrawn(scroller)
+      await expect(drawn(scroller).length).toBeLessThan(80)
+    }
+  },
+}
+
+export const HeldPlace: Story = {
+  parameters: storyDocumentation("Rows added above the screen leave the row the reader is looking at exactly where it was."),
+  render: () => <Stack initial={rows(0, 400)} label="Held rows" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const scroller = region(canvasElement, "Held rows")
+    await opened(scroller, "row-399")
+    scroller.scrollTop = scroller.scrollHeight / 2
+    scroller.dispatchEvent(new Event("scroll"))
+    await frame()
+    const watched = firstShown(scroller)
+    const before = watched.getBoundingClientRect().top
+    await userEvent.click(canvas.getByRole("button", { name: "Add 20 above" }))
+    await frame()
+    const again = scroller.querySelector<HTMLElement>(`[data-key="${watched.dataset.key}"]`)!
+    await expect(Math.abs(again.getBoundingClientRect().top - before)).toBeLessThan(1)
+    await expectScreenDrawn(scroller)
+  },
+}
+
+export const FollowsTheEnd: Story = {
+  parameters: storyDocumentation("A reader at the end stays at the end while rows arrive and the last row grows; one who scrolled up is left where they are."),
+  render: () => <Stack initial={rows(0, 200)} label="Following rows" footer />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const scroller = region(canvasElement, "Following rows")
+    const atEnd = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop
+    await waitFor(() => expect(atEnd()).toBeLessThan(1))
+    await userEvent.click(canvas.getByRole("button", { name: "Add a row" }))
+    await waitFor(() => expect(within(scroller).getByText("below-200")).toBeVisible())
+    await expect(atEnd()).toBeLessThan(1)
+    await userEvent.click(canvas.getByRole("button", { name: "Grow the last row" }))
+    await waitFor(() => expect(atEnd()).toBeLessThan(1))
+    scroller.scrollTop -= 600
+    scroller.dispatchEvent(new Event("scroll"))
+    await frame()
+    const watched = firstShown(scroller)
+    const before = watched.getBoundingClientRect().top
+    await userEvent.click(canvas.getByRole("button", { name: "Grow the last row" }))
+    await frame()
+    await expect(atEnd()).toBeGreaterThan(followWithin)
+    const again = scroller.querySelector<HTMLElement>(`[data-key="${watched.dataset.key}"]`)!
+    await expect(Math.abs(again.getBoundingClientRect().top - before)).toBeLessThan(1)
+  },
+}
+
+export const TabReachesUndrawnRows: Story = {
+  parameters: storyDocumentation("Tab from a control reaches the next row with a control, however many rows between them are not drawn: past the drawn range, between a focused row kept drawn and the rows on screen, or entering the stack from the scroller before it. Shift+Tab comes back."),
+  render: () => <Stack initial={rows(0, 300)} label="Tab rows" actions={(index) => index === 0 || index === 150 || index === 298} />,
+  play: async ({ canvasElement }) => {
+    const scroller = region(canvasElement, "Tab rows")
+    await opened(scroller, "row-299")
+    const jump = async (top: number) => {
+      scroller.scrollTop = top
+      scroller.dispatchEvent(new Event("scroll"))
+      await frame()
+    }
+    await jump(0)
+    await waitFor(() => expect(within(scroller).getByRole("button", { name: "Open row-0" })).toBeVisible())
+    within(scroller).getByRole("button", { name: "Open row-0" }).focus()
+    await userEvent.tab()
+    await waitFor(() => expect(within(scroller).getByRole("button", { name: "Open row-150" })).toHaveFocus())
+    await frame()
+    await expectScreenDrawn(scroller)
+    await userEvent.tab({ shift: true })
+    await waitFor(() => expect(within(scroller).getByRole("button", { name: "Open row-0" })).toHaveFocus())
+    // Focus stays on row 0, kept drawn, while the screen moves to the end:
+    // the rows between them are a gap Tab must not jump.
+    await jump(scroller.scrollHeight)
+    await waitFor(() => expect(within(scroller).getByRole("button", { name: "Open row-298" })).toBeVisible())
+    await expect(within(scroller).getByRole("button", { name: "Open row-0" })).toHaveFocus()
+    await userEvent.tab()
+    await waitFor(() => expect(within(scroller).getByRole("button", { name: "Open row-150" })).toHaveFocus())
+    // Entering from the scroller itself, which sits before every row: the
+    // first control is row 0's, though only the end is drawn.
+    await jump(scroller.scrollHeight)
+    scroller.focus()
+    await frame()
+    await expect(scroller.querySelector('[data-key="row-0"]')).toBeNull()
+    await userEvent.tab()
+    await waitFor(() => expect(within(scroller).getByRole("button", { name: "Open row-0" })).toHaveFocus())
+  },
+}
+
+export const SelectionKeepsRows: Story = {
+  parameters: storyDocumentation("A selection from a row into the card after the stack keeps every row it spans drawn, wherever the reader scrolls, so copying gets all of it."),
+  render: () => <Stack initial={rows(0, 200)} label="Selected rows" footer />,
+  play: async ({ canvasElement }) => {
+    const scroller = region(canvasElement, "Selected rows")
+    await opened(scroller, "row-199")
+    const start = scroller.querySelector<HTMLElement>('[data-key="row-196"]')!
+    const end = within(scroller).getByText(/A card after the rows/)
+    const range = document.createRange()
+    range.setStart(start, 0)
+    range.setEnd(end, end.childNodes.length)
+    const selection = document.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+    // selectionchange arrives as its own task, after this one.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await frame()
+    scroller.scrollTop = 0
+    scroller.dispatchEvent(new Event("scroll"))
+    await frame()
+    for (const key of ["row-196", "row-197", "row-198", "row-199"])
+      await expect(scroller.querySelector(`[data-key="${key}"]`)).not.toBeNull()
+    selection.removeAllRanges()
+  },
+}
+
+export const Scaled: Story = {
+  parameters: storyDocumentation("Inside a scaled ancestor (a dialog opening), rows are measured in layout pixels, so rows added above still leave the watched row where it was."),
+  render: () => (
+    <div style={{ transform: "scale(0.75)", transformOrigin: "top left" }}>
+      <Stack initial={rows(0, 400)} label="Scaled rows" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const scroller = region(canvasElement, "Scaled rows")
+    await opened(scroller, "row-399")
+    scroller.scrollTop = scroller.scrollHeight / 2
+    scroller.dispatchEvent(new Event("scroll"))
+    await frame()
+    const watched = firstShown(scroller)
+    const before = watched.getBoundingClientRect().top
+    await userEvent.click(canvas.getByRole("button", { name: "Add 20 above" }))
+    await frame()
+    const again = scroller.querySelector<HTMLElement>(`[data-key="${watched.dataset.key}"]`)!
+    await expect(Math.abs(again.getBoundingClientRect().top - before)).toBeLessThan(1)
+  },
+}
+
+export const AllRowsDrawn: Story = {
+  parameters: storyDocumentation("With virtualize={false} every row is in the page for the browser's own find, and the end is still followed while rows arrive."),
+  render: () => <Stack initial={rows(0, 60)} label="Every row" virtualize={false} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const scroller = region(canvasElement, "Every row")
+    await opened(scroller, "row-59")
+    await expect(drawn(scroller)).toHaveLength(60)
+    await userEvent.click(canvas.getByRole("button", { name: "Add a row" }))
+    await waitFor(() => expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThan(1))
+    await expect(within(scroller).getByText("below-60")).toBeVisible()
+  },
+}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "start-highlight-workers",
+  "title": "startHighlightWorkers",
+  "description": "Runs syntax highlighting in workers the host's bundler emits from this package's source: the worker's script and the call that names it.",
+  "dependencies": [
+    "@pierre/diffs"
+  ],
+  "registryDependencies": [
+    "nessalabs/nessa_ui/highlight-workers"
+  ],
+  "files": [
+    {
+      "path": "packages/react/src/lib/highlight-worker.ts",
+      "content": "/**\n * The script a syntax-highlighting worker runs: Pierre's own, which answers\n * the pool `setHighlightWorkers` makes. Its own module so a bundler can emit\n * it as a worker file, see `start-highlight-workers.ts`. The worker loads\n * each grammar as it first meets it, so the host bundles workers as modules\n * (Vite: `worker: { format: \"es\" }`).\n */\nimport * as pierreWorker from \"@pierre/diffs/worker/worker.js\"\n\n// The package marks its files free of side effects, so a bare import of the\n// worker's script would be dropped; holding its namespace keeps it.\nReflect.set(self, Symbol.for(\"nessa.highlight-worker\"), pierreWorker)\n",
+      "type": "registry:lib",
+      "target": "lib/highlight-worker.ts"
+    },
+    {
+      "path": "packages/react/src/lib/start-highlight-workers.ts",
+      "content": "import { setHighlightWorkers } from \"./highlight-workers\"\n\n/**\n * Runs syntax highlighting in workers whose script the host's bundler emits\n * from this package's source, for a host that compiles it (Vite and webpack\n * both read the `new Worker(new URL(...))` form). Not part of the built\n * package, whose files cannot name a worker script; a host using that names\n * its own factory with `setHighlightWorkers`.\n */\nexport function startHighlightWorkers(count?: number): void {\n  setHighlightWorkers(\n    () =>\n      new Worker(new URL(\"./highlight-worker.ts\", import.meta.url), {\n        type: \"module\",\n        name: \"nessa-highlight\",\n      }),\n    count === undefined ? {} : { count },\n  )\n}\n",
+      "type": "registry:lib",
+      "target": "lib/start-highlight-workers.ts"
+    }
+  ],
+  "type": "registry:lib"
+}

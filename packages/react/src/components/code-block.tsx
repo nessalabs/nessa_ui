@@ -8,7 +8,9 @@ import type {
 } from "@pierre/diffs"
 import { Check, Copy } from "lucide-react"
 
-import { composeEventHandler } from "@/lib/compose"
+import { composeEventHandler, composeRefs } from "@/lib/compose"
+import { highlightWorkers } from "@/lib/highlight-workers"
+import { useNearScreen } from "@/lib/near-screen"
 import { useOptionalNessaColorMode } from "@/provider/nessa-color-mode"
 import { cn } from "@/lib/utils"
 
@@ -147,7 +149,14 @@ let highlighter: Promise<{
   File: typeof import("@pierre/diffs/react").File
   preloadHighlighter: typeof import("@pierre/diffs").preloadHighlighter
   getSharedHighlighter: typeof import("@pierre/diffs").getSharedHighlighter
+  HighlightPool: (props: HighlightPoolProps) => React.ReactNode
 }> | null = null
+
+interface HighlightPoolProps {
+  /** The theme the surface below draws with. */
+  theme: DiffsThemeNames | ThemesType | undefined
+  children: React.ReactNode
+}
 
 /**
  * Every route to the highlighter goes through here, because registration is
@@ -188,16 +197,43 @@ function isUnarrivedModule(error: unknown): boolean {
 }
 
 function loadHighlighter() {
+  const workers = highlightWorkers()
   highlighter ??= Promise.all([
     import("@pierre/diffs"),
     import("@pierre/diffs/react"),
+    workers === null ? null : import("@pierre/diffs/worker"),
   ])
-    .then(([diffs, react]) => {
+    .then(([diffs, react, pools]) => {
       diffs.registerCustomTheme("nessa-dark", async () => nessaDarkTheme)
+      // Made after the theme is registered: the pool resolves its theme on
+      // this thread and hands the workers the result.
+      const pool =
+        workers === null || pools === null
+          ? undefined
+          : pools.getOrCreateWorkerPoolSingleton({
+              poolOptions: {
+                workerFactory: workers.create,
+                poolSize: workers.count ?? 2,
+              },
+              highlighterOptions: { theme: defaultCodeTheme },
+            })
+      // The pool draws every surface in its one theme, so a surface asking
+      // for another highlights on this thread instead.
+      function HighlightPool({ theme, children }: HighlightPoolProps) {
+        const shared =
+          pool !== undefined &&
+          diffs.areThemesEqual(theme ?? defaultCodeTheme, defaultCodeTheme)
+        return (
+          <react.WorkerPoolContext.Provider value={shared ? pool : undefined}>
+            {children}
+          </react.WorkerPoolContext.Provider>
+        )
+      }
       return {
         File: react.File,
         preloadHighlighter: diffs.preloadHighlighter,
         getSharedHighlighter: diffs.getSharedHighlighter,
+        HighlightPool,
       }
     })
     .catch((error: unknown) => {
@@ -214,7 +250,15 @@ function loadHighlighter() {
 }
 
 const LazyFile = React.lazy(() =>
-  loadHighlighter().then((module) => ({ default: module.File })),
+  loadHighlighter().then(({ File, HighlightPool }) => ({
+    default: function PooledFile(props: React.ComponentProps<typeof File>) {
+      return (
+        <HighlightPool theme={props.options?.theme}>
+          <File {...props} />
+        </HighlightPool>
+      )
+    },
+  })),
 )
 
 export interface LazyHighlighterBoundaryProps {
@@ -502,9 +546,13 @@ function CodeBlock({
   lineNumbers,
   wrap,
   className,
+  ref,
   ...props
 }: CodeBlockProps) {
   const config = React.useContext(CodeBlockContext)
+  const region = React.useRef<HTMLDivElement>(null)
+  const near = useNearScreen(region)
+  const attach = React.useMemo(() => composeRefs(region, ref), [ref])
   const requestedMode = mode ?? config.mode ?? "system"
   const resolved = {
     theme: theme ?? config.theme ?? defaultCodeTheme,
@@ -532,8 +580,30 @@ function CodeBlock({
     }),
     [filename, resolved.lineNumbers, resolved.mode, resolved.theme, resolved.wrap],
   )
+  // Swapping the plain text for the coloured surface would drop keyboard
+  // focus on the page, so a focused plain block stays as it is until focus
+  // moves on.
+  const [plainFocused, setPlainFocused] = React.useState(false)
+  // The code as plain text: what stands in before the block nears the screen
+  // and what is left if the highlighter cannot load.
+  const plain = (
+    <pre
+      data-slot="code-block-plain"
+      // Focusable because it scrolls: a keyboard user must be able to
+      // reach the part of it that is off-screen.
+      tabIndex={0}
+      onFocus={() => setPlainFocused(true)}
+      onBlur={() => setPlainFocused(false)}
+      role="region"
+      aria-label={filename ?? "Code"}
+      className="w-full overflow-auto rounded-xl bg-muted/40 p-4 font-mono text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    >
+      {code}
+    </pre>
+  )
   return (
     <div
+      ref={attach}
       data-slot="code-block"
       className={cn(
         "group/copy relative min-w-0 max-w-full overflow-hidden rounded-xl nessa-text-3 leading-6",
@@ -549,25 +619,19 @@ function CodeBlock({
         here, only its colouring is not.
       */}
       <LazyHighlighterBoundary
-        fallback={
-          <pre
-            data-slot="code-block-plain"
-            // Focusable because it scrolls: the degraded surface is the only
-            // way to read the code once the engine is gone, and a keyboard
-            // user must be able to reach the part of it that is off-screen.
-            tabIndex={0}
-            role="region"
-            aria-label={filename ?? "Code"}
-            className="w-full overflow-auto rounded-xl bg-muted/40 p-4 font-mono text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            {code}
-          </pre>
-        }
+        fallback={plain}
       >
         <React.Suspense fallback={<CodeBlockSkeleton code={code} />}>
-          <div data-slot="code-block-surface" ref={forgetDrawnCode} className="contents">
-            <LazyFile file={file} options={options} />
-          </div>
+          {near && !plainFocused ? (
+            <div data-slot="code-block-surface" ref={forgetDrawnCode} className="contents">
+              <LazyFile file={file} options={options} />
+            </div>
+          ) : (
+            // Not near the screen yet (or holding focus): the code as plain
+            // text, so it is there for find and for copying, coloured once
+            // it comes near.
+            plain
+          )}
         </React.Suspense>
       </LazyHighlighterBoundary>
       <CopyButton text={code} label="Copy code" />
