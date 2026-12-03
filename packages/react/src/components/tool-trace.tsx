@@ -656,9 +656,10 @@ function ToolTrace({
     ...steps.flatMap((step) => [step.startedAtMs ?? 0, step.endedAtMs ?? 0]),
   );
   const now = useClock(running, nowProp, latest);
-  // What the reader chose is kept with the row when a list unmounts it: the
-  // run is named by its first call, so two traces in one row keep apart.
-  const part = `tool-trace:${steps[0]?.id ?? ""}`;
+  // What the reader chose is kept with the row when a list unmounts it. The
+  // names are fixed, never taken from the calls, so a run gaining its first
+  // call keeps them; a row with two traces names each with `KeptState`.
+  const part = "tool-trace";
   const [uncontrolledOpen, setUncontrolledOpen] = useKeptState(
     `${part}:open`,
     defaultOpen,
