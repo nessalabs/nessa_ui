@@ -264,7 +264,7 @@ export const OpenedWithDetails: Story = {
     await expect(diff).not.toBeNull();
     await waitFor(
       () =>
-        expect(diff!.firstElementChild?.shadowRoot?.textContent).toContain(
+        expect(diff!.querySelector("diffs-container")?.shadowRoot?.textContent).toContain(
           "set-key-partition-list",
         ),
       { timeout: 15000 },

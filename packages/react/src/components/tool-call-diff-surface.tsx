@@ -48,7 +48,25 @@ function ToolCallDiffSurface({
       ? whole
       : narrowDiffToLines(whole, { start, end }, side)
   }, [from, language, name, to, start, end, side])
-  return <FileDiff fileDiff={fileDiff} options={options} />
+  // React may detach and attach a mounted component again (StrictMode does
+  // it on every mount in development, and so does a tree hidden and shown).
+  // Pierre's FileDiff then makes a new instance on the same element, and one
+  // that finds the old instance's code in the shadow root takes it for HTML
+  // rendered on a server and draws nothing. Each detach leaves the shadow
+  // root empty, so an attach always draws.
+  const host = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const element = host.current
+    return () => {
+      for (const container of element?.children ?? [])
+        container.shadowRoot?.replaceChildren()
+    }
+  }, [])
+  return (
+    <div ref={host} className="contents">
+      <FileDiff fileDiff={fileDiff} options={options} />
+    </div>
+  )
 }
 
 export { ToolCallDiffSurface }
