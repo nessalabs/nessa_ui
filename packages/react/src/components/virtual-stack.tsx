@@ -5,6 +5,7 @@ import { flushSync } from "react-dom"
 
 import { KeptRow, keptStore, pruneKept } from "@/lib/kept-state"
 import { NearScreenRoot } from "@/lib/near-screen"
+import { observeSize } from "@/lib/size-observer"
 import { cn } from "@/lib/utils"
 import {
   anchorAt,
@@ -421,39 +422,10 @@ export function VirtualStack<T>({
     [run, scrollRef, followWithin],
   )
 
-  // The drawn rows whose size changing runs a pass, and the observer following
-  // them; set while the stack is mounted. A row is followed from the frame
-  // after the commit that draws it: the commit's pass measured it, and a box
-  // first observed inside the observer's own callback (a pass that drew rows)
-  // would be reported in the same frame, at the depth just reported.
-  const followed = React.useRef<{
-    observer: ResizeObserver
-    boxes: Set<Element>
-    frame: number
-  } | null>(null)
-  const followRows = () => {
-    const current = followed.current
-    const stack = stackRef.current
-    if (!current || !stack || current.frame) return
-    const view = stack.ownerDocument.defaultView ?? window
-    current.frame = view.requestAnimationFrame(() => {
-      current.frame = 0
-      if (followed.current !== current) return
-      const now = new Set<Element>()
-      for (const child of stack.children)
-        if (child instanceof HTMLElement && child.dataset.virtualRow !== undefined)
-          now.add(child)
-      for (const box of current.boxes) if (!now.has(box)) current.observer.unobserve(box)
-      for (const box of now) if (!current.boxes.has(box)) current.observer.observe(box)
-      current.boxes = now
-    })
-  }
-
   // Every commit: measure and settle before paint. A new range renders again
   // synchronously (an update from a layout effect) and comes back here; once
   // settled, the next rows ahead are planned.
   React.useLayoutEffect(() => {
-    followRows()
     drawnRef.current = drawn
     drawnLayout.current = layout
     growing.current = null
@@ -482,13 +454,17 @@ export function VirtualStack<T>({
     const scroller = scrollRef.current
     const stack = stackRef.current
     if (!scroller || !stack) return
-    // Only the drawn rows are followed: the pass itself sets the stand-ins'
-    // heights and so the stack's, and a box the pass changes inside the
-    // observer's callback is one the observer would have to report again in
-    // the same frame, which WebKit reports as a ResizeObserver loop.
-    const rows = new ResizeObserver(() => run("size"))
-    followed.current = { observer: rows, boxes: new Set(), frame: 0 }
-    followRows()
+    // The drawn rows' boxes, not the stack's own or its stand-ins': the pass
+    // sets the stand-ins' heights, and so the stack's, and a box changed
+    // inside its own resize report is one the browser has to report again in
+    // the same frame, which WebKit flags as a ResizeObserver loop.
+    const stop = observeSize(stack, () => run("size"), {
+      observeElement: false,
+      boxes: (element) =>
+        Array.from(element.children).filter(
+          (child) => child instanceof HTMLElement && child.dataset.virtualRow !== undefined,
+        ),
+    })
     // The stack is the one owner of where the screen is. The browser's own
     // scroll anchoring would pick something outside the stack (a card below
     // it) and move the scroller under a growing row, which reads as the reader.
@@ -518,9 +494,7 @@ export function VirtualStack<T>({
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => {
       scroller.style.overflowAnchor = anchoring
-      rows.disconnect()
-      if (followed.current?.frame) view.cancelAnimationFrame(followed.current.frame)
-      followed.current = null
+      stop()
       onViewport.disconnect()
       if (viewportFrame) view.cancelAnimationFrame(viewportFrame)
       scroller.removeEventListener("scroll", onScroll)

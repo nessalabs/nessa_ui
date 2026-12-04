@@ -42,6 +42,8 @@ function fakeWindow() {
     target: unknown = null
     init: MutationObserverInit | null = null
     pending = 0
+    /** Typed records queued besides the `pending` untyped ones. */
+    queued: Partial<MutationRecord>[] = []
     disconnected = false
     constructor(readonly callback: (records: MutationRecord[]) => void) {
       mutationObservers.push(this)
@@ -56,7 +58,7 @@ function fakeWindow() {
     takeRecords() {
       const taken = this.pending
       this.pending = 0
-      return Array.from({ length: taken })
+      return [...this.queued.splice(0), ...Array.from({ length: taken })]
     }
     disconnect() {
       this.disconnected = true
@@ -226,6 +228,49 @@ test("further boxes are followed, and collected again after content changes", ()
   env.mutationObserver().trigger()
   env.runFrame()
   assert.deepEqual([...observed()], [env.element, second])
+})
+
+test("an element can be left out while its boxes, content and fonts are followed", () => {
+  const env = fakeWindow()
+  const row = { name: "row" }
+  const { causes, onChange } = record()
+  observeSize(env.element, onChange, {
+    observeElement: false,
+    boxes: () => [row] as unknown as Element[],
+  })
+
+  assert.deepEqual([...env.resizeObserver().observed], [row])
+  env.mutationObserver().trigger()
+  env.runFrame()
+  env.fonts.dispatchEvent(new Event("loadingdone"))
+  env.runFrame()
+  assert.deepEqual(causes, ["content", "fonts"])
+})
+
+test("a box the report adds itself is followed from the next frame, never inside the report", () => {
+  const env = fakeWindow()
+  const first = { name: "first" }
+  const added = { name: "added" }
+  let rows: object[] = [first]
+  const causes: string[] = []
+  observeSize(
+    env.element,
+    (changes) => {
+      causes.push(label(changes))
+      // The measurement draws a row: its own insertion, not a change to report.
+      rows = [first, added]
+      env.mutationObserver().queued.push({ type: "childList" })
+    },
+    { observeElement: false, boxes: () => rows as unknown as Element[] },
+  )
+  const observed = () => [...env.resizeObserver().observed]
+
+  env.resizeObserver().callback()
+  assert.deepEqual(observed(), [first])
+  env.runFrame()
+  assert.deepEqual(observed(), [first, added])
+  // Collecting the boxes is not a report: the new box reports for itself.
+  assert.deepEqual(causes, ["resize"])
 })
 
 test("stopping tears everything down and reports nothing after", async () => {
