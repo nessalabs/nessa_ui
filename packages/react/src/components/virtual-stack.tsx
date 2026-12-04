@@ -501,7 +501,12 @@ export function VirtualStack<T>({
         run("viewport")
       })
     })
-    onViewport.observe(scroller)
+    // Its border box, not its content box: the size pass runs inside the rows'
+    // resize report, and rows drawn there can bring a classic scrollbar in or
+    // out, which narrows the content box (never the border box) shallower
+    // than the rows just reported. WebKit reports that as a loop too. Rows
+    // that reflow at the new width report themselves.
+    onViewport.observe(scroller, { box: "border-box" })
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => {
       scroller.style.overflowAnchor = anchoring

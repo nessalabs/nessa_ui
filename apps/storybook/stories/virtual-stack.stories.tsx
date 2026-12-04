@@ -354,3 +354,31 @@ export const AllRowsDrawn: Story = {
     await expect(within(scroller).getByText("below-60")).toBeVisible()
   },
 }
+
+/** Every box a ResizeObserver watches while the story runs, with the box it watches. */
+const observedBoxes: { target: Element; box: ResizeObserverBoxOptions }[] = []
+
+export const WatchesTheScrollerBorderBox: Story = {
+  parameters: storyDocumentation(
+    "The stack watches its scroller's border box: rows drawn inside a resize report can bring a classic scrollbar in or out, which changes the content box and is reported as a ResizeObserver loop in WebKit.",
+  ),
+  beforeEach: () => {
+    observedBoxes.length = 0
+    const observe = ResizeObserver.prototype.observe
+    ResizeObserver.prototype.observe = function (target: Element, options?: ResizeObserverOptions) {
+      observedBoxes.push({ target, box: options?.box ?? "content-box" })
+      return observe.call(this, target, options)
+    }
+    return () => {
+      ResizeObserver.prototype.observe = observe
+    }
+  },
+  render: () => <Stack initial={rows(0, 200)} label="Watched rows" />,
+  play: async ({ canvasElement }) => {
+    const scroller = region(canvasElement, "Watched rows")
+    await waitFor(() => expect(drawn(scroller).length).toBeGreaterThan(0))
+    const onScroller = observedBoxes.filter((each) => each.target === scroller)
+    await expect(onScroller.length).toBeGreaterThan(0)
+    await expect(onScroller.map((each) => each.box)).toEqual(onScroller.map(() => "border-box"))
+  },
+}
