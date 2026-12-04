@@ -30,10 +30,20 @@ export interface ObserveSizeOptions {
    * Further elements whose own resize matters, such as the rows inside a
    * container that can grow while the container holds its size. Collected when
    * observation starts and again after every content change, so a row added
-   * later is followed too. A box `onChange` adds itself is picked up at the
-   * next content change.
+   * later is followed too. A box `onChange` adds itself is followed from the
+   * next frame: observed inside a resize report, it would be reported in the
+   * same frame, at the depth just reported, which WebKit flags as a
+   * `ResizeObserver` loop.
    */
   boxes?: (element: Element) => Iterable<Element | null | undefined>
+  /**
+   * Whether the element's own box is followed. Defaults to true. False for an
+   * element whose size `onChange` itself sets, such as a list that sizes the
+   * stand-ins for rows it does not draw: a box changed inside its own report
+   * is one the browser has to report again in the same frame. Its content and
+   * the document's fonts are still watched, and so are `boxes`.
+   */
+  observeElement?: boolean
   /**
    * Content changes that cannot change the size being measured, such as the
    * component's own positioning style or a region the measurement excludes.
@@ -171,7 +181,25 @@ export function observeSize(
     onChange(changes)
     // What the measurement wrote into the subtree itself — a lens moved, a
     // textarea's height set — is its own doing, not a change to measure for.
-    mutations?.takeRecords()
+    // Boxes it added or removed are still followed, from the next frame.
+    const own = mutations?.takeRecords() ?? []
+    if (options.boxes && own.some((each) => each?.type === "childList")) scheduleFollow()
+  }
+
+  // A frame that collects the boxes again without reporting: a box first
+  // observed there gets its own first report from the observer.
+  let followFrame: number | null = null
+  function scheduleFollow() {
+    if (stopped || followFrame !== null) return
+    const host = view!
+    if (typeof host.requestAnimationFrame !== "function") {
+      followBoxes()
+      return
+    }
+    followFrame = host.requestAnimationFrame(() => {
+      followFrame = null
+      if (!stopped) followBoxes()
+    })
   }
 
   function flush() {
@@ -209,7 +237,7 @@ export function observeSize(
     }
   }
 
-  resizes?.observe(element)
+  if (options.observeElement !== false) resizes?.observe(element)
   followBoxes()
   mutations?.observe(element, {
     childList: true,
@@ -244,6 +272,8 @@ export function observeSize(
     stopped = true
     cancelFlush?.()
     cancelFlush = null
+    if (followFrame !== null) view.cancelAnimationFrame(followFrame)
+    followFrame = null
     fonts?.removeEventListener?.("loadingdone", onFonts)
     for (const type of SETTLE_EVENTS) {
       element.removeEventListener(type, onSettled, true)

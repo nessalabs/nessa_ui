@@ -44,7 +44,7 @@ export interface VirtualStackProps<T> {
    * Defaults to 24.
    */
   followWithin?: number
-  /** Asked before keeping the end shown: true holds the screen still for now. */
+  /** Asked before keeping the end shown: true holds the reader's place instead, for now. */
   holdEnd?: () => boolean
   /** Told when the reader starts or stops following the end. */
   onFollowingChange?: (following: boolean) => void
@@ -454,8 +454,16 @@ export function VirtualStack<T>({
     const scroller = scrollRef.current
     const stack = stackRef.current
     if (!scroller || !stack) return
+    // The drawn rows' boxes, not the stack's own or its stand-ins': the pass
+    // sets the stand-ins' heights, and so the stack's, and a box changed
+    // inside its own resize report is one the browser has to report again in
+    // the same frame, which WebKit flags as a ResizeObserver loop.
     const stop = observeSize(stack, () => run("size"), {
-      boxes: (element) => Array.from(element.children),
+      observeElement: false,
+      boxes: (element) =>
+        Array.from(element.children).filter(
+          (child) => child instanceof HTMLElement && child.dataset.virtualRow !== undefined,
+        ),
     })
     // The stack is the one owner of where the screen is. The browser's own
     // scroll anchoring would pick something outside the stack (a card below
