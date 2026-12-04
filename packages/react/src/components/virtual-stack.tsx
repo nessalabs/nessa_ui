@@ -200,6 +200,8 @@ export function VirtualStack<T>({
   // The host's store when it keeps one, so the same rows drawn again later
   // (the list opened again) start at their real heights.
   const measured = React.useRef(sizes ?? ownSizes.current)
+  /** The stack width the measured sizes were taken at. */
+  const measuredWidth = React.useRef<number | null>(null)
   measured.current = sizes ?? ownSizes.current
   const [, setRendered] = React.useState(0)
   const keys = React.useMemo(() => items.map(getKey), [items, getKey])
@@ -315,6 +317,14 @@ export function VirtualStack<T>({
     // opening) changes; spacers, scrollTop and clientHeight are layout pixels.
     const scale = paintScale(scroller)
     let changed = false
+    // Rows wrap at the stack's width: sizes measured at another one are stale,
+    // drawn or not. Checked here, on every pass, because what narrows it (a
+    // classic scrollbar coming or going) need not resize any box watched.
+    if (stack.clientWidth !== measuredWidth.current) {
+      if (measuredWidth.current !== null) measured.current.clear()
+      measuredWidth.current = stack.clientWidth
+      changed = true
+    }
     for (const row of stack.children) {
       if (!(row instanceof HTMLElement) || row.dataset.virtualRow === undefined) continue
       const key = row.dataset.key
@@ -482,7 +492,6 @@ export function VirtualStack<T>({
     const anchoring = scroller.style.overflowAnchor
     scroller.style.overflowAnchor = "none"
     const onScroll = () => run("scroll")
-    let width = scroller.clientWidth
     // The pass runs in the next frame, as the size pass does, never inside the
     // observer's own callback: a pass there redraws rows, which can bring the
     // scroller's scrollbar in or out and resize it again before the observer
@@ -493,15 +502,16 @@ export function VirtualStack<T>({
       if (viewportFrame) return
       viewportFrame = view.requestAnimationFrame(() => {
         viewportFrame = 0
-        // Rows reflow at a new width: sizes measured at the old one are stale.
-        if (scroller.clientWidth !== width) {
-          width = scroller.clientWidth
-          measured.current.clear()
-        }
         run("viewport")
       })
     })
-    onViewport.observe(scroller)
+    // Its border box, not its content box: the size pass runs inside the rows'
+    // resize report, and rows drawn there can bring a classic scrollbar in or
+    // out, which narrows the content box (never the border box) shallower
+    // than the rows just reported. WebKit reports that as a loop too. Rows
+    // that reflow at the new width report themselves, and the pass they run
+    // notices the new width.
+    onViewport.observe(scroller, { box: "border-box" })
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => {
       scroller.style.overflowAnchor = anchoring
