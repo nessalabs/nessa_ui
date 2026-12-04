@@ -3,6 +3,8 @@
 import * as React from "react"
 import { flushSync } from "react-dom"
 
+import { KeptRow, keptStore, pruneKept } from "@/lib/kept-state"
+import { NearScreenRoot } from "@/lib/near-screen"
 import { observeSize } from "@/lib/size-observer"
 import { cn } from "@/lib/utils"
 import {
@@ -156,9 +158,12 @@ function rowKey(node: Node | null, stack: HTMLElement): string | null {
  * the reader is following the end, which then stays shown. A focused row, the
  * rows a text selection spans, and any `keep` keys stay drawn.
  *
- * Offscreen rows are unmounted: keep durable row state in the host. The
- * browser's own find only sees drawn rows; pass `virtualize={false}` where
- * that matters more than the cost of drawing everything.
+ * Offscreen rows are unmounted. What the reader chose inside a row (a trace
+ * opened, a page turned) survives that when the row's components hold it
+ * with `useKeptState`: the stack keeps it by row key while the row is listed.
+ * Anything else durable belongs to the host. The browser's own find only sees
+ * drawn rows; pass `virtualize={false}` where that matters more than the cost
+ * of drawing everything.
  */
 export function VirtualStack<T>({
   items,
@@ -196,6 +201,8 @@ export function VirtualStack<T>({
   // Its own store forgets rows no longer listed; a host's store is the
   // host's to bound, since a row unlisted now (a page not read again yet) may
   // be listed later.
+  const [kept] = React.useState(keptStore)
+  if (layoutRef.current !== null && layoutRef.current.keys !== keys) pruneKept(kept, keys)
   if (sizes === undefined && layoutRef.current !== null && layoutRef.current.keys !== keys) {
     const listed = new Set(keys)
     for (const key of measured.current.keys()) if (!listed.has(key)) measured.current.delete(key)
@@ -421,13 +428,23 @@ export function VirtualStack<T>({
     scroller.style.overflowAnchor = "none"
     const onScroll = () => run("scroll")
     let width = scroller.clientWidth
+    // The pass runs in the next frame, as the size pass does, never inside the
+    // observer's own callback: a pass there redraws rows, which can bring the
+    // scroller's scrollbar in or out and resize it again before the observer
+    // has delivered, and WebKit reports that as a ResizeObserver loop error.
+    let viewportFrame = 0
+    const view = scroller.ownerDocument.defaultView ?? window
     const onViewport = new ResizeObserver(() => {
-      // Rows reflow at a new width: sizes measured at the old one are stale.
-      if (scroller.clientWidth !== width) {
-        width = scroller.clientWidth
-        measured.current.clear()
-      }
-      run("viewport")
+      if (viewportFrame) return
+      viewportFrame = view.requestAnimationFrame(() => {
+        viewportFrame = 0
+        // Rows reflow at a new width: sizes measured at the old one are stale.
+        if (scroller.clientWidth !== width) {
+          width = scroller.clientWidth
+          measured.current.clear()
+        }
+        run("viewport")
+      })
     })
     onViewport.observe(scroller)
     scroller.addEventListener("scroll", onScroll, { passive: true })
@@ -435,6 +452,7 @@ export function VirtualStack<T>({
       scroller.style.overflowAnchor = anchoring
       stop()
       onViewport.disconnect()
+      if (viewportFrame) view.cancelAnimationFrame(viewportFrame)
       scroller.removeEventListener("scroll", onScroll)
     }
   }, [scrollRef, run])
@@ -586,7 +604,9 @@ export function VirtualStack<T>({
     const key = keys[index]!
     parts.push(
       <div key={key} data-virtual-row="" data-key={key} className={rowClassName}>
-        {children(items[index]!, index)}
+        <KeptRow store={kept} row={key}>
+          {children(items[index]!, index)}
+        </KeptRow>
       </div>,
     )
     next = index + 1
@@ -624,7 +644,8 @@ export function VirtualStack<T>({
         setHeld((current) => (current.focus === null ? current : { ...current, focus: null }))
       }}
     >
-      {parts}
+      {/* Rows look for their scroller to know when they near the screen; it is this one. */}
+      <NearScreenRoot.Provider value={scrollRef}>{parts}</NearScreenRoot.Provider>
     </div>
   )
 }

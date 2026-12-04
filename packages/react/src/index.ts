@@ -1341,6 +1341,7 @@ export {
   type WindowSettle,
 } from "./lib/virtual-window"
 export { useNearScreen } from "./lib/near-screen"
+export { KeptState, useKeptState } from "./lib/kept-state"
 export {
   setHighlightWorkers,
   type HighlightWorkers,

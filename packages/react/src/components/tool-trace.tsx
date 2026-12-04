@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ChevronRight, Layers, Minus, X } from "lucide-react";
 
+import { useKeptState } from "@/lib/kept-state";
 import { shimmerClasses, useShimmer } from "@/lib/shimmer";
 import { cn } from "@/lib/utils";
 
@@ -655,22 +656,35 @@ function ToolTrace({
     ...steps.flatMap((step) => [step.startedAtMs ?? 0, step.endedAtMs ?? 0]),
   );
   const now = useClock(running, nowProp, latest);
-  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen);
+  // What the reader chose is kept with the row when a list unmounts it. The
+  // names are fixed, never taken from the calls, so a run gaining its first
+  // call keeps them; a row with two traces names each with `KeptState`.
+  const part = "tool-trace";
+  const [uncontrolledOpen, setUncontrolledOpen] = useKeptState(
+    `${part}:open`,
+    defaultOpen,
+  );
   const open = openProp ?? uncontrolledOpen;
   const setOpen = (next: boolean) => {
     if (openProp === undefined) setUncontrolledOpen(next);
     onOpenChange?.(next);
   };
-  const [chosenCard, setCard] = React.useState<string | null>(null);
+  const [chosenCard, setCard] = useKeptState<string | null>(
+    `${part}:card`,
+    null,
+  );
   // A card stays open only while its call is still in the run: a host that
   // reuses the trace for another run does not find a card already open.
   const card = steps.some((step) => step.id === chosenCard) ? chosenCard : null;
   // The tab chosen in the open card; another card opens on its own default.
-  const [chosenPane, setPane] = React.useState<{
+  const [chosenPane, setPane] = useKeptState<{
     id: string;
     pane: Pane;
-  } | null>(null);
-  const [showEarlierChosen, setShowEarlier] = React.useState(false);
+  } | null>(`${part}:pane`, null);
+  const [showEarlierChosen, setShowEarlier] = useKeptState(
+    `${part}:earlier`,
+    false,
+  );
   // The row a keyboard is on. Like the open card, it never folds away under
   // the person: a run that keeps settling calls would otherwise unmount it
   // and drop focus to the page.

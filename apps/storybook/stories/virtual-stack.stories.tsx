@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Button, VirtualStack } from "@nessalabs/ui"
+import { Button, ToolTrace, VirtualStack } from "@nessalabs/ui"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, userEvent, waitFor, within } from "storybook/test"
 import { storyDocumentation } from "./story-documentation"
@@ -13,10 +13,19 @@ const lineCounts = [1, 3, 2, 8, 1, 5, 14, 2, 4, 1, 6, 22]
 const row = (index: number): Row => ({ id: `row-${index}`, lines: lineCounts[index % lineCounts.length]! })
 const rows = (from: number, to: number) => Array.from({ length: to - from }, (_, at) => row(from + at))
 
-function Card({ item, action = false }: { item: Row; action?: boolean }) {
+function Card({ item, action = false, trace = false }: { item: Row; action?: boolean; trace?: boolean }) {
   return (
     <div className="rounded-lg border border-border bg-card p-3 font-sans nessa-text-3 text-foreground">
       <div className="font-medium">{item.id}</div>
+      {trace && (
+        <ToolTrace
+          aria-label={`Work in ${item.id}`}
+          steps={[
+            { id: `${item.id}-read`, label: `Read ${item.id}.ts`, status: "completed" },
+            { id: `${item.id}-edit`, label: `Edit ${item.id}.ts`, status: "completed" },
+          ]}
+        />
+      )}
       {action && (
         <>
           <Button size="sm" variant="ghost">Open {item.id}</Button>
@@ -39,12 +48,14 @@ function Stack({
   footer = false,
   actions,
   virtualize,
+  traces = false,
 }: {
   initial: Row[]
   label: string
   footer?: boolean
   actions?: (index: number) => boolean
   virtualize?: boolean
+  traces?: boolean
 }) {
   const scroller = React.useRef<HTMLDivElement>(null)
   const [items, setItems] = React.useState(initial)
@@ -72,6 +83,7 @@ function Stack({
             <Card
               item={index === items.length - 1 ? { ...item, lines: item.lines + grown } : item}
               action={actions?.(index) ?? false}
+              trace={traces}
             />
           )}
         </VirtualStack>
@@ -167,6 +179,34 @@ export const HeldPlace: Story = {
     const again = scroller.querySelector<HTMLElement>(`[data-key="${watched.dataset.key}"]`)!
     await expect(Math.abs(again.getBoundingClientRect().top - before)).toBeLessThan(1)
     await expectScreenDrawn(scroller)
+  },
+}
+
+export const KeepsWhatTheReaderOpened: Story = {
+  parameters: storyDocumentation(
+    "A trace the reader opened is still open after its row is scrolled out of the window, unmounted, and scrolled back.",
+  ),
+  render: () => <Stack initial={rows(0, 300)} label="Kept rows" traces />,
+  play: async ({ canvasElement }) => {
+    const scroller = region(canvasElement, "Kept rows")
+    await opened(scroller, "row-299")
+    const watched = firstShown(scroller)
+    const key = watched.dataset.key!
+    const line = () =>
+      scroller.querySelector<HTMLElement>(`[data-key="${key}"] [data-slot="tool-trace-line"]`)
+    await userEvent.click(line()!)
+    await waitFor(() => expect(line()).toHaveAttribute("aria-expanded", "true"))
+    // Focus leaves the row, so nothing but the kept state holds it open.
+    scroller.focus()
+    scroller.scrollTop = 0
+    scroller.dispatchEvent(new Event("scroll"))
+    await waitFor(() => expect(scroller.querySelector(`[data-key="${key}"]`)).toBeNull())
+    scroller.scrollTop = scroller.scrollHeight
+    scroller.dispatchEvent(new Event("scroll"))
+    await waitFor(() => expect(line()).toHaveAttribute("aria-expanded", "true"))
+    // A row never opened is still closed.
+    const other = drawn(scroller).find((element) => element.dataset.key !== key)!
+    await expect(other.querySelector('[data-slot="tool-trace-line"]')).toHaveAttribute("aria-expanded", "false")
   },
 }
 

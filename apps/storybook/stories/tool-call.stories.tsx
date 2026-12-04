@@ -186,7 +186,7 @@ export const EditDiff: Story = {
     // the rendered lines are only reachable through shadowRoot.
     await waitFor(
       () =>
-        expect(diff!.firstElementChild?.shadowRoot?.textContent).toContain(
+        expect(diff!.querySelector("diffs-container")?.shadowRoot?.textContent).toContain(
           "remainder",
         ),
       // Pierre highlights asynchronously, and 5s is marginal once the whole

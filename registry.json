@@ -754,6 +754,19 @@
       ]
     },
     {
+      "name": "kept-state",
+      "type": "registry:lib",
+      "title": "useKeptState",
+      "description": "State a reader chose inside a row (a trace opened, a page turned) that outlives the row being unmounted by a list that draws only the rows near the screen.",
+      "files": [
+        {
+          "path": "packages/react/src/lib/kept-state.tsx",
+          "type": "registry:lib",
+          "target": "lib/kept-state.tsx"
+        }
+      ]
+    },
+    {
       "name": "use-overflows",
       "type": "registry:lib",
       "title": "useOverflows",
@@ -1421,6 +1434,7 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "nessalabs/nessa_ui/kept-state",
         "nessalabs/nessa_ui/nessa-base",
         "nessalabs/nessa_ui/utils"
       ],
@@ -2426,6 +2440,8 @@
         "react-dom"
       ],
       "registryDependencies": [
+        "nessalabs/nessa_ui/kept-state",
+        "nessalabs/nessa_ui/near-screen",
         "nessalabs/nessa_ui/nessa-base",
         "nessalabs/nessa_ui/size-observer",
         "nessalabs/nessa_ui/utils",
@@ -2717,6 +2733,7 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "nessalabs/nessa_ui/kept-state",
         "nessalabs/nessa_ui/nessa-base",
         "nessalabs/nessa_ui/utils",
         "nessalabs/nessa_ui/tabs",
