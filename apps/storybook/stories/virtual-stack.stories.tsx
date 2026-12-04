@@ -382,3 +382,33 @@ export const WatchesTheScrollerBorderBox: Story = {
     await expect(onScroller.map((each) => each.box)).toEqual(onScroller.map(() => "border-box"))
   },
 }
+
+const snapshot = () => {
+  const stacks = (window as typeof window & { __nessaVirtualStack?: Record<string, { snapshot: () => { measured: number } }> }).__nessaVirtualStack ?? {}
+  const [only] = Object.values(stacks)
+  return only!.snapshot()
+}
+
+export const NarrowerRowsForgetOldSizes: Story = {
+  parameters: storyDocumentation(
+    "Rows narrowed with no watched box resizing (a classic scrollbar coming in narrows only the content box) drop the sizes measured at the old width, drawn or not.",
+  ),
+  render: () => <Stack initial={rows(0, 200)} label="Narrowed rows" />,
+  play: async ({ canvasElement }) => {
+    const scroller = region(canvasElement, "Narrowed rows")
+    await waitFor(() => expect(drawn(scroller).length).toBeGreaterThan(0))
+    // Measure rows far beyond the screen by passing them on the way up.
+    for (let step = 0; step < 6; step += 1) {
+      scroller.scrollTop -= 1500
+      scroller.dispatchEvent(new Event("scroll"))
+      await frame()
+    }
+    await waitFor(() => expect(snapshot().measured).toBeGreaterThan(drawn(scroller).length + 20))
+    // The content box narrows; the border box the stack watches stays.
+    const outer = scroller.getBoundingClientRect().width
+    scroller.style.paddingRight = "160px"
+    await frame()
+    await expect(scroller.getBoundingClientRect().width).toBe(outer)
+    await waitFor(() => expect(snapshot().measured).toBeLessThanOrEqual(drawn(scroller).length))
+  },
+}
