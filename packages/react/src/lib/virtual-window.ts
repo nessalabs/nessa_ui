@@ -144,7 +144,7 @@ export interface WindowPass {
   readonly following: boolean
   /** How close to the end a reader must stop to be following it. */
   readonly threshold: number
-  /** Something the host is doing holds the end still: follow it later, not now. */
+  /** Something the host is doing holds the end still: hold the reader's place now, follow later. */
   readonly holdEnd: boolean
   /** The screen's top that shows the scroller's end, read once the stand-ins have their new heights. */
   readonly endTop: () => number
@@ -188,8 +188,9 @@ export interface WindowSettle {
  * One layout pass (`docs/state` model `TranscriptWindow`). A reader who moved
  * since the last pass is never pulled back: where they stopped decides
  * whether they now follow the end, and what they see becomes the anchor.
- * Otherwise a reader following the end keeps it shown. Anyone else has the
- * anchor's row put back where it was on screen.
+ * Otherwise a reader following the end keeps it shown, unless the host holds
+ * the end. Anyone else, and a held reader, has the anchor's row put back
+ * where it was on screen.
  *
  * Then the rows that position needs now are chosen: every row on screen, kept
  * joined to what is drawn, and nothing beyond twice `reach` past an edge. Rows
@@ -209,9 +210,10 @@ export function settleWindow(pass: WindowPass): WindowSettle {
     anchor = anchorAt(before, pass.top, pass.firstGrowsUp)
     following = pass.endTop() - pass.top < pass.threshold
   }
-  if (!moved && following) {
-    if (!pass.holdEnd) top = pass.endTop()
-  } else if (anchor) top = topFor(layout, anchor) ?? top
+  // A held end is a place like any other: rows changing size above the
+  // reader move it with them, and following the end waits for the hold.
+  if (!moved && following && !pass.holdEnd) top = pass.endTop()
+  else if (anchor) top = topFor(layout, anchor) ?? top
   if (layout.keys.length === 0)
     return { top, following, draw: pass.drawn === null ? null : { start: 0, end: 0 }, goal: null, anchor: null }
   const visible = nonEmpty(layout, rowsBetween(layout, top, top + pass.height))

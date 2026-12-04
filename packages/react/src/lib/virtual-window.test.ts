@@ -68,6 +68,8 @@ interface World {
   settledTop: number | null
   anchor: WindowAnchor | null
   pinned: boolean
+  /** The host holds the end still (a disclosure opening): follow it later. */
+  held: boolean
   growsUp: boolean
   paged: boolean
   clamped: boolean
@@ -122,7 +124,7 @@ function settle(world: World) {
       settledTop: world.settledTop,
       following: world.pinned,
       threshold: 24,
-      holdEnd: false,
+      holdEnd: world.held,
       endTop: () => endTop(world),
       firstGrowsUp: world.growsUp,
       height: H,
@@ -143,6 +145,17 @@ function settle(world: World) {
   assert.fail("the pass did not settle")
 }
 
+/**
+ * What the reader sees once the screen has drawn: every row on screen is
+ * drawn, so its content is what is held from here.
+ */
+function seeTop(world: World) {
+  const { starts, heights } = screen(world)
+  const keys = keysOf(world)
+  const key = keys.find((row) => starts.get(row)! + heights.get(row)! > world.top) ?? keys.at(-1)!
+  world.seen = { key, at: world.top - starts.get(key)! - world.ink.get(key)!, ink: true }
+}
+
 function check(world: World, step: string) {
   const { starts, heights } = screen(world)
   const keys = keysOf(world)
@@ -161,7 +174,7 @@ function check(world: World, step: string) {
       assert.equal(world.layout.sizes[index], world.size.get(keys[index]!), `${step}: drawn row measured`)
   if (world.clamped) return
   if (world.pinned && step.startsWith("scroll")) return
-  if (world.pinned) assert.ok(Math.abs(world.top - endTop(world)) < 0.5, `${step}: end followed`)
+  if (world.pinned && !world.held) assert.ok(Math.abs(world.top - endTop(world)) < 0.5, `${step}: end followed`)
   else if (world.seen) {
     const at = starts.get(world.seen.key)! + (world.seen.ink ? world.ink.get(world.seen.key)! : 0) + world.seen.at
     assert.ok(Math.abs(at - world.top) < 0.5, `${step}: place held (${at} vs ${world.top})`)
@@ -186,6 +199,7 @@ for (let seed = 1; seed <= 300; seed += 1) {
       settledTop: null,
       anchor: null,
       pinned: true,
+      held: false,
       growsUp: false,
       paged: false,
       clamped: false,
@@ -199,7 +213,18 @@ for (let seed = 1; seed <= 300; seed += 1) {
     for (let step = 0; step < 60; step += 1) {
       const pick = random()
       let name: string
-      if (pick < 0.35) {
+      if (pick < 0.05 && world.pinned && !world.held) {
+        // A disclosure opens at the end: the host holds the end, and the
+        // reader's place is held instead while rows change size.
+        name = "hold"
+        world.held = true
+      } else if (pick < 0.1 && world.held) {
+        // The motion is over: where the reader is decides whether they follow.
+        name = "release"
+        world.held = false
+        world.pinned = endTop(world) - world.top < 24
+        world.settledTop = world.top
+      } else if (pick < 0.35) {
         name = "scroll"
         world.top = Math.floor(random() * (endTop(world) + 1))
       } else if (pick < 0.5 && world.first > 0 && !world.growsUp) {
@@ -242,14 +267,7 @@ for (let seed = 1; seed <= 300; seed += 1) {
       }
       world.clamped = false
       settle(world)
-      if (name === "scroll") {
-        // What the reader sees once the scroll has drawn: every row on
-        // screen is drawn, so its content is what is held from here.
-        const { starts, heights } = screen(world)
-        const keys = keysOf(world)
-        const key = keys.find((row) => starts.get(row)! + heights.get(row)! > world.top) ?? keys.at(-1)!
-        world.seen = { key, at: world.top - starts.get(key)! - world.ink.get(key)!, ink: true }
-      }
+      if (name === "scroll" || name === "hold") seeTop(world)
       check(world, `${name} at step ${step}`)
     }
   })

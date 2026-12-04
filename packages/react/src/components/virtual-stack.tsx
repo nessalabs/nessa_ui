@@ -43,7 +43,7 @@ export interface VirtualStackProps<T> {
    * Defaults to 24.
    */
   followWithin?: number
-  /** Asked before keeping the end shown: true holds the screen still for now. */
+  /** Asked before keeping the end shown: true holds the reader's place instead, for now. */
   holdEnd?: () => boolean
   /** Told when the reader starts or stops following the end. */
   onFollowingChange?: (following: boolean) => void
