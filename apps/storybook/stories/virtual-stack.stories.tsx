@@ -208,7 +208,9 @@ export const KeepsWhatTheReaderOpened: Story = {
     scroller.dispatchEvent(new Event("scroll"))
     await waitFor(() => expect(line()).toHaveAttribute("aria-expanded", "true"))
     // A row never opened is still closed.
-    const other = drawn(scroller).find((element) => element.dataset.key !== key)!
+    const other = await waitFor(
+      () => drawn(scroller).find((element) => element.dataset.key !== key) ?? Promise.reject(new Error("only the watched row is drawn")),
+    )
     await expect(other.querySelector('[data-slot="tool-trace-line"]')).toHaveAttribute("aria-expanded", "false")
   },
 }
