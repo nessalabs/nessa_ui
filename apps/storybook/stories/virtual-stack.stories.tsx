@@ -129,8 +129,11 @@ const opened = (scroller: HTMLElement, last: string) =>
   })
 const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)))
 
-/** Every row whose box meets the scroller's visible area is drawn, and nothing is blank. */
-async function expectScreenDrawn(scroller: HTMLElement) {
+/**
+ * Every row whose box meets the scroller's visible area is drawn, and nothing
+ * is blank but the gaps between rows: an edge of the screen can fall in one.
+ */
+async function expectScreenDrawn(scroller: HTMLElement, gap = 12) {
   const box = scroller.getBoundingClientRect()
   const style = getComputedStyle(scroller)
   const view = {
@@ -139,7 +142,7 @@ async function expectScreenDrawn(scroller: HTMLElement) {
   }
   const covered = drawn(scroller)
     .map((element) => element.getBoundingClientRect())
-    .filter((box) => box.bottom > view.top && box.top < view.bottom)
+    .filter((box) => box.bottom + gap > view.top && box.top - gap < view.bottom)
   await expect(covered.length).toBeGreaterThan(0)
   await expect(Math.min(...covered.map((box) => box.top))).toBeLessThanOrEqual(view.top + 1)
   await expect(Math.max(...covered.map((box) => box.bottom))).toBeGreaterThanOrEqual(view.bottom - 1)
@@ -280,7 +283,8 @@ export const SelectionKeepsRows: Story = {
   play: async ({ canvasElement }) => {
     const scroller = region(canvasElement, "Selected rows")
     await opened(scroller, "row-199")
-    const start = scroller.querySelector<HTMLElement>('[data-key="row-196"]')!
+    // Rows past the screen are drawn between frames, after it.
+    const start = await waitFor(() => scroller.querySelector<HTMLElement>('[data-key="row-196"]') ?? Promise.reject(new Error("row-196 is not drawn yet")))
     const end = within(scroller).getByText(/A card after the rows/)
     const range = document.createRange()
     range.setStart(start, 0)

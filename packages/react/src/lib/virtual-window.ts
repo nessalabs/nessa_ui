@@ -153,7 +153,13 @@ export interface WindowPass {
   /** How far past each edge of the screen rows are drawn. */
   readonly reach: number
   /** The drawn rows `[start, end)`, by index in `layout`, or null when none are known. */
-  readonly drawn: { readonly start: number; readonly end: number } | null
+  readonly drawn: WindowRange | null
+}
+
+/** A run of rows `[start, end)`, by index in a layout. */
+export interface WindowRange {
+  readonly start: number
+  readonly end: number
 }
 
 /** What one layout pass decides. */
@@ -161,8 +167,15 @@ export interface WindowSettle {
   /** Where the screen's top goes. */
   readonly top: number
   readonly following: boolean
-  /** The rows to draw, when they differ from what is drawn. */
-  readonly draw: { readonly start: number; readonly end: number } | null
+  /**
+   * The rows to draw now, when they differ from what is drawn: what is drawn
+   * plus the rows on screen, so nothing the reader can see is missing. Rows
+   * further out are left to `growWindow`, so a pass that runs while the
+   * reader scrolls draws only what the screen shows.
+   */
+  readonly draw: WindowRange | null
+  /** The rows the position wants drawn once there is time: the screen and `reach` past each edge. */
+  readonly goal: WindowRange | null
   /**
    * What the next change must hold: taken again only when the pass settled
    * (nothing to draw differently), so a change is always held against what
@@ -176,8 +189,13 @@ export interface WindowSettle {
  * since the last pass is never pulled back: where they stopped decides
  * whether they now follow the end, and what they see becomes the anchor.
  * Otherwise a reader following the end keeps it shown. Anyone else has the
- * anchor's row put back where it was on screen. Then the rows that position
- * needs are chosen, with slack so a small scroll does not redraw.
+ * anchor's row put back where it was on screen.
+ *
+ * Then the rows that position needs now are chosen: every row on screen, kept
+ * joined to what is drawn, and nothing beyond twice `reach` past an edge. Rows
+ * the screen does not show yet are drawn ahead by `growWindow`, a few at a
+ * time, so the work of drawing them is spread out instead of landing in the
+ * frame the reader scrolls in.
  */
 export function settleWindow(pass: WindowPass): WindowSettle {
   const { layout, before } = pass
@@ -195,22 +213,59 @@ export function settleWindow(pass: WindowPass): WindowSettle {
     if (!pass.holdEnd) top = pass.endTop()
   } else if (anchor) top = topFor(layout, anchor) ?? top
   if (layout.keys.length === 0)
-    return { top, following, draw: pass.drawn === null ? null : { start: 0, end: 0 }, anchor: null }
-  const needed = rowsBetween(layout, top - pass.reach / 2, top + pass.height + pass.reach / 2)
+    return { top, following, draw: pass.drawn === null ? null : { start: 0, end: 0 }, goal: null, anchor: null }
+  const visible = nonEmpty(layout, rowsBetween(layout, top, top + pass.height))
   const wide = rowsBetween(layout, top - pass.reach * 2, top + pass.height + pass.reach * 2)
+  const goal = nonEmpty(layout, rowsBetween(layout, top - pass.reach, top + pass.height + pass.reach))
+  const next = windowFor(pass.drawn, visible, wide)
+  const settled = { top, following, draw: null, goal, anchor: anchorAt(layout, top, pass.firstGrowsUp) }
   const drawn = pass.drawn
-  const covers =
-    drawn !== null &&
-    drawn.end > drawn.start &&
-    drawn.start <= needed.start &&
-    drawn.end >= needed.end &&
-    drawn.start >= wide.start &&
-    drawn.end <= Math.max(wide.end, wide.start + 1)
-  const settled = { top, following, draw: null, anchor: anchorAt(layout, top, pass.firstGrowsUp) }
-  if (covers) return settled
-  const next = rowsBetween(layout, top - pass.reach, top + pass.height + pass.reach)
-  const start = Math.min(next.start, layout.keys.length - 1)
-  const end = Math.max(next.end, start + 1)
-  if (drawn !== null && drawn.start === start && drawn.end === end) return settled
-  return { top, following, draw: { start, end }, anchor }
+  if (drawn !== null && drawn.start === next.start && drawn.end === next.end) return settled
+  return { top, following, draw: next, goal, anchor }
+}
+
+/** At least one row, the last, when the stretch is past the end of the list. */
+function nonEmpty(layout: WindowLayout, range: WindowRange): WindowRange {
+  const start = Math.min(range.start, layout.keys.length - 1)
+  return { start, end: Math.max(range.end, start + 1) }
+}
+
+/**
+ * The rows to draw now: what is drawn joined with the screen, less what lies
+ * beyond `wide`. Drawn rows apart from the screen (the reader jumped) are
+ * dropped for the screen alone.
+ */
+function windowFor(drawn: WindowRange | null, visible: WindowRange, wide: WindowRange): WindowRange {
+  if (drawn === null || drawn.end <= drawn.start || drawn.end < visible.start || drawn.start > visible.end)
+    return visible
+  return {
+    start: Math.min(visible.start, Math.max(drawn.start, wide.start)),
+    end: Math.max(visible.end, Math.min(drawn.end, wide.end)),
+  }
+}
+
+/**
+ * One step of drawing ahead: the rows to draw next on the way from `drawn` to
+ * `goal`, or null when `drawn` already holds it. A step adds rows on one side
+ * only, the side with more of the goal missing (the way the reader is going),
+ * until they are `chunk` tall, and always at least one row. Drawn rows are
+ * never dropped here; the pass drops the ones far from the screen.
+ */
+export function growWindow(
+  layout: WindowLayout,
+  drawn: WindowRange,
+  goal: WindowRange,
+  chunk: number,
+): WindowRange | null {
+  const above = drawn.start > goal.start ? layout.starts[drawn.start]! - layout.starts[goal.start]! : 0
+  const below = goal.end > drawn.end ? layout.starts[goal.end]! - layout.starts[drawn.end]! : 0
+  if (above <= 0 && below <= 0) return null
+  if (below >= above) {
+    let end = drawn.end + 1
+    while (end < goal.end && layout.starts[end]! - layout.starts[drawn.end]! < chunk) end += 1
+    return { start: drawn.start, end }
+  }
+  let start = drawn.start - 1
+  while (start > goal.start && layout.starts[drawn.start]! - layout.starts[start]! < chunk) start -= 1
+  return { start, end: drawn.end }
 }

@@ -10,11 +10,13 @@ import { cn } from "@/lib/utils"
 import {
   anchorAt,
   estimateFrom,
+  growWindow,
   layoutWindow,
   settleWindow,
   spaceFor,
   type WindowAnchor,
   type WindowLayout,
+  type WindowRange,
 } from "@/lib/virtual-window"
 
 export interface VirtualStackProps<T> {
@@ -215,15 +217,19 @@ export function VirtualStack<T>({
   )
     layoutRef.current = layoutWindow(keys, measured.current, assumed, gap)
   const layout = layoutRef.current
-  // The layout this render drew its stand-ins from.
+  // The layout the last commit drew its stand-ins from. Set when a render
+  // commits, never while rendering: a render drawing rows ahead can be
+  // thrown away, and what it drew is then not on the page.
   const drawnLayout = React.useRef(layout)
-  drawnLayout.current = layout
 
   // Null ends draw the last rows: before the first pass, and while the
   // scroller has no height.
   const [drawn, setDrawn] = React.useState<Drawn>({ first: null, last: null })
   const drawnRef = React.useRef(drawn)
-  drawnRef.current = drawn
+  // The rows the last pass wants drawn once there is time, and the drawn
+  // rows a step toward them is already on its way from.
+  const goalRef = React.useRef<WindowRange | null>(null)
+  const growing = React.useRef<Drawn | null>(null)
   const [held, setHeld] = React.useState<Held>({ focus: null, selection: [], extra: [] })
 
   const anchor = React.useRef<WindowAnchor | null>(null)
@@ -287,6 +293,7 @@ export function VirtualStack<T>({
     // A scroller with no height (hidden, or not laid out) has no screen to
     // draw for: the last rows are drawn until it has one.
     if (scroller.clientHeight === 0) {
+      goalRef.current = null
       const current = drawnRef.current
       return current.first === null && current.last === null ? null : { first: null, last: null }
     }
@@ -350,6 +357,7 @@ export function VirtualStack<T>({
       following.current = settled.following
       followChange.current?.(settled.following)
     }
+    goalRef.current = settled.goal
     note({ ev: "pass", cause, changed, top: Math.round(top), to: Math.round(settled.top), first: first ?? -1, last: last ?? -1, draw: settled.draw ? `${settled.draw.start}-${settled.draw.end}` : "" })
     if (settled.draw === null) return null
     if (settled.draw.end <= settled.draw.start) return { first: null, last: null }
@@ -367,14 +375,37 @@ export function VirtualStack<T>({
     },
     [scrollRef],
   )
+  /**
+   * Draws the next few rows toward the goal as a transition: React renders
+   * them in slices between frames, and a pass the reader's scroll runs in the
+   * meantime goes first. A step is made from the drawn rows it was planned
+   * against and is dropped if those have changed since; the commit that
+   * changed them plans the next one.
+   */
+  const drawAhead = React.useCallback(() => {
+    const scroller = scrollRef.current
+    const layout = layoutRef.current
+    const goal = goalRef.current
+    const current = drawnRef.current
+    if (!virtualize || !scroller || !layout || !goal || growing.current === current) return
+    const first = current.first === null ? undefined : layout.index.get(current.first)
+    const last = current.last === null ? undefined : layout.index.get(current.last)
+    if (first === undefined || last === undefined) return
+    const step = growWindow(layout, { start: first, end: last + 1 }, goal, scroller.clientHeight / 4)
+    if (step === null) return
+    const next = { first: layout.keys[step.start]!, last: layout.keys[step.end - 1]! }
+    growing.current = current
+    React.startTransition(() => setDrawn((now) => (now === current ? next : now)))
+  }, [scrollRef, virtualize])
   const run = React.useCallback(
     (cause: string) => {
       const next = pass(cause)
       if (next) flushSync(() => setDrawn(next))
       else if (layoutRef.current !== drawnLayout.current)
         flushSync(() => setRendered((count) => count + 1))
+      else drawAhead()
     },
-    [pass],
+    [pass, drawAhead],
   )
   React.useImperativeHandle(
     handleRef,
@@ -392,11 +423,16 @@ export function VirtualStack<T>({
   )
 
   // Every commit: measure and settle before paint. A new range renders again
-  // synchronously (an update from a layout effect) and comes back here.
+  // synchronously (an update from a layout effect) and comes back here; once
+  // settled, the next rows ahead are planned.
   React.useLayoutEffect(() => {
+    drawnRef.current = drawn
+    drawnLayout.current = layout
+    growing.current = null
     const next = pass("commit")
     if (next) setDrawn(next)
     else if (layoutRef.current !== drawnLayout.current) setRendered((count) => count + 1)
+    else drawAhead()
   })
 
   // The first row starting or stopping growing at its top changes how the
