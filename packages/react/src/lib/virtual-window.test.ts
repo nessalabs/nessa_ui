@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
 import {
@@ -324,4 +325,20 @@ test("the pass draws only the screen, and drawing ahead reaches the goal", () =>
       }
     }
   assert.ok(cases > 10_000)
+})
+
+/**
+ * The package entry is the only way npm consumers reach these helpers (there
+ * is no subpath export), so everything this module exports is exported there
+ * too, as it is in the registry item.
+ */
+test("the package entry exports everything this module does", () => {
+  const own = readFileSync(new URL("./virtual-window.ts", import.meta.url), "utf8")
+  const entry = readFileSync(new URL("../index.ts", import.meta.url), "utf8")
+  const block = entry.match(/export \{([^}]*)\} from "\.\/lib\/virtual-window"/)
+  assert.ok(block, "the package entry exports from virtual-window")
+  const listed = new Set(block[1]!.split(",").map((name) => name.trim().replace(/^type /, "")).filter(Boolean))
+  const names = [...own.matchAll(/^export (?:function|interface|type|const) (\w+)/gm)].map((match) => match[1]!)
+  assert.ok(names.length > 0)
+  for (const name of names) assert.ok(listed.has(name), `${name} is not exported from the package entry`)
 })

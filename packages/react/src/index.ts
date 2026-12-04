@@ -1330,6 +1330,7 @@ export { VirtualStack, type VirtualStackHandle, type VirtualStackProps } from ".
 export {
   anchorAt,
   estimateFrom,
+  growWindow,
   layoutWindow,
   rowsBetween,
   settleWindow,
@@ -1338,6 +1339,7 @@ export {
   type WindowAnchor,
   type WindowLayout,
   type WindowPass,
+  type WindowRange,
   type WindowSettle,
 } from "./lib/virtual-window"
 export { useNearScreen } from "./lib/near-screen"
