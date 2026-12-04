@@ -62,6 +62,15 @@ function Stack({
   const [grown, setGrown] = React.useState(0)
   const added = React.useRef(0)
   const getKey = React.useCallback((item: Row) => item.id, [])
+  // Counts the stack's layout reports on the scroller, from the next frame:
+  // inside one it may only schedule.
+  const layouts = React.useRef(0)
+  const onLayout = React.useCallback(() => {
+    layouts.current += 1
+    requestAnimationFrame(() => {
+      if (scroller.current) scroller.current.dataset.layouts = String(layouts.current)
+    })
+  }, [])
   return (
     <div className="space-y-3">
       <div className="flex gap-2">
@@ -78,7 +87,7 @@ function Stack({
         <Button onClick={() => setGrown((now) => now + 4)}>Grow the last row</Button>
       </div>
       <div ref={scroller} role="region" aria-label={label} tabIndex={0} className="h-[480px] overflow-auto rounded-xl border border-border bg-background p-3">
-        <VirtualStack debug virtualize={virtualize} items={items} getKey={getKey} scrollRef={scroller} gap={12}>
+        <VirtualStack debug virtualize={virtualize} items={items} getKey={getKey} scrollRef={scroller} gap={12} onLayout={onLayout}>
           {(item, index) => (
             <Card
               item={index === items.length - 1 ? { ...item, lines: item.lines + grown } : item}
@@ -233,9 +242,12 @@ export const FollowsTheEnd: Story = {
     await frame()
     const watched = firstShown(scroller)
     const before = watched.getBoundingClientRect().top
+    const reported = Number(scroller.dataset.layouts ?? 0)
     await userEvent.click(canvas.getByRole("button", { name: "Grow the last row" }))
     await frame()
     await expect(atEnd()).toBeGreaterThan(followWithin)
+    // A host away from the end hears that the end moved, with no scroll.
+    await waitFor(() => expect(Number(scroller.dataset.layouts ?? 0)).toBeGreaterThan(reported))
     const again = scroller.querySelector<HTMLElement>(`[data-key="${watched.dataset.key}"]`)!
     await expect(Math.abs(again.getBoundingClientRect().top - before)).toBeLessThan(1)
   },

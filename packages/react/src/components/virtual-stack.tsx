@@ -48,6 +48,13 @@ export interface VirtualStackProps<T> {
   holdEnd?: () => boolean
   /** Told when the reader starts or stops following the end. */
   onFollowingChange?: (following: boolean) => void
+  /**
+   * Told after each pass that settles the rows: the stack's height, and so how
+   * far the end is, may have changed. It can be called inside a resize report,
+   * so it only schedules work; changing layout there is what WebKit reports as
+   * a ResizeObserver loop.
+   */
+  onLayout?: () => void
   /** Commands for the host: whether the reader follows the end, and taking them there. */
   handleRef?: React.Ref<VirtualStackHandle>
   /**
@@ -178,6 +185,7 @@ export function VirtualStack<T>({
   followWithin = 24,
   holdEnd,
   onFollowingChange,
+  onLayout,
   handleRef,
   firstGrowsUp = false,
   keep,
@@ -240,6 +248,8 @@ export function VirtualStack<T>({
   holdEndRef.current = holdEnd
   const followChange = React.useRef(onFollowingChange)
   followChange.current = onFollowingChange
+  const layoutChange = React.useRef(onLayout)
+  layoutChange.current = onLayout
   const growsUpRef = React.useRef(firstGrowsUp)
   growsUpRef.current = firstGrowsUp
   const overscanRef = React.useRef(overscan)
@@ -358,6 +368,7 @@ export function VirtualStack<T>({
       followChange.current?.(settled.following)
     }
     goalRef.current = settled.goal
+    layoutChange.current?.()
     note({ ev: "pass", cause, changed, top: Math.round(top), to: Math.round(settled.top), first: first ?? -1, last: last ?? -1, draw: settled.draw ? `${settled.draw.start}-${settled.draw.end}` : "" })
     if (settled.draw === null) return null
     if (settled.draw.end <= settled.draw.start) return { first: null, last: null }
