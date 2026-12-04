@@ -479,7 +479,18 @@ export function VirtualStack<T>({
     // sets the stand-ins' heights, and so the stack's, and a box changed
     // inside its own resize report is one the browser has to report again in
     // the same frame, which WebKit flags as a ResizeObserver loop.
-    const stop = observeSize(stack, () => run("size"), {
+    const view = scroller.ownerDocument.defaultView ?? window
+    let drawFrame = 0
+    const reported = () => {
+      const next = pass("size")
+      if (!next && layoutRef.current === drawnLayout.current) return drawAhead()
+      if (drawFrame) return
+      drawFrame = view.requestAnimationFrame(() => {
+        drawFrame = 0
+        run("size")
+      })
+    }
+    const stop = observeSize(stack, reported, {
       observeElement: false,
       boxes: (element) =>
         Array.from(element.children).filter(
@@ -497,7 +508,6 @@ export function VirtualStack<T>({
     // scroller's scrollbar in or out and resize it again before the observer
     // has delivered, and WebKit reports that as a ResizeObserver loop error.
     let viewportFrame = 0
-    const view = scroller.ownerDocument.defaultView ?? window
     const onViewport = new ResizeObserver(() => {
       if (viewportFrame) return
       viewportFrame = view.requestAnimationFrame(() => {
@@ -518,9 +528,10 @@ export function VirtualStack<T>({
       stop()
       onViewport.disconnect()
       if (viewportFrame) view.cancelAnimationFrame(viewportFrame)
+      if (drawFrame) view.cancelAnimationFrame(drawFrame)
       scroller.removeEventListener("scroll", onScroll)
     }
-  }, [scrollRef, run])
+  }, [scrollRef, run, pass, drawAhead])
 
   // A selection keeps the rows it spans drawn, so copying gets all of it.
   React.useEffect(() => {

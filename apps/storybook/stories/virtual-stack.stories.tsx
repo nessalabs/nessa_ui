@@ -412,3 +412,40 @@ export const NarrowerRowsForgetOldSizes: Story = {
     await waitFor(() => expect(snapshot().measured).toBeLessThanOrEqual(drawn(scroller).length))
   },
 }
+
+const loopErrors: string[] = []
+
+export const ResizingReportsNoLoop: Story = {
+  parameters: storyDocumentation(
+    "A pane resized while the rows are read: rows reflow at each width, and the stack redraws for the new sizes without the browser reporting a ResizeObserver loop.",
+  ),
+  beforeEach: () => {
+    loopErrors.length = 0
+    const listen = (event: ErrorEvent) => {
+      if (String(event.message).includes("ResizeObserver")) loopErrors.push(event.message)
+    }
+    window.addEventListener("error", listen)
+    return () => window.removeEventListener("error", listen)
+  },
+  render: () => (
+    <div data-testid="pane" style={{ width: 640 }}>
+      <Stack initial={rows(0, 200)} label="Resized rows" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const scroller = region(canvasElement, "Resized rows")
+    const pane = within(canvasElement).getByTestId("pane")
+    await opened(scroller, "row-199")
+    scroller.scrollTop -= 2000
+    scroller.dispatchEvent(new Event("scroll"))
+    await frame()
+    for (const width of [600, 520, 440, 360, 300, 420, 560, 640, 280, 640]) {
+      pane.style.width = `${width}px`
+      await frame()
+      await frame()
+    }
+    await frame()
+    await expectScreenDrawn(scroller)
+    await expect(loopErrors).toEqual([])
+  },
+}
