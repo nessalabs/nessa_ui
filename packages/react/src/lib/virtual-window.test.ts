@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
 import {
   anchorAt,
+  growWindow,
   layoutWindow,
   rowsBetween,
   settleWindow,
@@ -10,6 +12,7 @@ import {
   topFor,
   type WindowAnchor,
   type WindowLayout,
+  type WindowRange,
 } from "./virtual-window"
 
 test("rows start after the heights and gaps above them", () => {
@@ -69,6 +72,7 @@ interface World {
   paged: boolean
   clamped: boolean
   seen: { key: string; at: number; ink: boolean } | null
+  goal: WindowRange | null
 }
 
 const H = 300
@@ -132,6 +136,7 @@ function settle(world: World) {
     world.settledTop = world.top
     world.anchor = result.anchor
     world.pinned = result.following
+    world.goal = result.goal
     if (result.draw === null) return
     world.drawn = result.draw
   }
@@ -185,6 +190,7 @@ for (let seed = 1; seed <= 300; seed += 1) {
       paged: false,
       clamped: false,
       seen: null,
+      goal: null,
     }
     world.layout = layoutWindow(keysOf(world), world.measured, 100, GAP)
     world.drawn = { start: 0, end: keysOf(world).length }
@@ -207,6 +213,13 @@ for (let seed = 1; seed <= 300; seed += 1) {
         world.paged = false
         world.anchor = anchorAt(world.layout, world.top, false)
         continue
+      } else if (pick < 0.62 && world.drawn && world.goal) {
+        // Time between frames: the next rows ahead are drawn, then measured.
+        name = "ahead"
+        const step = growWindow(world.layout, world.drawn, world.goal, H / 4)
+        if (step === null) continue
+        assert.ok(step.start <= world.drawn.start && step.end >= world.drawn.end, "a step keeps what is drawn")
+        world.drawn = step
       } else if (pick < 0.7 && world.growsUp && !world.paged) {
         name = "page"
         world.paged = true
@@ -241,3 +254,91 @@ for (let seed = 1; seed <= 300; seed += 1) {
     }
   })
 }
+
+/**
+ * Every small list, screen position and drawn run: the pass draws what the
+ * screen shows and nothing else new, and drawing ahead from there reaches the
+ * goal one side at a time without ever dropping a row, after which the pass
+ * asks for nothing more.
+ */
+test("the pass draws only the screen, and drawing ahead reaches the goal", () => {
+  const reach = 6
+  const height = 4
+  let cases = 0
+  for (let count = 1; count <= 6; count += 1)
+    for (let shape = 0; shape < 2 ** count; shape += 1) {
+      const keys = Array.from({ length: count }, (_, index) => `r${index}`)
+      const measured = new Map(keys.map((key, index) => [key, shape & (1 << index) ? 5 : 1]))
+      for (const gap of [0, 1]) {
+        const layout = layoutWindow(keys, measured, 1, gap)
+        const ranges: (WindowRange | null)[] = [null]
+        for (let start = 0; start <= count; start += 1)
+          for (let end = start; end <= count; end += 1) ranges.push({ start, end })
+        for (let top = 0; top <= Math.max(0, layout.total - height); top += 1)
+          for (const drawn of ranges) {
+            cases += 1
+            const pass = (from: WindowRange | null) =>
+              settleWindow({
+                layout,
+                before: layout,
+                anchor: null,
+                top,
+                settledTop: top,
+                following: false,
+                threshold: 0,
+                holdEnd: false,
+                endTop: () => Math.max(0, layout.total - height),
+                firstGrowsUp: false,
+                height,
+                reach,
+                drawn: from,
+              })
+            const result = pass(drawn)
+            assert.equal(result.top, top)
+            const now = result.draw ?? drawn!
+            const visible = rowsBetween(layout, top, top + height)
+            const wide = rowsBetween(layout, top - reach * 2, top + height + reach * 2)
+            const where = `${count} rows, shape ${shape}, gap ${gap}, top ${top}, drawn ${JSON.stringify(drawn)}`
+            assert.ok(now.end > now.start, `${where}: something drawn`)
+            assert.ok(now.start <= visible.start && now.end >= visible.end, `${where}: screen drawn`)
+            for (let index = now.start; index < now.end; index += 1) {
+              const before = drawn !== null && index >= drawn.start && index < drawn.end
+              const shown = index >= visible.start && index < visible.end
+              assert.ok(before || shown, `${where}: row ${index} drawn ahead in the pass`)
+              assert.ok(shown || (index >= wide.start && index < wide.end), `${where}: row ${index} kept too far out`)
+            }
+            let at = now
+            const goal = result.goal!
+            for (let steps = 0; ; steps += 1) {
+              assert.ok(steps <= count, `${where}: drawing ahead ends`)
+              const step = growWindow(layout, at, goal, height / 4)
+              if (step === null) break
+              assert.ok(step.start <= at.start && step.end >= at.end, `${where}: a step keeps what is drawn`)
+              assert.ok(step.start < at.start || step.end > at.end, `${where}: a step draws something`)
+              assert.ok(step.start === at.start || step.end === at.end, `${where}: a step grows one side`)
+              assert.ok(step.start >= goal.start && step.end <= goal.end || step.start === at.start && step.end <= goal.end || step.end === at.end && step.start >= goal.start, `${where}: a step stays in the goal`)
+              at = step
+            }
+            assert.ok(at.start <= goal.start && at.end >= goal.end, `${where}: the goal is drawn`)
+            assert.equal(pass(at).draw, null, `${where}: nothing more to draw once ahead`)
+          }
+      }
+    }
+  assert.ok(cases > 10_000)
+})
+
+/**
+ * The package entry is the only way npm consumers reach these helpers (there
+ * is no subpath export), so everything this module exports is exported there
+ * too, as it is in the registry item.
+ */
+test("the package entry exports everything this module does", () => {
+  const own = readFileSync(new URL("./virtual-window.ts", import.meta.url), "utf8")
+  const entry = readFileSync(new URL("../index.ts", import.meta.url), "utf8")
+  const block = entry.match(/export \{([^}]*)\} from "\.\/lib\/virtual-window"/)
+  assert.ok(block, "the package entry exports from virtual-window")
+  const listed = new Set(block[1]!.split(",").map((name) => name.trim().replace(/^type /, "")).filter(Boolean))
+  const names = [...own.matchAll(/^export (?:function|interface|type|const) (\w+)/gm)].map((match) => match[1]!)
+  assert.ok(names.length > 0)
+  for (const name of names) assert.ok(listed.has(name), `${name} is not exported from the package entry`)
+})
