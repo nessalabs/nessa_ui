@@ -289,7 +289,7 @@ export const FormReset: Story = {
 
 export const SurfaceHooks: Story = {
   parameters: storyDocumentation(
-    "How a host matches the field to its own surface without overriding classes: `icon` and `clearIcon` take its own glyphs, and custom properties set on any ancestor retune the corner, padding, fills, inks and type size. The play test proves the defaults are exactly the kit's values (against reference elements drawn with the kit's own classes) and that each property, set on a wrapper, reaches the field.",
+    "How a host matches the field to its own surface without overriding classes: `icon` and `clearIcon` take its own glyphs, and custom properties set on any ancestor retune the corner, padding, fills, inks, type size and focus ring width. The play test proves the defaults are exactly the kit's values (against reference elements drawn with the kit's own classes) and that each property, set on a wrapper, reaches the field.",
   ),
   render: () => (
     <div className="flex max-w-xs flex-col gap-3">
@@ -303,6 +303,7 @@ export const SurfaceHooks: Story = {
         <span data-ref="muted" className="text-muted-foreground ps-2.5">Aa</span>
         <span data-ref="large" className="nessa-text-input ps-3">Aa</span>
         <span data-ref="press" className="block h-2 bg-foreground/(--nessa-state-press)" />
+        <span data-ref="ring" className="block h-2 outline-solid outline-(length:--nessa-focus-outline-width)" />
       </div>
       <div
         data-testid="hooked"
@@ -318,6 +319,7 @@ export const SurfaceHooks: Story = {
             "--nessa-search-font-size": "13px",
             "--nessa-search-clear-hover": "rgb(220, 220, 232)",
             "--nessa-search-clear-press": "rgb(210, 210, 224)",
+            "--nessa-search-focus-outline-width": "0px",
           } as React.CSSProperties
         }
       >
@@ -367,6 +369,9 @@ export const SurfaceHooks: Story = {
     // Hover and focus share the hover fill; focus is the one a test can drive.
     canvas.getByRole("searchbox", { name: "Default search" }).focus()
     await waitFor(() => expect(getComputedStyle(field).backgroundColor).toBe(ref("hover").backgroundColor))
+    // Focus draws the kit's ring by default.
+    await expect(getComputedStyle(field).outlineStyle).toBe("solid")
+    await expect(getComputedStyle(field).outlineWidth).toBe(ref("ring").outlineWidth)
 
     // Each hook reaches the field.
     const hooked = frameOf("Hooked search")
@@ -397,6 +402,9 @@ export const SurfaceHooks: Story = {
     await expect(getComputedStyle(hookedInput2, "::placeholder").color).toBe("rgb(60, 60, 70)")
     canvas.getByRole("searchbox", { name: "Hooked search" }).focus()
     await waitFor(() => expect(getComputedStyle(hooked).backgroundColor).toBe("rgb(230, 230, 242)"))
+    // The ring hook at 0 leaves focus to the caret and the focus fill.
+    await expect(getComputedStyle(hooked).outlineStyle).toBe("solid")
+    await expect(getComputedStyle(hooked).outlineWidth).toBe("0px")
   },
 }
 

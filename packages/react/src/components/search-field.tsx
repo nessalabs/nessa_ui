@@ -14,14 +14,17 @@ import { cn } from "@/lib/utils"
  * `--nessa-search-rest-fill`, `--nessa-search-hover-fill` (hover and focus),
  * `--nessa-search-ink` (the query), `--nessa-search-muted-ink` (icon,
  * placeholder, clear button), `--nessa-search-clear-hover` and
- * `--nessa-search-clear-press` (the clear button's fills), and
- * `--nessa-search-font-size`. The font size keeps the 1rem floor every
- * Nessa field has below 48rem, so focusing never zooms the page. Without
+ * `--nessa-search-clear-press` (the clear button's fills),
+ * `--nessa-search-font-size`, and `--nessa-search-focus-outline-width` (the
+ * focus ring; `0` for a page's one field that takes focus as it opens, such
+ * as a new tab's, whose caret and focus fill already say where typing goes;
+ * forced colors keep a ring). The font size keeps the 1rem floor every Nessa
+ * field has below 48rem, so focusing never zooms the page. Without
  * it the type level follows `size`; a `nessa-text-input` or
  * `nessa-text-input-2` class on the field replaces that level.
  */
 const searchFieldVariants = cva(
-  "relative flex w-full min-w-0 items-center rounded-[var(--nessa-search-radius,var(--radius-md))] py-[var(--nessa-search-padding-y,0px)] bg-[color:var(--nessa-search-rest-fill,color-mix(in_oklab,var(--foreground)_var(--nessa-state-hover),transparent))] font-sans text-[color:var(--nessa-search-ink,var(--foreground))] transition-[background-color] [transition-duration:var(--nessa-motion-duration-fast)] [transition-timing-function:var(--nessa-motion-easing-standard)] hover:bg-[color:var(--nessa-search-hover-fill,color-mix(in_oklab,var(--foreground)_var(--nessa-state-hover-strong),transparent))] focus-within:bg-[color:var(--nessa-search-hover-fill,color-mix(in_oklab,var(--foreground)_var(--nessa-state-hover-strong),transparent))] focus-within:outline-solid focus-within:outline-(length:--nessa-focus-outline-width) focus-within:outline-ring has-[input:disabled]:pointer-events-none has-[input:disabled]:opacity-50 forced-colors:outline-1 forced-colors:outline-solid forced-colors:-outline-offset-1",
+  "relative flex w-full min-w-0 items-center rounded-[var(--nessa-search-radius,var(--radius-md))] py-[var(--nessa-search-padding-y,0px)] bg-[color:var(--nessa-search-rest-fill,color-mix(in_oklab,var(--foreground)_var(--nessa-state-hover),transparent))] font-sans text-[color:var(--nessa-search-ink,var(--foreground))] transition-[background-color] [transition-duration:var(--nessa-motion-duration-fast)] [transition-timing-function:var(--nessa-motion-easing-standard)] hover:bg-[color:var(--nessa-search-hover-fill,color-mix(in_oklab,var(--foreground)_var(--nessa-state-hover-strong),transparent))] focus-within:bg-[color:var(--nessa-search-hover-fill,color-mix(in_oklab,var(--foreground)_var(--nessa-state-hover-strong),transparent))] focus-within:outline-solid focus-within:[outline-width:var(--nessa-search-focus-outline-width,var(--nessa-focus-outline-width))] focus-within:outline-ring has-[input:disabled]:pointer-events-none has-[input:disabled]:opacity-50 forced-colors:outline-1 forced-colors:outline-solid forced-colors:-outline-offset-1 forced-colors:focus-within:outline-2",
   {
     variants: {
       size: {
