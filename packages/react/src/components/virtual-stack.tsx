@@ -58,11 +58,17 @@ export interface VirtualStackProps<T> {
   /** Commands for the host: whether the reader follows the end, and taking them there. */
   handleRef?: React.Ref<VirtualStackHandle>
   /**
-   * The first row is getting longer at its top: its own earlier part is being
-   * read in above what is shown. While set, the first row is held by its
-   * bottom when it is what the reader is looking at.
+   * The key of a row getting longer at its top: its own earlier part is being
+   * read in above what is shown. While set, that row is held by its bottom
+   * when it is what the reader is looking at.
    */
-  firstGrowsUp?: boolean
+  growsUp?: string | null
+  /**
+   * Rows that stand for the same thing share a group: a stand-in for
+   * something not read yet, and the rows drawn once it is. When the row the
+   * reader is looking at leaves, the first row of its group takes its place.
+   */
+  getGroup?: (item: T) => string | undefined
   /** Keys that stay drawn wherever the reader scrolls. */
   keep?: readonly string[]
   /** Draw every row; the same surface, for full browser find or printing. */
@@ -187,7 +193,8 @@ export function VirtualStack<T>({
   onFollowingChange,
   onLayout,
   handleRef,
-  firstGrowsUp = false,
+  growsUp = null,
+  getGroup,
   keep,
   sizes,
   virtualize = true,
@@ -205,6 +212,10 @@ export function VirtualStack<T>({
   measured.current = sizes ?? ownSizes.current
   const [, setRendered] = React.useState(0)
   const keys = React.useMemo(() => items.map(getKey), [items, getKey])
+  const groups = React.useMemo(
+    () => (getGroup ? items.map(getGroup) : undefined),
+    [items, getGroup],
+  )
   // The layout is owned by whoever last changed its inputs: a render with new
   // keys, or a pass that measured. Both write it here, so neither draws from
   // a copy the other has moved past.
@@ -225,7 +236,7 @@ export function VirtualStack<T>({
     layoutRef.current.gap !== gap ||
     (estimate !== undefined && layoutRef.current.estimate !== estimate)
   )
-    layoutRef.current = layoutWindow(keys, measured.current, assumed, gap)
+    layoutRef.current = layoutWindow(keys, measured.current, assumed, gap, groups)
   const layout = layoutRef.current
   // The layout the last commit drew its stand-ins from. Set when a render
   // commits, never while rendering: a render drawing rows ahead can be
@@ -252,8 +263,8 @@ export function VirtualStack<T>({
   followChange.current = onFollowingChange
   const layoutChange = React.useRef(onLayout)
   layoutChange.current = onLayout
-  const growsUpRef = React.useRef(firstGrowsUp)
-  growsUpRef.current = firstGrowsUp
+  const growsUpRef = React.useRef(growsUp)
+  growsUpRef.current = growsUp
   const overscanRef = React.useRef(overscan)
   overscanRef.current = overscan
 
@@ -342,6 +353,7 @@ export function VirtualStack<T>({
         measured.current,
         estimate ?? estimateFrom(measured.current, fallbackEstimate),
         gap,
+        before.groups,
       )
       layoutRef.current = layout
       // The stand-ins take their new heights now, so what is read below is
@@ -365,7 +377,7 @@ export function VirtualStack<T>({
       threshold: followWithin,
       holdEnd: holdEndRef.current?.() ?? false,
       endTop: () => scroller.scrollHeight - scroller.clientHeight - origin,
-      firstGrowsUp: growsUpRef.current,
+      growsUp: growsUpRef.current,
       height: scroller.clientHeight,
       reach: overscanRef.current ?? scroller.clientHeight,
       drawn: first === undefined || last === undefined ? null : { start: first, end: last + 1 },
@@ -456,8 +468,8 @@ export function VirtualStack<T>({
     else drawAhead()
   })
 
-  // The first row starting or stopping growing at its top changes how the
-  // reader's place is held, not where it is.
+  // A row starting or stopping growing at its top changes how the reader's
+  // place is held, not where it is.
   React.useLayoutEffect(() => {
     const scroller = scrollRef.current
     const stack = stackRef.current
@@ -465,9 +477,9 @@ export function VirtualStack<T>({
     anchor.current = anchorAt(
       layoutRef.current!,
       scroller.scrollTop - stackTop(scroller, stack),
-      firstGrowsUp,
+      growsUp,
     )
-  }, [firstGrowsUp, scrollRef])
+  }, [growsUp, scrollRef])
 
   // Rows growing or shrinking on their own (a reply streaming, an image
   // loading, a tool opening) and the reader scrolling run the same pass.

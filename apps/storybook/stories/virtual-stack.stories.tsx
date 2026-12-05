@@ -449,3 +449,84 @@ export const ResizingReportsNoLoop: Story = {
     await expect(loopErrors).toEqual([])
   },
 }
+
+type Place = { id: string; turn: number; kind: "stand-in" | "said" | "reply" }
+
+function ReadWhereShown({ turns, label }: { turns: number; label: string }) {
+  const scroller = React.useRef<HTMLDivElement>(null)
+  const [read, setRead] = React.useState<ReadonlySet<number>>(() => new Set([turns - 2, turns - 1]))
+  const asked = React.useRef(new Set<number>())
+  const items = React.useMemo(() => {
+    const list: Place[] = []
+    for (let turn = 0; turn < turns; turn += 1)
+      if (read.has(turn))
+        list.push({ id: `said-${turn}`, turn, kind: "said" }, { id: `reply-${turn}`, turn, kind: "reply" })
+      else list.push({ id: `wait-${turn}`, turn, kind: "stand-in" })
+    return list
+  }, [read, turns])
+  const getKey = React.useCallback((item: Place) => item.id, [])
+  const getGroup = React.useCallback((item: Place) => String(item.turn), [])
+  const want = React.useCallback((turn: number) => {
+    if (asked.current.has(turn)) return
+    asked.current.add(turn)
+    setTimeout(() => {
+      setRead((now) => {
+        const next = new Set(now)
+        for (let each = turn; each > turn - 4 && each >= 0; each -= 1) next.add(each)
+        return next
+      })
+    }, 40)
+  }, [])
+  return (
+    <div ref={scroller} role="region" aria-label={label} tabIndex={0} className="h-[480px] overflow-auto rounded-xl border border-border bg-background p-3">
+      <VirtualStack debug items={items} getKey={getKey} getGroup={getGroup} scrollRef={scroller} gap={12} estimate={200}>
+        {(item) => (item.kind === "stand-in" ? <Waiting turn={item.turn} want={want} /> : <Card item={{ id: item.id, lines: item.kind === "said" ? 1 : lineCounts[item.turn % lineCounts.length]! }} />)}
+      </VirtualStack>
+    </div>
+  )
+}
+
+function Waiting({ turn, want }: { turn: number; want: (turn: number) => void }) {
+  React.useEffect(() => want(turn), [turn, want])
+  return <div className="h-[200px] rounded-lg bg-muted" aria-hidden />
+}
+
+export const StandInsHoldThePlace: Story = {
+  parameters: storyDocumentation(
+    "Turns not read yet stand in at a guessed height and are read where the reader is. As each read replaces stand-ins, the turn on screen starts where its stand-in did, and the whole chat's height is there from the start.",
+  ),
+  render: () => <ReadWhereShown turns={600} label="Turns read where shown" />,
+  play: async ({ canvasElement }) => {
+    const scroller = region(canvasElement, "Turns read where shown")
+    await waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(100_000))
+    scroller.scrollTop = scroller.scrollHeight / 2
+    scroller.dispatchEvent(new Event("scroll"))
+    const edge = scroller.getBoundingClientRect().top + scroller.clientTop
+    const onScreen = () =>
+      drawn(scroller).find((element) => {
+        const top = element.getBoundingClientRect().top
+        return top >= edge - 0.5 && top < edge + scroller.clientHeight
+      })
+    await waitFor(() => {
+      if (scroller.scrollTop > scroller.scrollHeight * 0.75) {
+        scroller.scrollTop = scroller.scrollHeight / 2
+        scroller.dispatchEvent(new Event("scroll"))
+      }
+      expect(scroller.scrollTop).toBeLessThan(scroller.scrollHeight * 0.75)
+      expect(onScreen()).toBeDefined()
+    })
+    const watched = onScreen()!
+    const [kind, turn] = watched.dataset.key!.split("-")
+    const target = kind === "wait" ? `said-${turn}` : watched.dataset.key!
+    const before = watched.getBoundingClientRect().top
+    await waitFor(() => expect(scroller.querySelector(`[data-key="${target}"]`)).not.toBeNull())
+    await frame()
+    const now = scroller.querySelector<HTMLElement>(`[data-key="${target}"]`)!
+    await expect(Math.abs(now.getBoundingClientRect().top - before)).toBeLessThan(1)
+    await expectScreenDrawn(scroller)
+    scroller.scrollTop = 0
+    scroller.dispatchEvent(new Event("scroll"))
+    await waitFor(() => expect(scroller.querySelector('[data-key="said-0"]')).not.toBeNull())
+    await waitFor(() => expect(scroller.scrollTop).toBe(0))
+  },
+}

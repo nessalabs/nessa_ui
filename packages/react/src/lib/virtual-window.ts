@@ -22,6 +22,10 @@ export interface WindowLayout {
   /** The whole list's height, last gap excluded. */
   readonly total: number
   readonly index: ReadonlyMap<string, number>
+  /** Each row's group, when rows are grouped: rows that stand for the same thing. */
+  readonly groups?: readonly (string | undefined)[]
+  /** The first row of each group. */
+  readonly groupStart: ReadonlyMap<string, number>
 }
 
 export function layoutWindow(
@@ -29,21 +33,35 @@ export function layoutWindow(
   measured: ReadonlyMap<string, number>,
   estimate: number,
   gap: number,
+  groups?: readonly (string | undefined)[],
 ): WindowLayout {
   const starts = new Float64Array(keys.length + 1)
   const sizes = new Float64Array(keys.length)
   const index = new Map<string, number>()
+  const groupStart = new Map<string, number>()
   let at = 0
   for (let i = 0; i < keys.length; i += 1) {
     const key = keys[i]!
     index.set(key, i)
+    const group = groups?.[i]
+    if (group !== undefined && !groupStart.has(group)) groupStart.set(group, i)
     const size = measured.get(key) ?? estimate
     starts[i] = at
     sizes[i] = size
     at += size + gap
   }
   starts[keys.length] = at
-  return { keys, starts, sizes, gap, estimate, total: keys.length === 0 ? 0 : at - gap, index }
+  return {
+    keys,
+    starts,
+    sizes,
+    gap,
+    estimate,
+    total: keys.length === 0 ? 0 : at - gap,
+    index,
+    ...(groups ? { groups } : {}),
+    groupStart,
+  }
 }
 
 /** The mean measured height, or `fallback` before anything has been measured. */
@@ -79,30 +97,51 @@ export function rowsBetween(
 }
 
 /**
- * What the reader is looking at: the first row whose bottom is below the top
- * of the screen, held by one of its edges at a distance from that top.
+ * What the reader is looking at: the first row that starts on the screen,
+ * held by one of its edges at a distance from the screen's top. A row cut
+ * by the top edge is only held when nothing starts after it, or when it is
+ * the row `growsUp` names, so a row above that changes size never moves
+ * the words below it.
  *
  * A row is held by its top, so it can grow downward (a reply streaming, a
- * tool opening) without moving. The first row is held by its bottom while
- * `firstGrowsUp`: its own earlier part is being read in above what is shown,
- * and only its bottom stays where the reader saw it.
+ * tool opening) without moving. The row `growsUp` names is held by its
+ * bottom: its own earlier part is being read in above what is shown, and
+ * only its bottom stays where the reader saw it.
+ *
+ * A row can stand in for something drawn later as other rows (a turn not
+ * read yet, then read): those rows share its group, and when the held row
+ * is gone the first row of its group takes its place, starting where it did.
  */
 export interface WindowAnchor {
   readonly key: string
   readonly edge: "top" | "bottom"
   /** The held edge's position minus the screen's top, in list coordinates. */
   readonly offset: number
+  readonly group?: string
 }
 
 export function anchorAt(
   layout: WindowLayout,
   top: number,
-  firstGrowsUp: boolean,
+  growsUp: string | null,
 ): WindowAnchor | null {
   if (layout.keys.length === 0) return null
-  const index = Math.min(firstEndingBelow(layout, top), layout.keys.length - 1)
-  const edge = index === 0 && firstGrowsUp ? "bottom" : "top"
-  return { key: layout.keys[index]!, edge, offset: edgeOf(layout, index, edge) - top }
+  const crossing = Math.min(firstEndingBelow(layout, top), layout.keys.length - 1)
+  const index =
+    layout.keys[crossing] === growsUp ||
+    layout.starts[crossing]! >= top ||
+    crossing + 1 >= layout.keys.length
+      ? crossing
+      : crossing + 1
+  const key = layout.keys[index]!
+  const edge = key === growsUp ? "bottom" : "top"
+  const group = layout.groups?.[index]
+  return {
+    key,
+    edge,
+    offset: edgeOf(layout, index, edge) - top,
+    ...(group === undefined ? {} : { group }),
+  }
 }
 
 function edgeOf(layout: WindowLayout, index: number, edge: WindowAnchor["edge"]): number {
@@ -110,13 +149,16 @@ function edgeOf(layout: WindowLayout, index: number, edge: WindowAnchor["edge"])
 }
 
 /**
- * Where the screen's top must be for `anchor` to sit where it was, or null
- * when its row is gone.
+ * Where the screen's top must be for `anchor` to sit where it was: its row,
+ * or once that is gone the first row of its group, starting where the held
+ * edge was. Null when neither is listed.
  */
 export function topFor(layout: WindowLayout, anchor: WindowAnchor): number | null {
   const index = layout.index.get(anchor.key)
-  if (index === undefined) return null
-  return edgeOf(layout, index, anchor.edge) - anchor.offset
+  if (index !== undefined) return edgeOf(layout, index, anchor.edge) - anchor.offset
+  const first = anchor.group === undefined ? undefined : layout.groupStart.get(anchor.group)
+  if (first === undefined) return null
+  return edgeOf(layout, first, anchor.edge) - anchor.offset
 }
 
 /**
@@ -148,7 +190,8 @@ export interface WindowPass {
   readonly holdEnd: boolean
   /** The screen's top that shows the scroller's end, read once the stand-ins have their new heights. */
   readonly endTop: () => number
-  readonly firstGrowsUp: boolean
+  /** The row being read in at its top, held by its bottom (`anchorAt`). */
+  readonly growsUp: string | null
   readonly height: number
   /** How far past each edge of the screen rows are drawn. */
   readonly reach: number
@@ -207,7 +250,7 @@ export function settleWindow(pass: WindowPass): WindowSettle {
   // The reader's move is read against what was on screen when they made it,
   // so rows measured in this same pass still hold what they saw.
   if (moved) {
-    anchor = anchorAt(before, pass.top, pass.firstGrowsUp)
+    anchor = anchorAt(before, pass.top, pass.growsUp)
     following = pass.endTop() - pass.top < pass.threshold
   }
   // A held end is a place like any other: rows changing size above the
@@ -220,7 +263,7 @@ export function settleWindow(pass: WindowPass): WindowSettle {
   const wide = rowsBetween(layout, top - pass.reach * 2, top + pass.height + pass.reach * 2)
   const goal = nonEmpty(layout, rowsBetween(layout, top - pass.reach, top + pass.height + pass.reach))
   const next = windowFor(pass.drawn, visible, wide)
-  const settled = { top, following, draw: null, goal, anchor: anchorAt(layout, top, pass.firstGrowsUp) }
+  const settled = { top, following, draw: null, goal, anchor: anchorAt(layout, top, pass.growsUp) }
   const drawn = pass.drawn
   if (drawn !== null && drawn.start === next.start && drawn.end === next.end) return settled
   return { top, following, draw: next, goal, anchor }
