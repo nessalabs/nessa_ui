@@ -97,8 +97,11 @@ export function rowsBetween(
 }
 
 /**
- * What the reader is looking at: the first row whose bottom is below the top
- * of the screen, held by one of its edges at a distance from that top.
+ * What the reader is looking at: the first row that starts on the screen,
+ * held by one of its edges at a distance from the screen's top. A row cut
+ * by the top edge is only held when nothing starts after it, or when it is
+ * the row `growsUp` names, so a row above that changes size never moves
+ * the words below it.
  *
  * A row is held by its top, so it can grow downward (a reply streaming, a
  * tool opening) without moving. The row `growsUp` names is held by its
@@ -123,7 +126,13 @@ export function anchorAt(
   growsUp: string | null,
 ): WindowAnchor | null {
   if (layout.keys.length === 0) return null
-  const index = Math.min(firstEndingBelow(layout, top), layout.keys.length - 1)
+  const crossing = Math.min(firstEndingBelow(layout, top), layout.keys.length - 1)
+  const index =
+    layout.keys[crossing] === growsUp ||
+    layout.starts[crossing]! >= top ||
+    crossing + 1 >= layout.keys.length
+      ? crossing
+      : crossing + 1
   const key = layout.keys[index]!
   const edge = key === growsUp ? "bottom" : "top"
   const group = layout.groups?.[index]

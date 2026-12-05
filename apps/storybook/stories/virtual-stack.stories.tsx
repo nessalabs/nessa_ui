@@ -501,9 +501,21 @@ export const StandInsHoldThePlace: Story = {
     await waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(100_000))
     scroller.scrollTop = scroller.scrollHeight / 2
     scroller.dispatchEvent(new Event("scroll"))
-    await frame()
     const edge = scroller.getBoundingClientRect().top + scroller.clientTop
-    const watched = drawn(scroller).find((element) => element.getBoundingClientRect().bottom > edge + 0.5)!
+    const onScreen = () =>
+      drawn(scroller).find((element) => {
+        const top = element.getBoundingClientRect().top
+        return top >= edge - 0.5 && top < edge + scroller.clientHeight
+      })
+    await waitFor(() => {
+      if (scroller.scrollTop > scroller.scrollHeight * 0.75) {
+        scroller.scrollTop = scroller.scrollHeight / 2
+        scroller.dispatchEvent(new Event("scroll"))
+      }
+      expect(scroller.scrollTop).toBeLessThan(scroller.scrollHeight * 0.75)
+      expect(onScreen()).toBeDefined()
+    })
+    const watched = onScreen()!
     const [kind, turn] = watched.dataset.key!.split("-")
     const target = kind === "wait" ? `said-${turn}` : watched.dataset.key!
     const before = watched.getBoundingClientRect().top

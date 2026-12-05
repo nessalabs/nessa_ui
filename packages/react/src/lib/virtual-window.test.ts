@@ -41,8 +41,8 @@ test("a row is held by its bottom while it grows at its top", () => {
 
 test("a stand-in that leaves is replaced by the first row of its group, where it started", () => {
   const before = layoutWindow(["s0", "s1", "s2"], new Map(), 100, 0, ["0", "1", "2"])
-  const anchor = anchorAt(before, 130, null)!
-  assert.deepEqual(anchor, { key: "s1", edge: "top", offset: -30, group: "1" })
+  const anchor = anchorAt(before, 70, null)!
+  assert.deepEqual(anchor, { key: "s1", edge: "top", offset: 30, group: "1" })
   const after = layoutWindow(
     ["u0", "a0", "u1", "a1", "s2"],
     new Map([["u0", 40], ["a0", 500], ["u1", 40], ["a1", 700]]),
@@ -50,8 +50,16 @@ test("a stand-in that leaves is replaced by the first row of its group, where it
     0,
     ["0", "0", "1", "1", "2"],
   )
-  assert.equal(topFor(after, anchor), 570)
+  assert.equal(topFor(after, anchor), 510)
   assert.equal(topFor(layoutWindow(["x"], new Map(), 100, 0, ["9"]), anchor), null)
+})
+
+test("the reader's place is the first row starting on screen, not one half above it", () => {
+  const layout = layoutWindow(["a", "b", "c"], new Map([["a", 300], ["b", 200]]), 100, 0)
+  assert.deepEqual(anchorAt(layout, 120, null), { key: "b", edge: "top", offset: 180 })
+  assert.deepEqual(anchorAt(layout, 300, null), { key: "b", edge: "top", offset: 0 })
+  assert.deepEqual(anchorAt(layout, 120, "a"), { key: "a", edge: "bottom", offset: 180 })
+  assert.deepEqual(anchorAt(layout, 550, null), { key: "c", edge: "top", offset: -50 })
 })
 
 test("a row held by its bottom that leaves hands its bottom to the first row of its group", () => {
@@ -213,7 +221,11 @@ function settle(world: World) {
 function seeTop(world: World) {
   const { starts, heights } = screen(world)
   const keys = keysOf(world)
-  const key = keys.find((row) => starts.get(row)! + heights.get(row)! > world.top) ?? keys.at(-1)!
+  const crossing = keys.findIndex((row) => starts.get(row)! + heights.get(row)! > world.top)
+  const at = crossing < 0 ? keys.length - 1 : crossing
+  const next =
+    keys[at] !== world.growsUp && starts.get(keys[at]!)! < world.top && at + 1 < keys.length
+  const key = keys[next ? at + 1 : at]!
   world.seen = { key, at: world.top - starts.get(key)! - world.ink.get(key)!, ink: true }
 }
 
