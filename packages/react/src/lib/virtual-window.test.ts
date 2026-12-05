@@ -25,19 +25,72 @@ test("rows start after the heights and gaps above them", () => {
 
 test("a row added above leaves the anchored row where it was on screen", () => {
   const before = layoutWindow(["b", "c"], new Map(), 100, 0)
-  const anchor = anchorAt(before, 130, false)!
+  const anchor = anchorAt(before, 130, null)!
   assert.deepEqual(anchor, { key: "c", edge: "top", offset: -30 })
   const after = layoutWindow(["a", "b", "c"], new Map([["a", 70]]), 100, 0)
   assert.equal(topFor(after, anchor), 200)
 })
 
-test("the first row is held by its bottom while it grows at its top", () => {
+test("a row is held by its bottom while it grows at its top", () => {
   const before = layoutWindow(["b"], new Map([["b", 300]]), 100, 0)
-  const anchor = anchorAt(before, 120, true)!
+  const anchor = anchorAt(before, 120, "b")!
   assert.equal(anchor.edge, "bottom")
   const after = layoutWindow(["a", "b"], new Map([["a", 50], ["b", 380]]), 100, 0)
   assert.equal(topFor(after, anchor), 250)
 })
+
+test("a stand-in that leaves is replaced by the first row of its group, where it started", () => {
+  const before = layoutWindow(["s0", "s1", "s2"], new Map(), 100, 0, ["0", "1", "2"])
+  const anchor = anchorAt(before, 130, null)!
+  assert.deepEqual(anchor, { key: "s1", edge: "top", offset: -30, group: "1" })
+  const after = layoutWindow(
+    ["u0", "a0", "u1", "a1", "s2"],
+    new Map([["u0", 40], ["a0", 500], ["u1", 40], ["a1", 700]]),
+    100,
+    0,
+    ["0", "0", "1", "1", "2"],
+  )
+  assert.equal(topFor(after, anchor), 570)
+  assert.equal(topFor(layoutWindow(["x"], new Map(), 100, 0, ["9"]), anchor), null)
+})
+
+for (let seed = 1; seed <= 200; seed += 1) {
+  test(`reads replacing stand-ins in any order hold the reader's place (seed ${seed})`, () => {
+    const random = mulberry32(seed)
+    const turns = 12 + Math.floor(random() * 30)
+    const read = new Set<number>()
+    const sizes = new Map<string, number>()
+    for (let turn = 0; turn < turns; turn += 1) {
+      sizes.set(`u${turn}`, 20 + Math.floor(random() * 80))
+      sizes.set(`a${turn}`, 40 + Math.floor(random() * 900))
+    }
+    const lay = () => {
+      const keys: string[] = []
+      const groups: string[] = []
+      for (let turn = 0; turn < turns; turn += 1)
+        for (const key of read.has(turn) ? [`u${turn}`, `a${turn}`] : [`s${turn}`]) {
+          keys.push(key)
+          groups.push(String(turn))
+        }
+      return layoutWindow(keys, sizes, 300, 8, groups)
+    }
+    let layout = lay()
+    let top = Math.floor(random() * layout.total)
+    for (let step = 0; step < 20 && read.size < turns; step += 1) {
+      const anchor = anchorAt(layout, top, null)!
+      const at = layout.starts[layout.index.get(anchor.key)!]!
+      const from = Math.floor(random() * turns)
+      const count = 1 + Math.floor(random() * 10)
+      for (let turn = from; turn > from - count && turn >= 0; turn -= 1) read.add(turn)
+      layout = lay()
+      const next = topFor(layout, anchor)!
+      const index = layout.index.get(anchor.key) ?? layout.groupStart.get(anchor.group!)!
+      assert.equal(layout.starts[index]! - next, at - top, `step ${step}: place held`)
+      top = Math.max(0, Math.min(next, layout.total))
+      if (random() < 0.3) top = Math.floor(random() * layout.total)
+    }
+  })
+}
 
 /**
  * The model's rules (`TranscriptWindow.tla`) replayed against the real pass in
@@ -70,7 +123,7 @@ interface World {
   pinned: boolean
   /** The host holds the end still (a disclosure opening): follow it later. */
   held: boolean
-  growsUp: boolean
+  growsUp: string | null
   paged: boolean
   clamped: boolean
   seen: { key: string; at: number; ink: boolean } | null
@@ -126,7 +179,7 @@ function settle(world: World) {
       threshold: 24,
       holdEnd: world.held,
       endTop: () => endTop(world),
-      firstGrowsUp: world.growsUp,
+      growsUp: world.growsUp,
       height: H,
       reach: REACH,
       drawn: world.drawn,
@@ -200,7 +253,7 @@ for (let seed = 1; seed <= 300; seed += 1) {
       anchor: null,
       pinned: true,
       held: false,
-      growsUp: false,
+      growsUp: null,
       paged: false,
       clamped: false,
       seen: null,
@@ -229,14 +282,14 @@ for (let seed = 1; seed <= 300; seed += 1) {
         world.top = Math.floor(random() * (endTop(world) + 1))
       } else if (pick < 0.5 && world.first > 0 && !world.growsUp) {
         name = "read"
-        world.growsUp = true
-        world.anchor = anchorAt(world.layout, world.top, true)
+        world.growsUp = world.all[world.first]!
+        world.anchor = anchorAt(world.layout, world.top, world.growsUp)
         continue
       } else if (pick < 0.6 && world.growsUp && world.paged) {
         // The read is over: the host stops holding the first row by its bottom.
-        world.growsUp = false
+        world.growsUp = null
         world.paged = false
-        world.anchor = anchorAt(world.layout, world.top, false)
+        world.anchor = anchorAt(world.layout, world.top, null)
         continue
       } else if (pick < 0.62 && world.drawn && world.goal) {
         // Time between frames: the next rows ahead are drawn, then measured.
@@ -306,7 +359,7 @@ test("the pass draws only the screen, and drawing ahead reaches the goal", () =>
                 threshold: 0,
                 holdEnd: false,
                 endTop: () => Math.max(0, layout.total - height),
-                firstGrowsUp: false,
+                growsUp: null,
                 height,
                 reach,
                 drawn: from,
