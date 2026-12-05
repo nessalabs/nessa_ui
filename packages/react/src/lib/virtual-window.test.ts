@@ -54,6 +54,14 @@ test("a stand-in that leaves is replaced by the first row of its group, where it
   assert.equal(topFor(layoutWindow(["x"], new Map(), 100, 0, ["9"]), anchor), null)
 })
 
+test("a row held by its bottom that leaves hands its bottom to the first row of its group", () => {
+  const before = layoutWindow(["s0", "r1"], new Map([["r1", 300]]), 100, 0, ["0", "1"])
+  const anchor = anchorAt(before, 150, "r1")!
+  assert.deepEqual(anchor, { key: "r1", edge: "bottom", offset: 250, group: "1" })
+  const after = layoutWindow(["s0", "u1"], new Map([["u1", 360]]), 100, 0, ["0", "1"])
+  assert.equal(topFor(after, anchor), 210)
+})
+
 for (let seed = 1; seed <= 200; seed += 1) {
   test(`reads replacing stand-ins in any order hold the reader's place (seed ${seed})`, () => {
     const random = mulberry32(seed)

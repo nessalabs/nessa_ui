@@ -149,7 +149,7 @@ export function topFor(layout: WindowLayout, anchor: WindowAnchor): number | nul
   if (index !== undefined) return edgeOf(layout, index, anchor.edge) - anchor.offset
   const first = anchor.group === undefined ? undefined : layout.groupStart.get(anchor.group)
   if (first === undefined) return null
-  return layout.starts[first]! - anchor.offset
+  return edgeOf(layout, first, anchor.edge) - anchor.offset
 }
 
 /**
