@@ -237,7 +237,7 @@ const atRest = () =>
   })
 
 export const FollowsTheEnd: Story = {
-  parameters: storyDocumentation("A reader at the end stays at the end while rows arrive and the last row grows, and while a row is shorter for a moment or for good or the screen gets taller, even for a moment, or what sits before the rows gets shorter; one who scrolled up is left where they are."),
+  parameters: storyDocumentation("A reader at the end stays at the end while rows arrive and the last row grows, and while a row is shorter for a moment or for good or the screen gets taller, even for a moment, or what sits before the rows gets taller or shorter; one who scrolled up is left where they are."),
   render: () => <Stack initial={rows(0, 200)} label="Following rows" footer />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -299,7 +299,9 @@ export const FollowsTheEnd: Story = {
     const above = document.createElement("div")
     above.style.height = "42px"
     stack.before(above)
-    scroller.scrollTop = scroller.scrollHeight
+    scroller.scrollTop -= 2
+    await userEvent.click(canvas.getByRole("button", { name: "Grow the last row" }))
+    await waitFor(() => expect(atEnd()).toBeLessThan(1))
     await atRest()
     await expect(atEnd()).toBeLessThan(1)
     const lifted = scroller.scrollTop

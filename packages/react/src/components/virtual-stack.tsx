@@ -378,7 +378,7 @@ export function VirtualStack<T>({
       anchor: anchor.current,
       top,
       settledTop: settledTop.current === null ? null : settledTop.current - origin,
-      settledEnd: settledReach.current === null ? null : settledReach.current - scroller.clientHeight - settledOrigin.current,
+      settledEnd: settledReach.current === null ? null : settledReach.current - scroller.clientHeight - Math.max(origin, settledOrigin.current),
       following: following.current,
       threshold: followWithin,
       holdEnd: holdEndRef.current?.() ?? false,
