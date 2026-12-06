@@ -225,18 +225,54 @@ export const KeepsWhatTheReaderOpened: Story = {
 }
 
 export const FollowsTheEnd: Story = {
-  parameters: storyDocumentation("A reader at the end stays at the end while rows arrive and the last row grows; one who scrolled up is left where they are."),
+  parameters: storyDocumentation("A reader at the end stays at the end while rows arrive and the last row grows, and while a row is shorter for a moment or for good; one who scrolled up is left where they are."),
   render: () => <Stack initial={rows(0, 200)} label="Following rows" footer />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const scroller = region(canvasElement, "Following rows")
     const atEnd = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop
     await waitFor(() => expect(atEnd()).toBeLessThan(1))
+    const passes = () => {
+      const stacks = (window as typeof window & { __nessaVirtualStack?: Record<string, { events: unknown[] }> }).__nessaVirtualStack ?? {}
+      return Object.values(stacks)[0]!.events.length
+    }
+    await waitFor(async () => {
+      const before = passes()
+      for (let frames = 0; frames < 6; frames += 1) await frame()
+      expect(passes()).toBe(before)
+    })
     await userEvent.click(canvas.getByRole("button", { name: "Add a row" }))
     await waitFor(() => expect(within(scroller).getByText("below-200")).toBeVisible())
     await expect(atEnd()).toBeLessThan(1)
     await userEvent.click(canvas.getByRole("button", { name: "Grow the last row" }))
     await waitFor(() => expect(atEnd()).toBeLessThan(1))
+    const shrunk = drawn(scroller).at(-1)!
+    const settledAt = scroller.scrollTop
+    const full = shrunk.offsetHeight
+    shrunk.style.height = `${full - 80}px`
+    await expect(scroller.scrollTop).toBe(settledAt)
+    shrunk.style.height = ""
+    scroller.dispatchEvent(new Event("scroll"))
+    await frame()
+    await frame()
+    await expect(atEnd()).toBeLessThan(1)
+    await expect(scroller.scrollTop).toBe(settledAt)
+    shrunk.style.height = `${full - 80}px`
+    await waitFor(() => expect(scroller.scrollTop).toBeLessThan(settledAt - 70))
+    await expect(atEnd()).toBeLessThan(1)
+    const foot = scroller.getBoundingClientRect().bottom - scroller.clientTop
+    await expect(Math.abs(within(scroller).getByText(/A card after the rows/).getBoundingClientRect().bottom - foot)).toBeLessThan(40)
+    shrunk.style.height = ""
+    await waitFor(() => expect(scroller.scrollTop).toBe(settledAt))
+    const after = within(scroller).getByText(/A card after the rows/)
+    const reach = scroller.scrollHeight
+    after.style.height = "10px"
+    after.style.padding = "0"
+    await waitFor(() => expect(scroller.scrollHeight).toBeLessThan(reach - 10))
+    await expect(atEnd()).toBeLessThan(1)
+    after.style.height = ""
+    after.style.padding = ""
+    await waitFor(() => expect(scroller.scrollTop).toBe(settledAt))
     scroller.scrollTop -= 600
     scroller.dispatchEvent(new Event("scroll"))
     await frame()

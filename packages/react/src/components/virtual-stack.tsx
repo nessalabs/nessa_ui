@@ -203,6 +203,7 @@ export function VirtualStack<T>({
   debug = false,
 }: VirtualStackProps<T>) {
   const stackRef = React.useRef<HTMLDivElement | null>(null)
+  const floorRef = React.useRef<HTMLDivElement | null>(null)
   const ownSizes = React.useRef(new Map<string, number>())
   // The host's store when it keeps one, so the same rows drawn again later
   // (the list opened again) start at their real heights.
@@ -364,6 +365,8 @@ export function VirtualStack<T>({
       }
     }
 
+    const floor = floorRef.current
+    if (floor) floor.style.top = "0px"
     const current = drawnRef.current
     const first = current.first === null ? undefined : layout.index.get(current.first)
     const last = current.last === null ? undefined : layout.index.get(current.last)
@@ -382,8 +385,10 @@ export function VirtualStack<T>({
       reach: overscanRef.current ?? scroller.clientHeight,
       drawn: first === undefined || last === undefined ? null : { start: first, end: last + 1 },
     })
-    if (Math.abs(settled.top - top) > 0.5) scroller.scrollTop = origin + settled.top
+    if (Math.abs(origin + settled.top - scroller.scrollTop) > 0.5) scroller.scrollTop = origin + settled.top
     settledTop.current = scroller.scrollTop
+    if (floor)
+      floor.style.top = `${Math.max(0, scroller.scrollHeight - origin + scroller.clientTop - stack.clientTop - 1)}px`
     anchor.current = settled.anchor
     if (settled.following !== following.current) {
       following.current = settled.following
@@ -504,6 +509,7 @@ export function VirtualStack<T>({
     }
     const stop = observeSize(stack, reported, {
       observeElement: false,
+      ignoreMutation: (record) => record.target === floorRef.current,
       boxes: (element) =>
         Array.from(element.children).filter(
           (child) => child instanceof HTMLElement && child.dataset.virtualRow !== undefined,
@@ -534,11 +540,24 @@ export function VirtualStack<T>({
     // that reflow at the new width report themselves, and the pass they run
     // notices the new width.
     onViewport.observe(scroller, { box: "border-box" })
+    const beside = new Set<Element>()
+    const watchBeside = () => {
+      const now = new Set<Element>()
+      for (const child of stack.parentElement?.children ?? []) if (child !== stack) now.add(child)
+      for (const box of beside) if (!now.has(box)) onViewport.unobserve(box)
+      for (const box of now) if (!beside.has(box)) onViewport.observe(box)
+      beside.clear()
+      for (const box of now) beside.add(box)
+    }
+    watchBeside()
+    const arrivals = new MutationObserver(watchBeside)
+    if (stack.parentElement) arrivals.observe(stack.parentElement, { childList: true })
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => {
       scroller.style.overflowAnchor = anchoring
       stop()
       onViewport.disconnect()
+      arrivals.disconnect()
       if (viewportFrame) view.cancelAnimationFrame(viewportFrame)
       if (drawFrame) view.cancelAnimationFrame(drawFrame)
       scroller.removeEventListener("scroll", onScroll)
@@ -715,7 +734,7 @@ export function VirtualStack<T>({
     <div
       ref={stackRef}
       data-slot="virtual-stack"
-      className={cn("flex flex-col gap-(--virtual-stack-gap)", className)}
+      className={cn("relative flex flex-col gap-(--virtual-stack-gap)", className)}
       style={{ "--virtual-stack-gap": `${gap}px` } as React.CSSProperties}
       onFocus={(event) => {
         const key = stackRef.current ? rowKey(event.target, stackRef.current) : null
@@ -734,6 +753,13 @@ export function VirtualStack<T>({
     >
       {/* Rows look for their scroller to know when they near the screen; it is this one. */}
       <NearScreenRoot.Provider value={scrollRef}>{parts}</NearScreenRoot.Provider>
+      <div
+        ref={floorRef}
+        aria-hidden="true"
+        data-virtual-floor=""
+        className="pointer-events-none invisible absolute left-0 size-px"
+        style={{ top: 0 }}
+      />
     </div>
   )
 }
