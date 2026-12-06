@@ -255,6 +255,15 @@ export const FollowsTheEnd: Story = {
     await expect(Math.abs(within(scroller).getByText(/A card after the rows/).getBoundingClientRect().bottom - foot)).toBeLessThan(40)
     shrunk.style.height = ""
     await waitFor(() => expect(scroller.scrollTop).toBe(settledAt))
+    const after = within(scroller).getByText(/A card after the rows/)
+    const reach = scroller.scrollHeight
+    after.style.height = "10px"
+    after.style.padding = "0"
+    await waitFor(() => expect(scroller.scrollHeight).toBeLessThan(reach - 10))
+    await expect(atEnd()).toBeLessThan(1)
+    after.style.height = ""
+    after.style.padding = ""
+    await waitFor(() => expect(scroller.scrollTop).toBe(settledAt))
     scroller.scrollTop -= 600
     scroller.dispatchEvent(new Event("scroll"))
     await frame()

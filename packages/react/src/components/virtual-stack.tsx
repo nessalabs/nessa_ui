@@ -386,8 +386,9 @@ export function VirtualStack<T>({
       drawn: first === undefined || last === undefined ? null : { start: first, end: last + 1 },
     })
     if (Math.abs(origin + settled.top - scroller.scrollTop) > 0.5) scroller.scrollTop = origin + settled.top
-    if (floor) floor.style.top = `${Math.max(0, scroller.scrollHeight - origin + scroller.clientTop - 1)}px`
     settledTop.current = scroller.scrollTop
+    if (floor)
+      floor.style.top = `${Math.max(0, scroller.scrollHeight - origin + scroller.clientTop - stack.clientTop - 1)}px`
     anchor.current = settled.anchor
     if (settled.following !== following.current) {
       following.current = settled.following
@@ -538,11 +539,24 @@ export function VirtualStack<T>({
     // that reflow at the new width report themselves, and the pass they run
     // notices the new width.
     onViewport.observe(scroller, { box: "border-box" })
+    const beside = new Set<Element>()
+    const watchBeside = () => {
+      const now = new Set<Element>()
+      for (const child of stack.parentElement?.children ?? []) if (child !== stack) now.add(child)
+      for (const box of beside) if (!now.has(box)) onViewport.unobserve(box)
+      for (const box of now) if (!beside.has(box)) onViewport.observe(box)
+      beside.clear()
+      for (const box of now) beside.add(box)
+    }
+    watchBeside()
+    const arrivals = new MutationObserver(watchBeside)
+    if (stack.parentElement) arrivals.observe(stack.parentElement, { childList: true })
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => {
       scroller.style.overflowAnchor = anchoring
       stop()
       onViewport.disconnect()
+      arrivals.disconnect()
       if (viewportFrame) view.cancelAnimationFrame(viewportFrame)
       if (drawFrame) view.cancelAnimationFrame(drawFrame)
       scroller.removeEventListener("scroll", onScroll)
