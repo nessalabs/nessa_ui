@@ -356,9 +356,10 @@ export const SelectionKeepsRows: Story = {
     await frame()
     scroller.scrollTop = 0
     scroller.dispatchEvent(new Event("scroll"))
-    await frame()
-    for (const key of ["row-196", "row-197", "row-198", "row-199"])
-      await expect(scroller.querySelector(`[data-key="${key}"]`)).not.toBeNull()
+    await waitFor(() => expect(scroller.querySelector('[data-key="row-0"]')).not.toBeNull())
+    await waitFor(() => {
+      for (const key of ["row-196", "row-197", "row-198", "row-199"]) expect(scroller.querySelector(`[data-key="${key}"]`)).not.toBeNull()
+    })
     selection.removeAllRanges()
   },
 }
