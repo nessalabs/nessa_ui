@@ -234,8 +234,8 @@ export interface WindowSettle {
  * since the last pass is never pulled back: where they stopped decides
  * whether they now follow the end, and what they see becomes the anchor. How
  * far they stopped from the end is measured from the end they saw, so content
- * that grew since does not count as distance they moved; a reader who was
- * following and stopped that close still is, and is shown the end.
+ * that grew since does not count as distance they moved; a reader that close
+ * to it is following and is shown the end that grew.
  * Otherwise a reader following the end keeps it shown, unless the host holds
  * the end. Anyone else, and a held reader, has the anchor's row put back
  * where it was on screen.
@@ -252,15 +252,17 @@ export function settleWindow(pass: WindowPass): WindowSettle {
   let anchor = pass.anchor
   let top = pass.top
   let following = pass.following
+  const seenEnd = pass.settledEnd ?? null
   // The reader's move is read against what was on screen when they made it,
   // so rows measured in this same pass still hold what they saw.
   if (moved) {
     anchor = anchorAt(before, pass.top, pass.growsUp)
-    following = Math.min(pass.endTop(), pass.settledEnd ?? Infinity) - pass.top < pass.threshold
+    following = Math.min(pass.endTop(), seenEnd ?? Infinity) - pass.top < pass.threshold
   }
   // A held end is a place like any other: rows changing size above the
   // reader move it with them, and following the end waits for the hold.
-  if ((!moved || pass.following) && following && !pass.holdEnd) top = pass.endTop()
+  const grewSince = seenEnd !== null && pass.endTop() > seenEnd + 0.5
+  if (following && !pass.holdEnd && (!moved || grewSince)) top = pass.endTop()
   else if (anchor) top = topFor(layout, anchor) ?? top
   if (layout.keys.length === 0)
     return { top, following, draw: pass.drawn === null ? null : { start: 0, end: 0 }, goal: null, anchor: null }

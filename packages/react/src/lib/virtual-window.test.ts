@@ -465,5 +465,8 @@ test("a reader's move is measured from the end they saw", () => {
   assert.equal(left.top, settledEnd - 60)
   const back = settle(grown.total - height, false, true)
   assert.equal(back.following, true)
+  const reached = settle(settledEnd - 2, false, true)
+  assert.equal(reached.following, true)
+  assert.equal(reached.top, grown.total - height)
   assert.equal(settle(settledEnd - 2, true, false).following, false)
 })
