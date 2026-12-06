@@ -232,6 +232,15 @@ export const FollowsTheEnd: Story = {
     const scroller = region(canvasElement, "Following rows")
     const atEnd = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop
     await waitFor(() => expect(atEnd()).toBeLessThan(1))
+    const passes = () => {
+      const stacks = (window as typeof window & { __nessaVirtualStack?: Record<string, { events: unknown[] }> }).__nessaVirtualStack ?? {}
+      return Object.values(stacks)[0]!.events.length
+    }
+    await waitFor(async () => {
+      const before = passes()
+      for (let frames = 0; frames < 6; frames += 1) await frame()
+      expect(passes()).toBe(before)
+    })
     await userEvent.click(canvas.getByRole("button", { name: "Add a row" }))
     await waitFor(() => expect(within(scroller).getByText("below-200")).toBeVisible())
     await expect(atEnd()).toBeLessThan(1)
