@@ -757,7 +757,8 @@ export function VirtualStack<T>({
         ref={floorRef}
         aria-hidden="true"
         data-virtual-floor=""
-        style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, visibility: "hidden", pointerEvents: "none" }}
+        className="pointer-events-none invisible absolute left-0 size-px"
+        style={{ top: 0 }}
       />
     </div>
   )
