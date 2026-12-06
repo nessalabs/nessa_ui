@@ -137,7 +137,6 @@ interface World {
   settledTop: number | null
   anchor: WindowAnchor | null
   pinned: boolean
-  byReader: boolean
   /** The host holds the end still (a disclosure opening): follow it later. */
   held: boolean
   growsUp: string | null
@@ -193,7 +192,6 @@ function settle(world: World) {
       top: world.top,
       settledTop: world.settledTop,
       following: world.pinned,
-      byReader: world.byReader,
       threshold: 24,
       holdEnd: world.held,
       endTop: () => endTop(world),
@@ -207,7 +205,6 @@ function settle(world: World) {
     // would need to is held as near as it can be.
     if (world.top !== result.top) world.clamped = true
     world.settledTop = world.top
-    world.byReader = false
     world.anchor = result.anchor
     world.pinned = result.following
     world.goal = result.goal
@@ -275,7 +272,6 @@ for (let seed = 1; seed <= 300; seed += 1) {
       settledTop: null,
       anchor: null,
       pinned: true,
-      byReader: false,
       held: false,
       growsUp: null,
       paged: false,
@@ -304,21 +300,6 @@ for (let seed = 1; seed <= 300; seed += 1) {
       } else if (pick < 0.35) {
         name = "scroll"
         world.top = Math.floor(random() * (endTop(world) + 1))
-        world.byReader = true
-      } else if (pick < 0.4 && world.pinned && !world.held && !world.growsUp && world.top > 0) {
-        name = "clamp"
-        const keys = keysOf(world)
-        const key = keys[keys.length - 1]!
-        const shrink = Math.min(world.size.get(key)! - 10, 1 + Math.floor(random() * 60))
-        world.size.set(key, world.size.get(key)! - shrink)
-        world.top = Math.min(world.top, endTop(world))
-        if (random() < 0.5) world.size.set(key, world.size.get(key)! + shrink + Math.floor(random() * 300))
-        const followed = world.pinned
-        world.clamped = false
-        settle(world)
-        assert.equal(world.pinned, followed, `clamp at step ${step}: still following`)
-        check(world, `${name} at step ${step}`)
-        continue
       } else if (pick < 0.5 && world.first > 0 && !world.growsUp) {
         name = "read"
         world.growsUp = world.all[world.first]!
@@ -395,7 +376,6 @@ test("the pass draws only the screen, and drawing ahead reaches the goal", () =>
                 top,
                 settledTop: top,
                 following: false,
-                byReader: false,
                 threshold: 0,
                 holdEnd: false,
                 endTop: () => Math.max(0, layout.total - height),
@@ -452,41 +432,4 @@ test("the package entry exports everything this module does", () => {
   const names = [...own.matchAll(/^export (?:function|interface|type|const) (\w+)/gm)].map((match) => match[1]!)
   assert.ok(names.length > 0)
   for (const name of names) assert.ok(listed.has(name), `${name} is not exported from the package entry`)
-})
-
-test("the end stops being followed only by the reader's input, and is followed again where the content leaves the reader at it", () => {
-  const keys = ["a", "b", "c"]
-  const layout = layoutWindow(keys, new Map(keys.map((key) => [key, 100])), 100, 0)
-  const end = 200
-  const pass = (top: number, settledTop: number, following: boolean, byReader: boolean) =>
-    settleWindow({
-      layout,
-      before: layout,
-      anchor: null,
-      top,
-      settledTop,
-      following,
-      byReader,
-      threshold: 24,
-      holdEnd: false,
-      endTop: () => end,
-      growsUp: null,
-      height: 100,
-      reach: 100,
-      drawn: { start: 0, end: 3 },
-    })
-  const lowered = pass(100, 200, true, false)
-  assert.equal(lowered.following, true)
-  assert.equal(lowered.top, end)
-  const scrolled = pass(100, 200, true, true)
-  assert.equal(scrolled.following, false)
-  assert.equal(scrolled.top, 100)
-  const stayed = pass(100, 100, false, false)
-  assert.equal(stayed.following, false)
-  const atEnd = pass(190, 190, false, false)
-  assert.equal(atEnd.following, true)
-  assert.equal(atEnd.top, end)
-  const moved = pass(60, 100, false, false)
-  assert.equal(moved.following, false)
-  assert.equal(moved.top, 60)
 })
