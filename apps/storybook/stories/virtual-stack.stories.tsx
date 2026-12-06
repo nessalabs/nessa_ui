@@ -225,7 +225,7 @@ export const KeepsWhatTheReaderOpened: Story = {
 }
 
 export const FollowsTheEnd: Story = {
-  parameters: storyDocumentation("A reader at the end stays at the end while rows arrive and the last row grows, and while a row is shorter for a moment or for good; one who scrolled up is left where they are."),
+  parameters: storyDocumentation("A reader at the end stays at the end while rows arrive and the last row grows, and while a row is shorter for a moment or for good or the screen gets taller; one who scrolled up is left where they are."),
   render: () => <Stack initial={rows(0, 200)} label="Following rows" footer />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -273,6 +273,15 @@ export const FollowsTheEnd: Story = {
     after.style.height = ""
     after.style.padding = ""
     await waitFor(() => expect(scroller.scrollTop).toBe(settledAt))
+    scroller.style.height = "520px"
+    await expect(scroller.scrollTop).toBeLessThan(settledAt - 30)
+    await userEvent.click(canvas.getByRole("button", { name: "Grow the last row" }))
+    await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(settledAt))
+    await expect(atEnd()).toBeLessThan(1)
+    scroller.style.height = ""
+    await waitFor(() => expect(atEnd()).toBeLessThan(1))
+    for (let frames = 0; frames < 3; frames += 1) await frame()
+    await expect(atEnd()).toBeLessThan(1)
     scroller.scrollTop -= 600
     scroller.dispatchEvent(new Event("scroll"))
     await frame()
@@ -347,9 +356,10 @@ export const SelectionKeepsRows: Story = {
     await frame()
     scroller.scrollTop = 0
     scroller.dispatchEvent(new Event("scroll"))
-    await frame()
-    for (const key of ["row-196", "row-197", "row-198", "row-199"])
-      await expect(scroller.querySelector(`[data-key="${key}"]`)).not.toBeNull()
+    await waitFor(() => expect(scroller.querySelector('[data-key="row-0"]')).not.toBeNull())
+    await waitFor(() => {
+      for (const key of ["row-196", "row-197", "row-198", "row-199"]) expect(scroller.querySelector(`[data-key="${key}"]`)).not.toBeNull()
+    })
     selection.removeAllRanges()
   },
 }
