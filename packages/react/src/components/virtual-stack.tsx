@@ -509,6 +509,7 @@ export function VirtualStack<T>({
     }
     const stop = observeSize(stack, reported, {
       observeElement: false,
+      ignoreMutation: (record) => record.target === floorRef.current,
       boxes: (element) =>
         Array.from(element.children).filter(
           (child) => child instanceof HTMLElement && child.dataset.virtualRow !== undefined,
