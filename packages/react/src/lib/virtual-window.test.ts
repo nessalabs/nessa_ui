@@ -433,3 +433,37 @@ test("the package entry exports everything this module does", () => {
   assert.ok(names.length > 0)
   for (const name of names) assert.ok(listed.has(name), `${name} is not exported from the package entry`)
 })
+
+test("a reader's move is measured from the end they saw", () => {
+  const keys = Array.from({ length: 40 }, (_, index) => `r${index}`)
+  const height = 100
+  const before = layoutWindow(keys, new Map(keys.map((key) => [key, 10])), 10, 0)
+  const grown = layoutWindow(keys, new Map(keys.map((key, index) => [key, index === 39 ? 90 : 10])), 10, 0)
+  const settledEnd = before.total - height
+  const settle = (top: number, following: boolean, withEnd: boolean) =>
+    settleWindow({
+      layout: grown,
+      before,
+      anchor: null,
+      top,
+      settledTop: settledEnd,
+      ...(withEnd ? { settledEnd } : {}),
+      following,
+      threshold: 24,
+      holdEnd: false,
+      endTop: () => grown.total - height,
+      growsUp: null,
+      height,
+      reach: height,
+      drawn: null,
+    })
+  const lowered = settle(settledEnd - 2, true, true)
+  assert.equal(lowered.following, true)
+  assert.equal(lowered.top, grown.total - height)
+  const left = settle(settledEnd - 60, true, true)
+  assert.equal(left.following, false)
+  assert.equal(left.top, settledEnd - 60)
+  const back = settle(grown.total - height, false, true)
+  assert.equal(back.following, true)
+  assert.equal(settle(settledEnd - 2, true, false).following, false)
+})

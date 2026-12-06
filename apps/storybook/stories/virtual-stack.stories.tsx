@@ -224,23 +224,27 @@ export const KeepsWhatTheReaderOpened: Story = {
   },
 }
 
+const passes = () => {
+  const stacks = (window as typeof window & { __nessaVirtualStack?: Record<string, { events: unknown[] }> }).__nessaVirtualStack ?? {}
+  return Object.values(stacks).reduce((sum, stack) => sum + stack.events.length, 0)
+}
+
+const atRest = () =>
+  waitFor(async () => {
+    const before = passes()
+    for (let frames = 0; frames < 6; frames += 1) await frame()
+    expect(passes()).toBe(before)
+  })
+
 export const FollowsTheEnd: Story = {
-  parameters: storyDocumentation("A reader at the end stays at the end while rows arrive and the last row grows, and while a row is shorter for a moment or for good or the screen gets taller; one who scrolled up is left where they are."),
+  parameters: storyDocumentation("A reader at the end stays at the end while rows arrive and the last row grows, and while a row is shorter for a moment or for good or the screen gets taller, even for a moment; one who scrolled up is left where they are."),
   render: () => <Stack initial={rows(0, 200)} label="Following rows" footer />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const scroller = region(canvasElement, "Following rows")
     const atEnd = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop
     await waitFor(() => expect(atEnd()).toBeLessThan(1))
-    const passes = () => {
-      const stacks = (window as typeof window & { __nessaVirtualStack?: Record<string, { events: unknown[] }> }).__nessaVirtualStack ?? {}
-      return Object.values(stacks)[0]!.events.length
-    }
-    await waitFor(async () => {
-      const before = passes()
-      for (let frames = 0; frames < 6; frames += 1) await frame()
-      expect(passes()).toBe(before)
-    })
+    await atRest()
     await userEvent.click(canvas.getByRole("button", { name: "Add a row" }))
     await waitFor(() => expect(within(scroller).getByText("below-200")).toBeVisible())
     await expect(atEnd()).toBeLessThan(1)
@@ -280,7 +284,16 @@ export const FollowsTheEnd: Story = {
     await expect(atEnd()).toBeLessThan(1)
     scroller.style.height = ""
     await waitFor(() => expect(atEnd()).toBeLessThan(1))
-    for (let frames = 0; frames < 3; frames += 1) await frame()
+    await atRest()
+    await expect(atEnd()).toBeLessThan(1)
+    const rested = scroller.scrollTop
+    scroller.style.height = "490px"
+    await expect(scroller.scrollTop).toBeLessThan(rested - 5)
+    scroller.style.height = ""
+    await userEvent.click(canvas.getByRole("button", { name: "Grow the last row" }))
+    await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(rested))
+    await waitFor(() => expect(atEnd()).toBeLessThan(1))
+    await atRest()
     await expect(atEnd()).toBeLessThan(1)
     scroller.scrollTop -= 600
     scroller.dispatchEvent(new Event("scroll"))
@@ -342,7 +355,7 @@ export const SelectionKeepsRows: Story = {
   play: async ({ canvasElement }) => {
     const scroller = region(canvasElement, "Selected rows")
     await opened(scroller, "row-199")
-    // Rows past the screen are drawn between frames, after it.
+    await atRest()
     const start = await waitFor(() => scroller.querySelector<HTMLElement>('[data-key="row-196"]') ?? Promise.reject(new Error("row-196 is not drawn yet")))
     const end = within(scroller).getByText(/A card after the rows/)
     const range = document.createRange()

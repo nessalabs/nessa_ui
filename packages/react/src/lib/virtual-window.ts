@@ -190,6 +190,8 @@ export interface WindowPass {
   readonly holdEnd: boolean
   /** The screen's top that shows the scroller's end, read once the stand-ins have their new heights. */
   readonly endTop: () => number
+  /** The screen's top that showed the end the last pass left, or null before the first. */
+  readonly settledEnd?: number | null
   /** The row being read in at its top, held by its bottom (`anchorAt`). */
   readonly growsUp: string | null
   readonly height: number
@@ -230,7 +232,10 @@ export interface WindowSettle {
 /**
  * One layout pass (`docs/state` model `TranscriptWindow`). A reader who moved
  * since the last pass is never pulled back: where they stopped decides
- * whether they now follow the end, and what they see becomes the anchor.
+ * whether they now follow the end, and what they see becomes the anchor. How
+ * far they stopped from the end is measured from the end they saw, so content
+ * that grew since does not count as distance they moved; a reader who was
+ * following and stopped that close still is, and is shown the end.
  * Otherwise a reader following the end keeps it shown, unless the host holds
  * the end. Anyone else, and a held reader, has the anchor's row put back
  * where it was on screen.
@@ -251,11 +256,11 @@ export function settleWindow(pass: WindowPass): WindowSettle {
   // so rows measured in this same pass still hold what they saw.
   if (moved) {
     anchor = anchorAt(before, pass.top, pass.growsUp)
-    following = pass.endTop() - pass.top < pass.threshold
+    following = Math.min(pass.endTop(), pass.settledEnd ?? Infinity) - pass.top < pass.threshold
   }
   // A held end is a place like any other: rows changing size above the
   // reader move it with them, and following the end waits for the hold.
-  if (!moved && following && !pass.holdEnd) top = pass.endTop()
+  if ((!moved || pass.following) && following && !pass.holdEnd) top = pass.endTop()
   else if (anchor) top = topFor(layout, anchor) ?? top
   if (layout.keys.length === 0)
     return { top, following, draw: pass.drawn === null ? null : { start: 0, end: 0 }, goal: null, anchor: null }

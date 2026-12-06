@@ -366,12 +366,6 @@ export function VirtualStack<T>({
       }
     }
 
-    const lastTop = settledTop.current
-    const clamped =
-      lastTop !== null &&
-      settledReach.current !== null &&
-      scroller.scrollTop < lastTop - 0.5 &&
-      Math.abs(scroller.scrollTop - (settledReach.current - scroller.clientHeight)) <= 1
     const floor = floorRef.current
     if (floor) floor.style.top = "0px"
     const current = drawnRef.current
@@ -382,7 +376,8 @@ export function VirtualStack<T>({
       before,
       anchor: anchor.current,
       top,
-      settledTop: lastTop === null ? null : clamped ? top : lastTop - origin,
+      settledTop: settledTop.current === null ? null : settledTop.current - origin,
+      settledEnd: settledReach.current === null ? null : settledReach.current - scroller.clientHeight - origin,
       following: following.current,
       threshold: followWithin,
       holdEnd: holdEndRef.current?.() ?? false,
