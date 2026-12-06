@@ -184,6 +184,7 @@ export interface WindowPass {
   readonly settledTop: number | null
   /** Whether the reader was following the end when the last pass settled. */
   readonly following: boolean
+  readonly byReader: boolean
   /** How close to the end a reader must stop to be following it. */
   readonly threshold: number
   /** Something the host is doing holds the end still: hold the reader's place now, follow later. */
@@ -249,13 +250,14 @@ export function settleWindow(pass: WindowPass): WindowSettle {
   let following = pass.following
   // The reader's move is read against what was on screen when they made it,
   // so rows measured in this same pass still hold what they saw.
-  if (moved) {
+  const left = moved && (pass.byReader || !pass.following)
+  if (left) {
     anchor = anchorAt(before, pass.top, pass.growsUp)
     following = pass.endTop() - pass.top < pass.threshold
-  }
+  } else if (!following && pass.endTop() - pass.top < pass.threshold) following = true
   // A held end is a place like any other: rows changing size above the
   // reader move it with them, and following the end waits for the hold.
-  if (!moved && following && !pass.holdEnd) top = pass.endTop()
+  if (!left && following && !pass.holdEnd) top = pass.endTop()
   else if (anchor) top = topFor(layout, anchor) ?? top
   if (layout.keys.length === 0)
     return { top, following, draw: pass.drawn === null ? null : { start: 0, end: 0 }, goal: null, anchor: null }

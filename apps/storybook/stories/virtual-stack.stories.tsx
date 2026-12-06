@@ -136,6 +136,10 @@ const opened = (scroller: HTMLElement, last: string) =>
     expect(scroller.scrollTop).toBeGreaterThan(0)
     expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThan(1)
   })
+const readerScrolls = (scroller: HTMLElement, top: number) => {
+  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: top < scroller.scrollTop ? -1 : 1, bubbles: true }))
+  scroller.scrollTop = top
+}
 const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)))
 
 /**
@@ -165,7 +169,7 @@ export const Playground: Story = {
     await opened(scroller, "row-4999")
     await expect(drawn(scroller).length).toBeLessThan(80)
     for (const share of [0.5, 0.02, 0.9, 0, 0.33, 1]) {
-      scroller.scrollTop = share * (scroller.scrollHeight - scroller.clientHeight)
+      readerScrolls(scroller, share * (scroller.scrollHeight - scroller.clientHeight))
       scroller.dispatchEvent(new Event("scroll"))
       await frame()
       await expectScreenDrawn(scroller)
@@ -181,7 +185,7 @@ export const HeldPlace: Story = {
     const canvas = within(canvasElement)
     const scroller = region(canvasElement, "Held rows")
     await opened(scroller, "row-399")
-    scroller.scrollTop = scroller.scrollHeight / 2
+    readerScrolls(scroller, scroller.scrollHeight / 2)
     scroller.dispatchEvent(new Event("scroll"))
     await frame()
     const watched = firstShown(scroller)
@@ -210,10 +214,10 @@ export const KeepsWhatTheReaderOpened: Story = {
     await waitFor(() => expect(line()).toHaveAttribute("aria-expanded", "true"))
     // Focus leaves the row, so nothing but the kept state holds it open.
     scroller.focus()
-    scroller.scrollTop = 0
+    readerScrolls(scroller, 0)
     scroller.dispatchEvent(new Event("scroll"))
     await waitFor(() => expect(scroller.querySelector(`[data-key="${key}"]`)).toBeNull())
-    scroller.scrollTop = scroller.scrollHeight
+    readerScrolls(scroller, scroller.scrollHeight)
     scroller.dispatchEvent(new Event("scroll"))
     await waitFor(() => expect(line()).toHaveAttribute("aria-expanded", "true"))
     // A row never opened is still closed.
@@ -225,7 +229,7 @@ export const KeepsWhatTheReaderOpened: Story = {
 }
 
 export const FollowsTheEnd: Story = {
-  parameters: storyDocumentation("A reader at the end stays at the end while rows arrive and the last row grows; one who scrolled up is left where they are."),
+  parameters: storyDocumentation("A reader at the end stays at the end while rows arrive and the last row grows, and when a row gets shorter for a moment and the browser lowers the position; one who scrolled up is left where they are."),
   render: () => <Stack initial={rows(0, 200)} label="Following rows" footer />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -237,7 +241,17 @@ export const FollowsTheEnd: Story = {
     await expect(atEnd()).toBeLessThan(1)
     await userEvent.click(canvas.getByRole("button", { name: "Grow the last row" }))
     await waitFor(() => expect(atEnd()).toBeLessThan(1))
-    scroller.scrollTop -= 600
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    const shrunk = drawn(scroller).at(-1)!
+    const settledAt = scroller.scrollTop
+    shrunk.style.height = `${shrunk.offsetHeight - 80}px`
+    await expect(scroller.scrollTop).toBeLessThan(settledAt)
+    shrunk.style.height = ""
+    scroller.dispatchEvent(new Event("scroll"))
+    await frame()
+    await frame()
+    await expect(atEnd()).toBeLessThan(1)
+    readerScrolls(scroller, scroller.scrollTop - 600)
     scroller.dispatchEvent(new Event("scroll"))
     await frame()
     const watched = firstShown(scroller)
@@ -260,7 +274,7 @@ export const TabReachesUndrawnRows: Story = {
     const scroller = region(canvasElement, "Tab rows")
     await opened(scroller, "row-299")
     const jump = async (top: number) => {
-      scroller.scrollTop = top
+      readerScrolls(scroller, top)
       scroller.dispatchEvent(new Event("scroll"))
       await frame()
     }
@@ -309,7 +323,7 @@ export const SelectionKeepsRows: Story = {
     // selectionchange arrives as its own task, after this one.
     await new Promise((resolve) => setTimeout(resolve, 50))
     await frame()
-    scroller.scrollTop = 0
+    readerScrolls(scroller, 0)
     scroller.dispatchEvent(new Event("scroll"))
     await frame()
     for (const key of ["row-196", "row-197", "row-198", "row-199"])
@@ -329,7 +343,7 @@ export const Scaled: Story = {
     const canvas = within(canvasElement)
     const scroller = region(canvasElement, "Scaled rows")
     await opened(scroller, "row-399")
-    scroller.scrollTop = scroller.scrollHeight / 2
+    readerScrolls(scroller, scroller.scrollHeight / 2)
     scroller.dispatchEvent(new Event("scroll"))
     await frame()
     const watched = firstShown(scroller)
@@ -399,7 +413,7 @@ export const NarrowerRowsForgetOldSizes: Story = {
     await waitFor(() => expect(drawn(scroller).length).toBeGreaterThan(0))
     // Measure rows far beyond the screen by passing them on the way up.
     for (let step = 0; step < 6; step += 1) {
-      scroller.scrollTop -= 1500
+      readerScrolls(scroller, scroller.scrollTop - 1500)
       scroller.dispatchEvent(new Event("scroll"))
       await frame()
     }
@@ -436,7 +450,7 @@ export const ResizingReportsNoLoop: Story = {
     const scroller = region(canvasElement, "Resized rows")
     const pane = within(canvasElement).getByTestId("pane")
     await opened(scroller, "row-199")
-    scroller.scrollTop -= 2000
+    readerScrolls(scroller, scroller.scrollTop - 2000)
     scroller.dispatchEvent(new Event("scroll"))
     await frame()
     for (const width of [600, 520, 440, 360, 300, 420, 560, 640, 280, 640]) {
@@ -499,7 +513,7 @@ export const StandInsHoldThePlace: Story = {
   play: async ({ canvasElement }) => {
     const scroller = region(canvasElement, "Turns read where shown")
     await waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(100_000))
-    scroller.scrollTop = scroller.scrollHeight / 2
+    readerScrolls(scroller, scroller.scrollHeight / 2)
     scroller.dispatchEvent(new Event("scroll"))
     const edge = scroller.getBoundingClientRect().top + scroller.clientTop
     const onScreen = () =>
@@ -509,7 +523,7 @@ export const StandInsHoldThePlace: Story = {
       })
     await waitFor(() => {
       if (scroller.scrollTop > scroller.scrollHeight * 0.75) {
-        scroller.scrollTop = scroller.scrollHeight / 2
+        readerScrolls(scroller, scroller.scrollHeight / 2)
         scroller.dispatchEvent(new Event("scroll"))
       }
       expect(scroller.scrollTop).toBeLessThan(scroller.scrollHeight * 0.75)
@@ -524,7 +538,7 @@ export const StandInsHoldThePlace: Story = {
     const now = scroller.querySelector<HTMLElement>(`[data-key="${target}"]`)!
     await expect(Math.abs(now.getBoundingClientRect().top - before)).toBeLessThan(1)
     await expectScreenDrawn(scroller)
-    scroller.scrollTop = 0
+    readerScrolls(scroller, 0)
     scroller.dispatchEvent(new Event("scroll"))
     await waitFor(() => expect(scroller.querySelector('[data-key="said-0"]')).not.toBeNull())
     await waitFor(() => expect(scroller.scrollTop).toBe(0))

@@ -111,6 +111,8 @@ const tailRows = 24
 const selectionSpan = 400
 /** Most rows drawn looking for the next control Tab can reach. */
 const tabReach = 512
+const readerGlide = 200
+const readerKeys = 600
 
 interface Drawn {
   readonly first: string | null
@@ -257,6 +259,8 @@ export function VirtualStack<T>({
   // The scroller's scrollTop the last pass left, so a pass can tell the reader moved.
   const settledTop = React.useRef<number | null>(null)
   const following = React.useRef(true)
+  const readerUntil = React.useRef(0)
+  const readerHolds = React.useRef(false)
   const holdEndRef = React.useRef(holdEnd)
   holdEndRef.current = holdEnd
   const followChange = React.useRef(onFollowingChange)
@@ -374,6 +378,7 @@ export function VirtualStack<T>({
       top,
       settledTop: settledTop.current === null ? null : settledTop.current - origin,
       following: following.current,
+      byReader: readerHolds.current || performance.now() < readerUntil.current,
       threshold: followWithin,
       holdEnd: holdEndRef.current?.() ?? false,
       endTop: () => scroller.scrollHeight - scroller.clientHeight - origin,
@@ -514,7 +519,31 @@ export function VirtualStack<T>({
     // it) and move the scroller under a growing row, which reads as the reader.
     const anchoring = scroller.style.overflowAnchor
     scroller.style.overflowAnchor = "none"
-    const onScroll = () => run("scroll")
+    const readerActs = (ms: number) => {
+      readerUntil.current = Math.max(readerUntil.current, performance.now() + ms)
+    }
+    const onScroll = () => {
+      const own = settledTop.current !== null && Math.abs(scroller.scrollTop - settledTop.current) <= 0.5
+      if (!own && (readerHolds.current || performance.now() < readerUntil.current)) readerActs(readerGlide)
+      run("scroll")
+    }
+    const onWheel = () => readerActs(readerGlide)
+    const onTouch = () => readerActs(readerGlide)
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select")))
+        return
+      readerActs(readerKeys)
+    }
+    const onPointerDown = () => {
+      readerHolds.current = true
+    }
+    const onPointerUp = () => {
+      if (!readerHolds.current) return
+      readerHolds.current = false
+      readerActs(readerGlide)
+    }
+    const page = scroller.ownerDocument
     // The pass runs in the next frame, as the size pass does, never inside the
     // observer's own callback: a pass there redraws rows, which can bring the
     // scroller's scrollbar in or out and resize it again before the observer
@@ -535,7 +564,22 @@ export function VirtualStack<T>({
     // notices the new width.
     onViewport.observe(scroller, { box: "border-box" })
     scroller.addEventListener("scroll", onScroll, { passive: true })
+    scroller.addEventListener("wheel", onWheel, { passive: true })
+    scroller.addEventListener("touchstart", onTouch, { passive: true })
+    scroller.addEventListener("touchmove", onTouch, { passive: true })
+    scroller.addEventListener("keydown", onKeyDown)
+    scroller.addEventListener("pointerdown", onPointerDown, { passive: true })
+    page.addEventListener("pointerup", onPointerUp, { passive: true })
+    page.addEventListener("pointercancel", onPointerUp, { passive: true })
     return () => {
+      scroller.removeEventListener("wheel", onWheel)
+      scroller.removeEventListener("touchstart", onTouch)
+      scroller.removeEventListener("touchmove", onTouch)
+      scroller.removeEventListener("keydown", onKeyDown)
+      scroller.removeEventListener("pointerdown", onPointerDown)
+      page.removeEventListener("pointerup", onPointerUp)
+      page.removeEventListener("pointercancel", onPointerUp)
+      readerHolds.current = false
       scroller.style.overflowAnchor = anchoring
       stop()
       onViewport.disconnect()
