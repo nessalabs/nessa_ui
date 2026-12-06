@@ -258,6 +258,7 @@ export function VirtualStack<T>({
   // The scroller's scrollTop the last pass left, so a pass can tell the reader moved.
   const settledTop = React.useRef<number | null>(null)
   const settledReach = React.useRef<number | null>(null)
+  const settledOrigin = React.useRef(0)
   const following = React.useRef(true)
   const holdEndRef = React.useRef(holdEnd)
   holdEndRef.current = holdEnd
@@ -366,12 +367,6 @@ export function VirtualStack<T>({
       }
     }
 
-    const lastTop = settledTop.current
-    const clamped =
-      lastTop !== null &&
-      settledReach.current !== null &&
-      scroller.scrollTop < lastTop - 0.5 &&
-      Math.abs(scroller.scrollTop - (settledReach.current - scroller.clientHeight)) <= 1
     const floor = floorRef.current
     if (floor) floor.style.top = "0px"
     const current = drawnRef.current
@@ -382,7 +377,8 @@ export function VirtualStack<T>({
       before,
       anchor: anchor.current,
       top,
-      settledTop: lastTop === null ? null : clamped ? top : lastTop - origin,
+      settledTop: settledTop.current === null ? null : settledTop.current - origin,
+      settledEnd: settledReach.current === null ? null : settledReach.current - scroller.clientHeight - Math.max(origin, settledOrigin.current),
       following: following.current,
       threshold: followWithin,
       holdEnd: holdEndRef.current?.() ?? false,
@@ -395,6 +391,7 @@ export function VirtualStack<T>({
     if (Math.abs(origin + settled.top - scroller.scrollTop) > 0.5) scroller.scrollTop = origin + settled.top
     settledTop.current = scroller.scrollTop
     settledReach.current = scroller.scrollHeight
+    settledOrigin.current = origin
     if (floor) floor.style.top = `${Math.max(0, settledReach.current - origin + scroller.clientTop - stack.clientTop - 1)}px`
     anchor.current = settled.anchor
     if (settled.following !== following.current) {
