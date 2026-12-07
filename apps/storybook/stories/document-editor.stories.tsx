@@ -104,11 +104,26 @@ export const MarkdownUpdates: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole("textbox", { name: "Document text" }))
-    await userEvent.keyboard("Latest text")
+    const editor = await canvas.findByRole("textbox", { name: "Document text" })
+    const readMarkdown = canvas.getByRole("button", { name: "Read Markdown" })
+    await React.act(async () => {
+      for (const [format, edit] of [
+        ["text/html", "<p>First edit</p><table><tr><td>Initial cell</td></tr></table>"],
+        ["text/plain", "Label\tLatest text"],
+      ]) {
+        const clipboardData = new DataTransfer()
+        clipboardData.setData(format, edit)
+        editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
+        await Promise.resolve()
+      }
+      // Read before the debounce fires, without moving focus out of the editor.
+      readMarkdown.click()
+    })
+    await expect(editor).toHaveTextContent("First edit")
+    await expect(editor).toHaveTextContent("Latest text")
+    await expect(canvas.getByLabelText("Immediate read")).toHaveTextContent("First edit")
+    await expect(canvas.getByLabelText("Immediate read")).toHaveTextContent("Latest text")
     await waitFor(() => expect(canvas.getByLabelText("Latest callback")).toHaveTextContent("Latest text"))
     await expect(canvas.getByLabelText("Callback count")).toHaveTextContent("1")
-    await userEvent.click(canvas.getByRole("button", { name: "Read Markdown" }))
-    await expect(canvas.getByLabelText("Immediate read")).toHaveTextContent("Latest text")
   },
 }
