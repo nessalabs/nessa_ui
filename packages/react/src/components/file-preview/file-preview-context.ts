@@ -7,13 +7,13 @@ import * as React from "react"
 import type { FilePreviewFile, FilePreviewKind } from "./file-kind"
 
 /** Props every renderer receives from FilePreviewContent. */
-export interface FilePreviewRendererProps {
+export interface FilePreviewRendererProps<Kind extends string = FilePreviewKind> {
   file: FilePreviewFile
-  kind: FilePreviewKind
+  kind: Kind
 }
 
 /** A preview strategy for one file kind. */
-export type FilePreviewRenderer = React.ComponentType<FilePreviewRendererProps>
+export type FilePreviewRenderer<Kind extends string = FilePreviewKind> = React.ComponentType<FilePreviewRendererProps<Kind>>
 
 /**
  * Maps file kinds to renderers. Keys beyond the built-in union are allowed so

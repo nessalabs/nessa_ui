@@ -55,6 +55,27 @@ Override semantic tokens after the Nessa import to theme every component:
 Registry consumers own the copied variables in their application stylesheet
 and can edit them directly.
 
+### Preview selected file kinds
+
+`FilePreview` from the package root includes all eight built-in renderers. For
+an attachment viewer that supports specific kinds, import the preview chrome
+and only the renderers it uses. Unregistered kinds show the download fallback.
+
+```tsx
+import { FilePreviewRoot } from "@nessalabs/ui/file-preview"
+import { FilePreviewImage } from "@nessalabs/ui/file-preview/image"
+
+const renderers = { image: FilePreviewImage }
+
+export function Attachment({ src }: { src: string }) {
+  return <FilePreviewRoot file={{ src, mimeType: "image/png" }} renderers={renderers} />
+}
+```
+
+Each built-in kind has its own entry: `audio`, `csv`, `image`, `json`,
+`markdown`, `pdf`, `text`, and `video`. A renderer registered with
+`React.lazy` shows the preview loading skeleton until its module resolves.
+
 ### Git operations and fixed-row virtualization
 
 `GitHistory` accepts newest-first, child-before-parent `GitCommit[]` records. It

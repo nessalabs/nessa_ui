@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Measures what four representative consumers pay for the built package.
+ * Measures what representative consumers pay for the built package.
  *
  * The fixtures import from `@nessalabs/ui` exactly as an installed app would,
  * and are bundled against `packages/react/dist` — the real artifact, not the
@@ -110,13 +110,6 @@ async function measure(name: string): Promise<Measurement> {
     // A host app brings its own React, so counting it here would bury the
     // number this is actually about.
     external: ["react", "react-dom", "react/jsx-runtime"],
-    // Aliased at the package directory, not at its dist file. The difference
-    // is not cosmetic: `sideEffects` and `exports` live in package.json, and a
-    // bundler pointed straight at a file never reads them — so it must assume
-    // every module has side effects and shake nothing. Aliasing at the file
-    // reported a Button-only app carrying the entire package, a measurement
-    // artifact that looks exactly like the defect this exists to detect.
-    alias: { "@nessalabs/ui": packageRoot },
     // Fonts and images are separate requests a browser makes on demand, not
     // JavaScript bytes. `empty` keeps them out of the total without failing
     // the build the way an unconfigured loader does.
@@ -150,6 +143,24 @@ async function measure(name: string): Promise<Measurement> {
     throw new Error(`${name} produced no output for ${fixtureEntry}`)
   }
   const reachable = new Set(staticallyReachable(result.metafile, entryKey))
+
+  // Inspect the published modules esbuild had to open, including modules it
+  // could later tree-shake. A dev server still has to transform those imports.
+  if (name === "file-preview-image") {
+    const renderers = new Set<string>()
+    for (const input of Object.keys(result.metafile.inputs)) {
+      if (!path.resolve(input).startsWith(path.join(packageRoot, "dist") + path.sep) || !input.endsWith(".js")) continue
+      const { sources } = JSON.parse(await readFile(input + ".map", "utf8")) as { sources: string[] }
+      for (const source of sources) {
+        const renderer = /\/file-preview\/file-preview-(audio|csv|image|json|markdown|pdf|text|video)\.tsx$/.exec(source)
+        if (renderer) renderers.add(renderer[1]!)
+      }
+    }
+    if (renderers.size !== 1 || !renderers.has("image")) {
+      throw new Error(`Image-only preview reached these built-in renderers: ${[...renderers].join(", ")}`)
+    }
+  }
+
 
   let bytes = 0
   let gzipBytes = 0

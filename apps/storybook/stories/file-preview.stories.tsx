@@ -1,8 +1,11 @@
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect, waitFor, within } from "storybook/test"
+import { expect, userEvent, waitFor, within } from "storybook/test"
 import {
+  Button,
   FilePreview,
+  FilePreviewImage,
+  FilePreviewRoot,
   FilePreviewContent,
   FilePreviewHeader,
   type FilePreviewRendererProps,
@@ -440,5 +443,55 @@ export const OfficeFallback: Story = {
     await expect(canvas.getByText("No preview available")).toBeVisible()
     const root = canvasElement.querySelector('[data-slot="file-preview"]')
     await expect(root).toHaveAttribute("data-kind", "docx")
+  },
+}
+
+/** Holds the renderer import until released so the pending view can be inspected. */
+function SelectedRenderersExample() {
+  const [kind, setKind] = React.useState("text")
+  const [module] = React.useState(() => {
+    let release!: () => void
+    const ready = new Promise<void>(resolve => { release = resolve })
+    return {
+      release,
+      image: React.lazy(async () => {
+        await ready
+        return { default: FilePreviewImage }
+      }),
+    }
+  })
+  const isImage = kind === "image"
+  return (
+    <div className="flex flex-col gap-2">
+      <Button onClick={() => React.startTransition(() => setKind("image"))}>Open image</Button>
+      <Button onClick={module.release}>Finish loading renderer</Button>
+      <FilePreviewRoot
+        className="h-72 w-[28rem]"
+        file={isImage ? { src: svgSrc, name: "diagram.svg" } : { src: "/notes.txt", name: "notes.txt" }}
+        kind={kind}
+        renderers={{ text: PlainTextRenderer, image: module.image }}
+      />
+    </div>
+  )
+}
+
+export const SelectedRenderers: Story = {
+  parameters: storyDocumentation(
+    "An explicit registry ships the chosen renderers. Switching kinds shows the new file header and the loading skeleton while its renderer is pending.",
+  ),
+  render: () => <SelectedRenderersExample />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(/Custom text renderer for/)).toBeVisible()
+    await userEvent.click(canvas.getByRole("button", { name: "Open image" }))
+    try {
+      await waitFor(() => expect(canvas.getByRole("link", { name: "Download diagram.svg" })).toBeVisible())
+      await expect(canvasElement.querySelector('[data-slot="file-preview-text-loading"]')).toBeVisible()
+      await expect(canvas.queryByText(/Custom text renderer for/)).toBeNull()
+      await expect(canvas.queryByText("No preview available")).toBeNull()
+    } finally {
+      await userEvent.click(canvas.getByRole("button", { name: "Finish loading renderer" }))
+    }
+    await expect(await canvas.findByRole("img", { name: "diagram.svg" })).toBeVisible()
   },
 }

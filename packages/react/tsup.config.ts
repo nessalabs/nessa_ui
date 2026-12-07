@@ -3,7 +3,16 @@ import { defineConfig } from "tsup"
 export default defineConfig({
   clean: false,
   dts: true,
-  entry: ["src/index.ts"],
+  entry: {
+    index: "src/index.ts",
+    "file-preview": "src/components/file-preview/file-preview-root.tsx",
+    ...Object.fromEntries(
+      ["audio", "csv", "image", "json", "markdown", "pdf", "text", "video"].map(kind => [
+        `file-preview-${kind}`,
+        `src/components/file-preview/file-preview-${kind}.tsx`,
+      ]),
+    ),
+  },
   // `@nessalabs/agent-stream` is a declared dependency, so tsup externalizes it
   // anyway; naming it here states the intent, because inlining it would put the
   // parser back inside the module tree that `ensure-use-client.mjs` stamps.

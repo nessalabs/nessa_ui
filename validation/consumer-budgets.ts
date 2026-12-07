@@ -217,6 +217,13 @@ export const consumerBudgets: readonly ConsumerBudget[] = Object.freeze([
     maximumCssBytes: 48_000,
   },
   {
+    name: "file-preview-image",
+    rationale: "Preview chrome and the selected image renderer, with no rich-content stylesheet.",
+    maximumBytes: 40_000,
+    maximumGzipBytes: 14_000,
+    maximumCssBytes: 0,
+  },
+  {
     name: "rich-transcript",
     rationale:
       "Markdown, highlighting, maths and diagrams — everything the barrel already hands the other three. It reads close to them, and that is the finding rather than the reassurance.",
