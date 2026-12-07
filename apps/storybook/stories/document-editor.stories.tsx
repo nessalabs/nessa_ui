@@ -15,7 +15,7 @@ export const Markdown: Story = {
   parameters: storyDocumentation("Use DocumentEditor with Markdown on mount and onMarkdownChange for persistence. Its handle can snapshot or replace Markdown when an external script edits the file. Tables, checklists and links edit in place, and share and comment actions can be composed by the host."),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole("table")).toBeVisible()
+    await expect(await canvas.findByRole("table")).toBeVisible()
     await expect(canvas.getAllByRole("checkbox")[0]).toBeChecked()
     await expect(canvas.getByRole("link", { name: "launch checklist" })).toBeVisible()
     await userEvent.click(canvas.getByRole("button", { name: "Link" }))
@@ -39,6 +39,7 @@ export const ExternalRevision: Story = {
   render: () => <ExternalRevisionExample />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await canvas.findByRole("heading", { name: "Customer launch brief" })
     await userEvent.click(canvas.getByRole("button", { name: "Load Markdown revision" }))
     await expect(canvas.getByRole("heading", { name: "External revision" })).toBeVisible()
   },
@@ -49,7 +50,7 @@ export const TableActions: Story = {
   parameters: storyDocumentation("Use the cell context menu for row and column commands. A rectangle spanning multiple rows or columns makes the commands apply to the selected count."),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const cell = canvas.getAllByRole("cell")[0]
+    const [cell] = await canvas.findAllByRole("cell")
     await fireEvent.contextMenu(cell, { button: 2, clientX: 160, clientY: 160 })
     await userEvent.click(canvas.getByRole("button", { name: "Insert column right" }))
     await expect(canvas.getAllByRole("columnheader")).toHaveLength(3)
@@ -61,7 +62,7 @@ export const SpreadsheetPaste: Story = {
   parameters: storyDocumentation("Spreadsheet paste preserves surrounding document text, merged column positions, and multiline cells."),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const editor = canvas.getByRole("textbox", { name: "Document text" })
+    const editor = await canvas.findByRole("textbox", { name: "Document text" })
     await userEvent.click(editor)
     const clipboardData = new DataTransfer()
     clipboardData.setData("text/html",
@@ -103,7 +104,7 @@ export const MarkdownUpdates: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole("textbox", { name: "Document text" }))
+    await userEvent.click(await canvas.findByRole("textbox", { name: "Document text" }))
     await userEvent.keyboard("Latest text")
     await waitFor(() => expect(canvas.getByLabelText("Latest callback")).toHaveTextContent("Latest text"))
     await expect(canvas.getByLabelText("Callback count")).toHaveTextContent("1")

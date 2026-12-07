@@ -1434,5 +1434,7 @@ export {
   type TextRequests,
 } from "./composites/change-review"
 
-export { DocumentEditor, type DocumentEditorHandle, type DocumentEditorProps, type DocumentTableAction } from "./components/document-editor"
-export { DocumentReview, type DocumentReviewProps, type DocumentComment } from "./composites/document-review"
+export { DocumentEditor } from "./components/lazy/document-editor"
+export { DocumentReview } from "./composites/lazy/document-review"
+export { type DocumentEditorHandle, type DocumentEditorProps, type DocumentTableAction } from "./components/document-editor"
+export { type DocumentReviewProps, type DocumentComment } from "./composites/document-review"

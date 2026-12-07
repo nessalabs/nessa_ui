@@ -5,6 +5,7 @@ import test from "node:test";
 
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { prerenderToNodeStream } from "react-dom/static";
 
 // Imported by module rather than through the barrel, deliberately. The barrel
 // pulls in every rich-content surface, and one of those imports a stylesheet —
@@ -468,4 +469,19 @@ test("document editor and review render with stable server HTML", async () => {
   const review = renderToStaticMarkup(<DocumentReview title="Review brief" defaultMarkdown={markdown} />)
   assert.ok(review.includes("Review brief"))
   assert.ok(review.includes("Comments"))
+})
+
+
+test("public document surfaces stream their content on the server", async () => {
+  const { DocumentEditor } = await import("./components/lazy/document-editor")
+  const { DocumentReview } = await import("./composites/lazy/document-review")
+  const { prelude } = await prerenderToNodeStream(<>
+    <DocumentEditor defaultMarkdown="# Streamed document" />
+    <DocumentReview title="Streamed review" defaultMarkdown="Review text" />
+  </>)
+  let markup = ""
+  for await (const chunk of prelude) markup += chunk.toString()
+  assert.ok(markup.includes("Streamed document"))
+  assert.ok(markup.includes("Streamed review"))
+  assert.ok(markup.includes("Review text"))
 })

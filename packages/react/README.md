@@ -129,7 +129,7 @@ support spreadsheet clipboard formats and bulk insert or delete. Use
 `getMarkdown()` to snapshot a draft and `replaceMarkdown(markdown)` when the
 application accepts an external file revision. Replacing the document starts a
 new undo history. Store the Markdown wherever the application keeps its files.
-Custom column widths are session state.
+The React package loads the editor runtime on first render. The editor ref becomes available after it mounts. Custom column widths are session state.
 
 `DocumentReview` adds a resizable comment panel and optional share and agent
 actions. The application supplies comments and handles the callbacks. Import

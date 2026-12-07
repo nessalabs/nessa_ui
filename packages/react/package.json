@@ -25,7 +25,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "pnpm clean && tsup && tailwindcss -i ./src/theme.css -o ./dist/theme.css --minify && tailwindcss -i ./src/styles.css -o ./dist/styles.css --minify && tailwindcss -i ./src/app.css -o ./dist/app.css --minify",
+    "build": "pnpm clean && tsup && node scripts/ensure-use-client.mjs && tailwindcss -i ./src/theme.css -o ./dist/theme.css --minify && tailwindcss -i ./src/styles.css -o ./dist/styles.css --minify && tailwindcss -i ./src/app.css -o ./dist/app.css --minify",
     "clean": "rimraf dist",
     "prepack": "pnpm build",
     "typecheck": "tsc --noEmit",

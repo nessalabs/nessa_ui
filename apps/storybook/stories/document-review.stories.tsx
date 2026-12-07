@@ -52,7 +52,7 @@ export const Review: Story = {
   render: () => <ReviewExample />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole("button", { name: "Comments" }))
+    await userEvent.click(await canvas.findByRole("button", { name: "Comments" }))
     await userEvent.type(canvas.getByRole("textbox", { name: "Comment" }), "Pilot guide approved")
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}")
     await expect(canvas.getByText("Pilot guide approved")).toBeVisible()
