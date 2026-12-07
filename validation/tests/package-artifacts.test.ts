@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { readFileSync } from "node:fs"
 
 import {
   PARSER_BUILT_ENTRIES,
@@ -14,13 +15,7 @@ import {
   starReexportSpecifiers,
 } from "../nessa/checks/package-artifacts.ts"
 
-const validPackage = {
-  peerDependencies: { react: ">=19.0.0", "react-dom": ">=19.0.0" },
-  exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" }, "./styles.css": "./dist/styles.css", "./theme.css": "./dist/theme.css", "./app.css": "./dist/app.css" },
-  sideEffects: ["**/*.css"],
-  files: ["dist", "README.md", "LICENSE"],
-  scripts: { prepack: "pnpm build" },
-}
+const validPackage = JSON.parse(readFileSync(new URL("../../packages/react/package.json", import.meta.url), "utf8"))
 
 test("package declaration helper exposes missing publication contracts", () => {
   assert.deepEqual(packageDeclarationIssues(validPackage), [])
@@ -29,15 +24,12 @@ test("package declaration helper exposes missing publication contracts", () => {
 })
 
 test("package declaration freezes exact root and CSS export targets plus prepack", () => {
-  const valid = {
-    peerDependencies: { react: ">=19.0.0", "react-dom": ">=19.0.0" },
-    exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" }, "./styles.css": "./dist/styles.css", "./theme.css": "./dist/theme.css", "./app.css": "./dist/app.css" },
-    sideEffects: ["**/*.css"], files: ["dist", "README.md", "LICENSE"], scripts: { prepack: "pnpm build" },
-  }
+  const valid = validPackage
   assert.deepEqual(packageDeclarationIssues(valid), [])
   assert.ok(packageDeclarationIssues({ ...valid, exports: { ...valid.exports, "./theme.css": "./dist/app.css" } }).includes("exact exports"))
+  assert.ok(packageDeclarationIssues({ ...valid, exports: { ...valid.exports, "./file-preview/image": valid.exports["./file-preview/pdf"] } }).includes("exact exports"))
   assert.ok(packageDeclarationIssues({ ...valid, scripts: { prepack: "echo no-build" } }).includes("prepack build"))
-  assert.deepEqual(packageDeclarationIssues({ ...valid, exports: { "./app.css": "./dist/app.css", "./theme.css": "./dist/theme.css", "./styles.css": "./dist/styles.css", ".": { import: "./dist/index.js", types: "./dist/index.d.ts" } } }), [])
+  assert.deepEqual(packageDeclarationIssues({ ...valid, exports: { ...valid.exports, "./app.css": "./dist/app.css", "./theme.css": "./dist/theme.css", "./styles.css": "./dist/styles.css", ".": { import: "./dist/index.js", types: "./dist/index.d.ts" } } }), [])
 })
 
 test("built package client boundary must be the leading directive", () => {

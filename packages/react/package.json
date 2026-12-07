@@ -15,6 +15,42 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./file-preview": {
+      "types": "./dist/file-preview.d.ts",
+      "import": "./dist/file-preview.js"
+    },
+    "./file-preview/audio": {
+      "types": "./dist/file-preview-audio.d.ts",
+      "import": "./dist/file-preview-audio.js"
+    },
+    "./file-preview/csv": {
+      "types": "./dist/file-preview-csv.d.ts",
+      "import": "./dist/file-preview-csv.js"
+    },
+    "./file-preview/image": {
+      "types": "./dist/file-preview-image.d.ts",
+      "import": "./dist/file-preview-image.js"
+    },
+    "./file-preview/json": {
+      "types": "./dist/file-preview-json.d.ts",
+      "import": "./dist/file-preview-json.js"
+    },
+    "./file-preview/markdown": {
+      "types": "./dist/file-preview-markdown.d.ts",
+      "import": "./dist/file-preview-markdown.js"
+    },
+    "./file-preview/pdf": {
+      "types": "./dist/file-preview-pdf.d.ts",
+      "import": "./dist/file-preview-pdf.js"
+    },
+    "./file-preview/text": {
+      "types": "./dist/file-preview-text.d.ts",
+      "import": "./dist/file-preview-text.js"
+    },
+    "./file-preview/video": {
+      "types": "./dist/file-preview-video.d.ts",
+      "import": "./dist/file-preview-video.js"
+    },
     "./styles.css": "./dist/styles.css",
     "./theme.css": "./dist/theme.css",
     "./app.css": "./dist/app.css"

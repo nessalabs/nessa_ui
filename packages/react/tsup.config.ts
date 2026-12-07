@@ -20,7 +20,16 @@ export default defineConfig([
   {
     ...shared,
     dts: true,
-    entry: ["src/index.ts"],
+    entry: {
+      index: "src/index.ts",
+      "file-preview": "src/components/file-preview/file-preview-root.tsx",
+      ...Object.fromEntries(
+        ["audio", "csv", "image", "json", "markdown", "pdf", "text", "video"].map(kind => [
+          `file-preview-${kind}`,
+          `src/components/file-preview/file-preview-${kind}.tsx`,
+        ]),
+      ),
+    },
     esbuildPlugins: [{
       name: "document-editor-runtime-boundary",
       setup(build) {

@@ -76,7 +76,7 @@ type FocusComponent =
   | "file-diff-list"
   | "chat-tabs"
   | "tabs"
-  | "file-preview/file-preview"
+  | "file-preview/file-preview-root"
   | "file-preview/file-preview-fallback"
   | "kanban/kanban-card"
   | "kanban/kanban-column"
@@ -374,7 +374,7 @@ export const focusTreatments: readonly FocusTreatment[] = Object.freeze([
   // download link sits on a padded empty-state surface, so both keep the
   // standard outset outline.
   {
-    component: "file-preview/file-preview",
+    component: "file-preview/file-preview-root",
     layer: "outline",
     state: "focus-visible",
     className: "focus-visible:outline-ring",
@@ -838,8 +838,8 @@ export const focusGeometryClasses = Object.freeze([
   { component: "file-diff-list", className: "focus-visible:outline-2", count: 4 },
   { component: "file-diff-list", className: "focus-visible:outline-offset-2", count: 2 },
   { component: "file-diff-list", className: "focus-visible:-outline-offset-2", count: 2 },
-  { component: "file-preview/file-preview", className: "focus-visible:outline-2", count: 1 },
-  { component: "file-preview/file-preview", className: "focus-visible:outline-offset-2", count: 1 },
+  { component: "file-preview/file-preview-root", className: "focus-visible:outline-2", count: 1 },
+  { component: "file-preview/file-preview-root", className: "focus-visible:outline-offset-2", count: 1 },
   { component: "file-preview/file-preview-fallback", className: "focus-visible:outline-2", count: 1 },
   { component: "file-preview/file-preview-fallback", className: "focus-visible:outline-offset-2", count: 1 },
   // The pager buttons and the scrollable excerpt region sit at the card

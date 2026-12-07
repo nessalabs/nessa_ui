@@ -26,6 +26,8 @@ import { Checkbox } from "./components/checkbox";
 import { CheckboxList } from "./components/checkbox-list";
 import { Dialog } from "./components/dialog";
 import { EmptyState } from "./components/empty-state";
+import { FilePreviewRoot } from "./components/file-preview/file-preview-root";
+import { FilePreviewImage } from "./components/file-preview/file-preview-image";
 import { Favicon } from "./components/favicon";
 import { Input } from "./components/input";
 import { LoadingText } from "./components/loading-text";
@@ -76,6 +78,27 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/tabs";
 function server(element: React.ReactElement): string {
   return renderToStaticMarkup(element);
 }
+
+test("an explicit preview registry renders only registered kinds", () => {
+  const file = { src: "/a.png", name: "a.png" };
+  const renderers = { image: FilePreviewImage };
+  assert.match(server(<FilePreviewRoot file={file} renderers={renderers} />), /data-slot="file-preview-image"/);
+  const custom = server(<FilePreviewRoot file={file} kind="diagram" renderers={{
+    diagram: ({ kind }) => <span>{kind === "diagram" && "Custom diagram"}</span>,
+  }} />);
+  assert.match(custom, /Custom diagram/);
+  for (const kind of ["pdf", "constructor"]) {
+    assert.match(server(<FilePreviewRoot file={file} kind={kind} renderers={renderers} />), /No preview available/);
+  }
+});
+
+test("a pending renderer leaves the header visible and shows the loading skeleton", () => {
+  const pending = React.lazy(() => new Promise<{ default: typeof FilePreviewImage }>(() => {}));
+  const markup = server(<FilePreviewRoot file={{ src: "/a.png", name: "a.png" }} renderers={{ image: pending }} />);
+  assert.match(markup, /Download a.png/);
+  assert.match(markup, /data-slot="file-preview-text-loading"/);
+  assert.doesNotMatch(markup, /No preview available/);
+});
 
 test("primitives render without a browser global", async () => {
   assert.ok(server(<Button>Continue</Button>).includes("Continue"));

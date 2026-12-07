@@ -90,11 +90,21 @@ export function isReactSpecifier(specifier: string): boolean {
   return specifier === "react" || specifier === "react-dom" || specifier.startsWith("react/") || specifier.startsWith("react-dom/")
 }
 
+// Each public preview entry ships both JavaScript and declarations.
+const previewEntries = Object.fromEntries(
+  ["", "audio", "csv", "image", "json", "markdown", "pdf", "text", "video"].map(kind => {
+    const subpath = kind ? `./file-preview/${kind}` : "./file-preview"
+    const output = kind ? `./dist/file-preview-${kind}` : "./dist/file-preview"
+    return [subpath, { types: `${output}.d.ts`, import: `${output}.js` }]
+  }),
+)
+
 export function packageDeclarationIssues(pkg: PackageJson): string[] {
   const issues: string[] = []
   if (pkg.peerDependencies?.react !== ">=19.0.0" || pkg.peerDependencies?.["react-dom"] !== ">=19.0.0") issues.push("react peers")
   const expectedExports: Record<string, unknown> = {
     ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+    ...previewEntries,
     "./styles.css": "./dist/styles.css",
     "./theme.css": "./dist/theme.css",
     "./app.css": "./dist/app.css",
@@ -226,7 +236,7 @@ export const packageArtifactsCheck = defineCheck({
     if (issues.has("react peers")) {
       findings.push(context.fail("React and React DOM peer floors must remain explicit at >=19.0.0.", { contractId: "PKG-001" }))
     }
-    if (issues.has("exact exports")) findings.push(context.fail("Package exports must exactly map root types/import and the three CSS contracts to their intended dist artifacts.", { contractId: "PKG-002" }))
+    if (issues.has("exact exports")) findings.push(context.fail("Package exports must exactly map the root, file-preview entries and three CSS contracts to their intended dist artifacts.", { contractId: "PKG-002" }))
     if (issues.has("css side effects")) findings.push(context.fail("CSS side effects declaration is missing.", { contractId: "PKG-002" }))
     if (issues.has("prepack build")) findings.push(context.fail("prepack must build a fresh package.", { contractId: "PKG-003" }))
     for (const file of ["dist", "README.md", "LICENSE"]) {
@@ -337,6 +347,9 @@ export const packageArtifactsBuiltCheck = defineCheck({
       "packages/react/dist/theme.css",
       "packages/react/dist/styles.css",
       "packages/react/dist/app.css",
+      ...Object.values(previewEntries).flatMap(entry =>
+        [entry.types, entry.import].map(file => `packages/react/${file.slice(2)}`),
+      ),
       ...PARSER_BUILT_ENTRIES,
     ]) {
       if (!context.files.has(filePath)) findings.push(context.fail(`Fresh package build omitted ${filePath}.`, { contractId: "PKG-003", path: filePath }))

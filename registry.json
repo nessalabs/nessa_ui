@@ -3458,6 +3458,11 @@
           "target": "components/ui/file-preview/file-preview.tsx"
         },
         {
+          "path": "packages/react/src/components/file-preview/file-preview-root.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/file-preview/file-preview-root.tsx"
+        },
+        {
           "path": "packages/react/src/components/file-preview/file-preview-fallback.tsx",
           "type": "registry:ui",
           "target": "components/ui/file-preview/file-preview-fallback.tsx"
