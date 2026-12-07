@@ -10,12 +10,13 @@ parent: "ui-content"
 sources:
   [
     "packages/react/src/components/file-preview/file-preview.tsx",
+    "packages/react/src/components/file-preview/file-preview-root.tsx",
     "packages/react/src/components/file-preview/use-file-text.ts",
     "packages/react/src/components/file-preview/file-kind.ts",
     "packages/react/src/components/file-preview/file-preview-renderers.ts",
     "packages/react/src/components/file-preview/delimited-text.ts",
   ]
-sourceRevision: "a32191c26ee27c2d8159ab6498a0f0530a93e3ea"
+sourceRevision: "6322ad9298e2743f8196fd6653c056e5191a7a40"
 diagramLinks: {}
 diagramDetails:
   [
@@ -70,9 +71,32 @@ stateDiagram-v2
   Retired --> Ignored: Old success or failure arrives
 ```
 
+## Choosing which renderers ship
+
+`FilePreview` merges overrides over all eight built-ins. For a limited set of
+kinds, import `FilePreviewRoot` from `@nessalabs/ui/file-preview` and supply
+the complete renderer map. Each built-in is available at
+`@nessalabs/ui/file-preview/<kind>`. For example, an attachment viewer that
+registers only the image entry can show images and offers a download for PDFs.
+
+```mermaid
+flowchart TD
+  Kind[Resolved file kind] --> Registered{In the supplied map?}
+  Registered -->|No| Fallback[Download fallback]
+  Registered -->|Yes| Ready{Renderer available?}
+  Ready -->|Yes| Preview[Show selected preview]
+  Ready -->|Pending| Loading[Show header and loading skeleton]
+  Loading -->|Module resolves for the current kind| Preview
+```
+
+The image-only consumer fixture checks every built module opened by the bundler,
+including inputs it later discards. The SelectedRenderers story switches to a
+pending image renderer in a React transition and checks that the new header and
+skeleton appear before the image.
+
 ## What changing the file cancels
 
-Text, Markdown, JSON and CSV previews share `useFileText`. Its effect starts fetch with an AbortController. Cleanup aborts, and the text callback checks the signal even when the Promise chain already resolved before abort. An old error is also ignored. The guarantee is refusal of stale callback publication after cleanup; it does not claim that every network byte or server operation is undone. A source change schedules a new effect, rather than returning a synchronous new file body.
+Text, Markdown, JSON and CSV previews share `useFileText`. When a Blob is available, the hook reads its text directly. For a URL it fetches with an AbortController. On cleanup, the hook retires the current read and aborts any URL fetch. Both success and error callbacks check whether the read is still current before updating the preview. A source change schedules another effect.
 
 Current fetch failures produce an error state without automatically retrying. Changing the source or remounting creates another attempt; the host can present a retry policy, but the hook does not choose one. A loaded text response is not proof that JSON/CSV syntax or a media decoder will succeed.
 
