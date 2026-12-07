@@ -141,3 +141,24 @@ Pass `virtualize={false}` for complete DOM traversal/browser find. Existing
 its default remains nonvirtualized and preserves expansion/collapse behavior.
 This does not virtualize Table or WindowDeck: those retain their existing
 pagination and pane lifecycle contracts.
+
+### Document editing
+
+`DocumentEditor` is a client component that loads Markdown, edits it with Plate,
+and reports the latest Markdown through `onMarkdownChange` after a typing pause or when focus leaves the editor. Table ranges
+support spreadsheet clipboard formats and bulk insert or delete. Use
+`getMarkdown()` to snapshot a draft and `replaceMarkdown(markdown)` when the
+application accepts an external file revision. Replacing the document starts a
+new undo history. Store the Markdown wherever the application keeps its files.
+The React package loads the editor runtime on first render. The editor ref becomes available after it mounts. Custom column widths are session state.
+
+`DocumentReview` adds a resizable comment panel and optional share and agent
+actions. The application supplies comments and handles the callbacks. Import
+`@nessalabs/ui/styles.css` with the rest of the design system.
+
+```mermaid
+flowchart LR
+  Mock["Standalone preview"] --> Page["One page owns editing, comments, and sharing"]
+  Review["DocumentReview"] --> Editor["DocumentEditor handles Markdown and editing"]
+  Review --> Host["Host application handles comments and sharing"]
+```

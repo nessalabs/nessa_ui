@@ -1,0 +1,496 @@
+"use client"
+
+import * as React from "react"
+import {
+  BoldPlugin, BlockquotePlugin, H1Plugin, H2Plugin, H3Plugin, H4Plugin, H5Plugin, H6Plugin,
+  ItalicPlugin, StrikethroughPlugin, CodePlugin,
+} from "@platejs/basic-nodes/react"
+import { CodeBlockPlugin, CodeLinePlugin } from "@platejs/code-block/react"
+import { IndentPlugin } from "@platejs/indent/react"
+import { LinkPlugin, useLink } from "@platejs/link/react"
+import { upsertLink } from "@platejs/link"
+import { ListPlugin, useTodoListElement, useTodoListElementState } from "@platejs/list/react"
+import { BulletedListRules, OrderedListRules, TaskListRules, getListAbove, indentList, outdentList, toggleList } from "@platejs/list"
+import { MarkdownPlugin, deserializeMd, serializeMd } from "@platejs/markdown"
+import type { NodeEntry } from "platejs"
+import {
+  Plate, PlateContent, PlateElement, ParagraphPlugin, createPlatePlugin, toPlatePlugin, useEditorReadOnly, usePlateEditor,
+  type PlateEditor, type PlateElementProps,
+} from "platejs/react"
+import { ImagePlus, Link2, List, ListChecks, ListOrdered, Table2, Type, X } from "lucide-react"
+import remarkGfm from "remark-gfm"
+import { Button } from "./button"
+import { Dialog } from "./dialog"
+import { Input } from "./input"
+import { cn } from "@/lib/utils"
+import { MermaidDiagram } from "./mermaid-diagram"
+import { DocumentTableActions, documentTablePlugins, type DocumentTableAction } from "./document-editor/table"
+import { MAX_SPREADSHEET_CELLS, spreadsheetFragment } from "./document-editor/clipboard"
+
+/** Returns a fresh editable insertion block. */
+const emptyParagraph = () => ({ type: "p", children: [{ text: "" }] })
+
+/** Returns an embeddable raster image or ordinary relative/HTTP URL. */
+function safeImageSource(value: unknown) {
+  if (typeof value !== "string") return undefined
+  if (/^data:image\/(?:png|jpeg|gif|webp|avif|bmp);base64,[a-z\d+/=]+$/i.test(value)) return value
+  try {
+    const url = new URL(value, "https://nessa.invalid/")
+    return url.protocol === "https:" || url.protocol === "http:" ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Displays a block image and its edit-only removal control. */
+function DocumentImage(props: PlateElementProps) {
+  const readOnly = useEditorReadOnly()
+  const source = safeImageSource(props.element.url)
+  const caption = props.element.caption
+  const alt = Array.isArray(caption) && typeof caption[0]?.text === "string" ? caption[0].text : ""
+  return (
+    <PlateElement {...props} as="figure" className="nessa-document-image">
+      <div contentEditable={false} tabIndex={readOnly ? undefined : 0}
+        onKeyDown={event => {
+          if (readOnly || !["Backspace", "Delete"].includes(event.key)) return
+          event.preventDefault()
+          event.stopPropagation()
+          const path = props.editor.api.findPath(props.element)
+          if (path) props.editor.tf.removeNodes({ at: path })
+          props.editor.tf.focus()
+        }}>
+        {source && <img src={source} alt={alt} />}
+        {!readOnly && <Button type="button" size="icon" variant="secondary" aria-label="Remove image" onClick={() => {
+          const path = props.editor.api.findPath(props.element)
+          if (path) props.editor.tf.removeNodes({ at: path })
+          props.editor.tf.focus()
+        }}><X /></Button>}
+      </div>
+      {props.children}
+    </PlateElement>
+  )
+}
+
+/** Renders link semantics with Plate's URL and click handling. */
+function DocumentLink(props: PlateElementProps) {
+  const { props: link } = useLink({ element: props.element as Parameters<typeof useLink>[0]["element"] })
+  let href: string | undefined
+  if (typeof link.href === "string") {
+    try {
+      const url = new URL(link.href, "https://nessa.invalid/")
+      if (["http:", "https:", "mailto:", "tel:"].includes(url.protocol)) href = link.href
+    } catch { /* Invalid links render as plain text. */ }
+  }
+  return <PlateElement {...props} as={href ? "a" : "span"} attributes={{ ...props.attributes, ...link, href }} />
+}
+
+/** Renders prose blocks without adding an extra paragraph inside list items. */
+function DocumentParagraph(props: PlateElementProps) {
+  return <PlateElement {...props} as={props.element.listStyleType ? "div" : "p"} />
+}
+
+/** Renders list markers outside the editable text, including the checklist checkbox. */
+function DocumentList({ element, children }: PlateElementProps) {
+  const depth = typeof element.indent === "number" ? element.indent : 1
+  const ordered = element.listStyleType === "decimal"
+  const todo = element.listStyleType === "todo"
+  const List = ordered ? "ol" : "ul"
+  const listStyleType = todo ? "none" : ordered ? (depth > 1 ? "lower-alpha" : "decimal") : (depth > 1 ? "circle" : "disc")
+  return <List className="nessa-document-list" start={ordered && typeof element.listStart === "number" ? element.listStart : undefined}
+    data-marker={listStyleType} style={{ "--nessa-document-list-indent": depth * 24 + "px" } as React.CSSProperties}>
+    <li>{todo && <DocumentCheckbox element={element} />}{children}</li>
+  </List>
+}
+
+/** Connects the checkbox to Plate while keeping it outside caret navigation. */
+function DocumentCheckbox({ element }: Pick<PlateElementProps, "element">) {
+  const state = useTodoListElementState({ element })
+  const { checkboxProps } = useTodoListElement(state)
+  const readOnly = useEditorReadOnly()
+  return <span className="nessa-document-checkbox" contentEditable={false}>
+    <input type="checkbox" aria-label="Checklist item" disabled={readOnly} checked={checkboxProps.checked}
+      onMouseDown={checkboxProps.onMouseDown} onChange={event => checkboxProps.onCheckedChange(event.target.checked)} />
+  </span>
+}
+
+type DocumentBlockSlots = Pick<DocumentEditorProps, "afterTitle" | "renderCodeBlock">
+const DocumentSlots = React.createContext<DocumentBlockSlots>({})
+
+/** Renders the title and optional application metadata outside the editable heading. */
+function DocumentTitle(props: PlateElementProps) {
+  const { afterTitle } = React.useContext(DocumentSlots)
+  return <>
+    <PlateElement {...props} as="h1" />
+    {afterTitle && props.editor.children[0] === props.element && <div contentEditable={false} className="nessa-document-byline">{afterTitle}</div>}
+  </>
+}
+
+/** Keeps fenced code editable and previews Mermaid using the shared renderer. */
+function DocumentCode(props: PlateElementProps) {
+  const readOnly = useEditorReadOnly()
+  const [editingSource, setEditingSource] = React.useState(false)
+  const source = editingSource && !readOnly
+  const sourceButton = React.useRef<HTMLButtonElement>(null)
+  const sourceField = React.useRef<HTMLPreElement>(null)
+  const focusAfterToggle = React.useRef<"source" | "preview" | null>(null)
+  const { editor, element } = props
+
+  React.useLayoutEffect(() => {
+    const target = focusAfterToggle.current
+    if (!target || source !== (target === "source")) return
+    focusAfterToggle.current = null
+    if (target === "preview") {
+      sourceButton.current?.focus()
+      return
+    }
+    const path = editor.api.findPath(element)
+    if (!path) return
+    editor.tf.select(editor.api.start(path))
+    editor.tf.focus()
+  }, [editor, element, source])
+
+  const showPreview = React.useCallback(() => {
+    focusAfterToggle.current = "preview"
+    editor.tf.deselect()
+    setEditingSource(false)
+  }, [editor])
+
+  React.useEffect(() => {
+    const field = sourceField.current
+    if (!source || !field) return
+    const ownerDocument = field.ownerDocument
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.isComposing || ownerDocument.activeElement !== field?.closest("[data-slate-editor]") ||
+          !field?.contains(ownerDocument.getSelection()?.anchorNode ?? null)) return
+      event.preventDefault()
+      event.stopPropagation()
+      showPreview()
+    }
+    ownerDocument.addEventListener("keydown", onKeyDown, true)
+    return () => ownerDocument.removeEventListener("keydown", onKeyDown, true)
+  }, [showPreview, source])
+
+  const { renderCodeBlock } = React.useContext(DocumentSlots)
+  const language = typeof props.element.lang === "string" ? props.element.lang : ""
+  const chart = props.element.children.map(line => "children" in line && Array.isArray(line.children)
+    ? line.children.map(leaf => typeof leaf.text === "string" ? leaf.text : "").join("") : "").join("\n")
+  const custom = language && language !== "mermaid" ? renderCodeBlock?.(language, chart) : undefined
+  if (language !== "mermaid" && !custom && !source) return <PlateElement {...props} as="pre" className="nessa-document-code" />
+  return <PlateElement {...props} as="figure" className="nessa-document-diagram">
+    {!source && <div contentEditable={false}>{custom || <MermaidDiagram chart={chart} appearance="document" />}</div>}
+    <pre ref={sourceField} className="nessa-document-code" hidden={!source}>{props.children}</pre>
+    {!readOnly && <div contentEditable={false} className="nessa-document-diagram-controls" data-source-open={source || undefined}>
+      <Button ref={sourceButton} type="button" size="24" variant={source ? "outline" : "plain"} onClick={() => {
+        if (source) showPreview()
+        else {
+          focusAfterToggle.current = "source"
+          setEditingSource(true)
+        }
+      }}>
+        {source ? "Back to preview" : "Edit source"}
+      </Button>
+    </div>}
+  </PlateElement>
+}
+
+const documentList = ListPlugin.configure({
+  inputRules: [BulletedListRules.markdown(), OrderedListRules.markdown(), TaskListRules.markdown()],
+  handlers: {
+    onKeyDown: ({ editor, event }) => {
+      if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey ||
+        editor.api.above({ match: { type: ["td", "th"] } })) return
+      const [item, path] = getListAbove(editor) ?? []
+      if (!item || typeof item.indent !== "number" || typeof item.listStyleType !== "string") return
+      event.preventDefault()
+      if (event.shiftKey) {
+        if (item.indent > 1) outdentList(editor)
+      } else {
+        const [previous] = editor.api.previous({ at: path, match: node => editor.api.isBlock(node) }) ?? []
+        if (previous && Number(previous.indent) >= item.indent) indentList(editor, { listStyleType: item.listStyleType })
+      }
+      return true
+    },
+  },
+  render: { belowNodes: ({ element }) => element.listStyleType ? props => <DocumentList {...props} /> : undefined },
+})
+
+const plugins = [
+  CodeBlockPlugin.withComponent(DocumentCode), CodeLinePlugin,
+  ParagraphPlugin.withComponent(DocumentParagraph), IndentPlugin, documentList, LinkPlugin.withComponent(DocumentLink),
+  H1Plugin.withComponent(DocumentTitle), H2Plugin, H3Plugin, H4Plugin, H5Plugin, H6Plugin, BlockquotePlugin, BoldPlugin, ItalicPlugin, StrikethroughPlugin, CodePlugin,
+  createPlatePlugin({ key: "img", node: { isElement: true, isVoid: true, component: DocumentImage } }),
+  toPlatePlugin(MarkdownPlugin).configure({ options: { remarkPlugins: [remarkGfm] } }),
+  ...documentTablePlugins,
+]
+
+export interface DocumentEditorHandle {
+  /** Returns the current document as Markdown. */
+  getMarkdown(): string
+  /** Loads Markdown as a fresh document and resets its selection and undo history. */
+  replaceMarkdown(markdown: string): void
+  /** Returns the current selected text, or an empty string for a caret. */
+  getSelectedText(): string
+  /** Focuses the editor at its current selection. */
+  focus(): void
+}
+
+export interface DocumentEditorProps {
+  /** Markdown loaded on mount. Use the handle to apply later external changes. */
+  defaultMarkdown?: string
+  /** Reports the latest Markdown after a typing pause or when leaving the editor. */
+  onMarkdownChange?: (markdown: string) => void
+  /** Adds host-owned actions to each table menu, with the table contents as tab-separated text. */
+  getTableActions?: (text: string) => readonly DocumentTableAction[]
+  /** Optional presentation immediately after the leading Markdown title. It is excluded from Markdown. */
+  afterTitle?: React.ReactNode
+  /** Lets the application preview a fenced code language while keeping the source in Markdown. */
+  renderCodeBlock?: (language: string, source: string) => React.ReactNode
+  readOnly?: boolean
+  label?: string
+  placeholder?: string
+  className?: string
+  ref?: React.Ref<DocumentEditorHandle>
+}
+
+/** Edits Markdown with Plate and exposes document content independently of product persistence. */
+export function DocumentEditor({
+  defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
+}: DocumentEditorProps) {
+  const [initialMarkdown, setInitialMarkdown] = React.useState(defaultMarkdown)
+  const [revision, setRevision] = React.useState(0)
+  const editor = usePlateEditor({
+    plugins,
+    value: editor => {
+      const value = deserializeMd(editor, initialMarkdown)
+      return value.length ? value : [emptyParagraph()]
+    },
+  }, [revision])
+  const [pasteNotice, setPasteNotice] = React.useState("")
+  const [panel, setPanel] = React.useState<"text" | "table">()
+  const [link, setLink] = React.useState<{ url: string; editing: boolean; selection: PlateEditor["selection"] }>()
+  const [rows, setRows] = React.useState(3)
+  const [columns, setColumns] = React.useState(3)
+  const [customSize, setCustomSize] = React.useState(false)
+  const [toolbarVisible, setToolbarVisible] = React.useState(true)
+  const toolbarTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined)
+  const files = React.useRef<HTMLInputElement>(null)
+  const urlField = React.useRef<HTMLInputElement>(null)
+  const imageReaders = React.useRef(new Set<AbortController>())
+  const imageQueue = React.useRef(Promise.resolve())
+  const markdownTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined)
+  const markdownCallback = React.useRef(onMarkdownChange)
+  React.useLayoutEffect(() => { markdownCallback.current = onMarkdownChange }, [onMarkdownChange])
+  const flushMarkdown = React.useCallback(() => {
+    if (markdownTimer.current === undefined) return
+    clearTimeout(markdownTimer.current)
+    markdownTimer.current = undefined
+    markdownCallback.current?.(serializeMd(editor))
+  }, [editor])
+
+  function queueMarkdownChange() {
+    clearTimeout(markdownTimer.current)
+    markdownTimer.current = setTimeout(flushMarkdown, 250)
+  }
+  const instance = React.useId()
+
+  React.useImperativeHandle(ref, () => ({
+    getMarkdown: () => serializeMd(editor),
+    replaceMarkdown: markdown => {
+      setLink(undefined)
+      setPanel(undefined)
+      setPasteNotice("")
+      clearTimeout(markdownTimer.current)
+      markdownTimer.current = undefined
+      for (const reader of imageReaders.current) reader.abort()
+      setInitialMarkdown(markdown)
+      setRevision(current => current + 1)
+    },
+    getSelectedText: () => editor.selection && !editor.api.isCollapsed() ? editor.api.string(editor.selection) : "",
+    focus: () => editor.tf.focus(),
+  }), [editor])
+  React.useEffect(() => () => {
+    for (const reader of imageReaders.current) reader.abort()
+    flushMarkdown()
+  }, [flushMarkdown])
+  React.useEffect(() => {
+    return () => clearTimeout(toolbarTimer.current)
+  }, [])
+
+  /** Shows the dock and restarts its idle timer. */
+  function revealToolbar() {
+    setToolbarVisible(true)
+    clearTimeout(toolbarTimer.current)
+    toolbarTimer.current = setTimeout(() => setToolbarVisible(false), 30_000)
+  }
+
+  /** Inserts only valid raster files as blocks outside the text or cell being edited. */
+  async function insertImages(input: FileList | File[]) {
+    const images = Array.from(input).filter(file => /^image\/(?:png|jpeg|gif|webp|avif|bmp)$/.test(file.type))
+    if (!images.length) return
+    const controller = new AbortController()
+    imageReaders.current.add(controller)
+    const selection = editor.selection
+    const after = selection ? selection.focus.path[0] + 1 : editor.children.length
+    const next = after < editor.children.length ? editor.api.pathRef([after]) : undefined
+    const previous = imageQueue.current
+    let complete!: () => void
+    imageQueue.current = new Promise<void>(resolve => { complete = resolve })
+    try {
+      await previous
+      if (controller.signal.aborted) return
+      const nodes = await Promise.all(images.map(file => new Promise<{ type: string; url: string; caption: { text: string }[]; children: { text: string }[] } | undefined>(resolve => {
+        const reader = new FileReader()
+        const abort = () => { if (reader.readyState === FileReader.LOADING) reader.abort() }
+        controller.signal.addEventListener("abort", abort, { once: true })
+        reader.onloadend = () => {
+          controller.signal.removeEventListener("abort", abort)
+          resolve(typeof reader.result === "string" ? { type: "img", url: reader.result, caption: [{ text: file.name }], children: [{ text: "" }] } : undefined)
+        }
+        reader.readAsDataURL(file)
+      })))
+      if (controller.signal.aborted || next && !next.current) return
+      const index = next?.current?.[0] ?? editor.children.length
+      const loaded = nodes.filter(node => node !== undefined)
+      if (!loaded.length) return
+      const select = editor.selection === selection && !!editor.api.toDOMNode(editor)?.matches(":focus")
+      editor.tf.withNewBatch(() => editor.tf.insertNodes([...loaded, emptyParagraph()], { at: [index], select }))
+    } finally {
+      imageReaders.current.delete(controller)
+      next?.unref()
+      complete()
+    }
+  }
+
+  /** Inserts a headed table at the cursor with the requested dimensions. */
+  function insertTable(rowCount: number, colCount: number) {
+    if (![rowCount, colCount].every(value => Number.isInteger(value) && value >= 1 && value <= 100)) return
+    setPanel(undefined)
+    const index = editor.selection ? editor.selection.focus.path[0] + 1 : editor.children.length
+    editor.tf.withNewBatch(() => {
+      editor.tf.insert.table({ rowCount, colCount, header: true }, { at: [index] })
+      if (index === editor.children.length - 1) editor.tf.insertNodes(emptyParagraph(), { at: [index + 1] })
+      editor.tf.select(editor.api.start([index]))
+    })
+    editor.tf.focus()
+  }
+
+  /** Opens the link dialog with the URL of a link intersecting the current selection. */
+  function openLink() {
+    const match: NodeEntry | undefined = editor.selection
+      ? editor.api.nodes({ at: editor.selection, match: { type: "a" } }).next().value
+      : undefined
+    const node = match?.[0]
+    const url = node && "url" in node && typeof node.url === "string" ? node.url : ""
+    setLink({ url, editing: !!match, selection: match ? editor.api.range(match[1]) ?? editor.selection : editor.selection })
+  }
+
+  /** Formats the current caret or selection without moving focus into the toolbar. */
+  function apply(format: () => void) {
+    editor.tf.focus()
+    format()
+    setPanel(undefined)
+  }
+
+  return <DocumentSlots.Provider value={{ afterTitle, renderCodeBlock }}><DocumentTableActions.Provider value={getTableActions}><Plate editor={editor} readOnly={readOnly} onValueChange={onMarkdownChange ? queueMarkdownChange : undefined}>
+    <section className={cn("nessa-document-editor", className)}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) flushMarkdown()
+      }}
+      onPointerMove={event => {
+        if (!readOnly && event.currentTarget.getBoundingClientRect().bottom - event.clientY < 90) revealToolbar()
+      }}
+      onPasteCapture={event => {
+        if (readOnly) return
+        setPasteNotice("")
+        const { clipboardData } = event
+        if (clipboardData.getData("application/x-slate-fragment")) return
+        const fragment = spreadsheetFragment(editor, clipboardData)
+        if (!fragment) {
+          if (!Array.from(clipboardData.files).some(file => /^image\/(?:png|jpeg|gif|webp|avif|bmp)$/.test(file.type))) return
+          const contents = document.createElement("template")
+          contents.innerHTML = clipboardData.getData("text/html")
+          if (contents.content.textContent?.trim()) return
+          event.preventDefault()
+          event.stopPropagation()
+          void insertImages(clipboardData.files)
+          return
+        }
+        event.preventDefault()
+        event.stopPropagation()
+        if (fragment === "too-large") {
+          setPasteNotice(`Paste up to ${MAX_SPREADSHEET_CELLS.toLocaleString()} spreadsheet cells at a time.`)
+          return
+        }
+        if (!editor.selection) editor.tf.select(editor.api.end([]))
+        editor.tf.withNewBatch(() => editor.tf.insertFragment(fragment))
+      }}>
+      <PlateContent className="nessa-document-content" aria-label={label} placeholder={placeholder}
+        onFocus={() => { if (!readOnly) revealToolbar() }} />
+      <div role="status" className={pasteNotice ? "mx-auto max-w-fit rounded-md bg-muted px-3 py-2 nessa-text-2" : "sr-only"}>{pasteNotice}</div>
+      {!readOnly && <div className="nessa-document-dock">
+        <div className="nessa-document-toolbar" role="group" aria-label="Document formatting"
+          data-idle={!toolbarVisible && !panel || undefined}
+          onFocus={revealToolbar} onPointerEnter={revealToolbar}
+          onMouseDown={event => { if ((event.target as HTMLElement).closest("button")) event.preventDefault() }}
+          onKeyDown={event => { if (event.key === "Escape") { setPanel(undefined); editor.tf.focus() } }}>
+          <Button type="button" size="sm" variant="ghost" aria-expanded={panel === "text"} onClick={() => setPanel(panel === "text" ? undefined : "text")}><Type /> Text</Button>
+          <Button type="button" size="sm" variant="ghost" aria-expanded={panel === "table"} onClick={() => setPanel(panel === "table" ? undefined : "table")}><Table2 /> Table</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => files.current?.click()}><ImagePlus /> Image</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => apply(() => toggleList(editor, { listStyleType: "todo" }))}><ListChecks /> Checklist</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={openLink}><Link2 /> Link</Button>
+          <input hidden ref={files} type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp"
+            onChange={event => { void insertImages(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = "" }} />
+          {panel === "text" && <div className="nessa-document-popover" role="group" aria-label="Text formatting">
+            {(["p", "h2", "h3", "blockquote"] as const).map((type, index) => <Button key={type} type="button" size="sm" variant="ghost"
+              onClick={() => apply(() => editor.tf.setNodes({ type }, { match: { type: ["p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote"] } }))}>
+              {["Paragraph", "Heading", "Subheading", "Quote"][index]}
+            </Button>)}
+            <Button type="button" size="sm" variant="ghost" onClick={() => apply(() => toggleList(editor, { listStyleType: "disc" }))}><List /> Bulleted list</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => apply(() => toggleList(editor, { listStyleType: "decimal" }))}><ListOrdered /> Numbered list</Button>
+            {(["bold", "italic", "strikethrough"] as const).map((mark, index) => <Button key={mark} type="button" size="sm" variant="ghost"
+              onClick={() => apply(() => editor.tf.toggleMark(mark))}>{["Bold", "Italic", "Strikethrough"][index]}</Button>)}
+          </div>}
+          {panel === "table" && <div className="nessa-document-popover" role="group" aria-label="Insert table">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setCustomSize(!customSize)} aria-expanded={customSize}>{rows} × {columns} · Custom size</Button>
+            {customSize ? <form className="grid gap-2 p-2" onSubmit={event => { event.preventDefault(); insertTable(rows, columns) }}>
+              <label>Rows <Input type="number" min={1} max={100} value={rows} onChange={event => setRows(Number(event.target.value))} required /></label>
+              <label>Columns <Input type="number" min={1} max={100} value={columns} onChange={event => setColumns(Number(event.target.value))} required /></label>
+              <Button type="submit" size="sm">Insert table</Button>
+            </form> : <div className="nessa-document-table-picker">
+              {Array.from({ length: 36 }, (_, index) => {
+                const row = Math.floor(index / 6) + 1
+                const column = index % 6 + 1
+                return <button key={index} type="button" aria-label={`Insert ${row} rows by ${column} columns`}
+                  data-selected={row <= rows && column <= columns || undefined}
+                  onFocus={() => { setRows(row); setColumns(column) }}
+                  onPointerEnter={() => { setRows(row); setColumns(column) }} onClick={() => insertTable(row, column)} />
+              })}
+            </div>}
+          </div>}
+        </div>
+      </div>}
+      {!readOnly && <Dialog title={link?.editing ? "Edit link" : "Insert link"} open={!!link}
+        onOpenChange={open => { if (!open) setLink(undefined) }} initialFocus={urlField} onReturnFocus={() => editor.tf.focus()}>
+        <form className="grid gap-3" onSubmit={event => {
+          event.preventDefault()
+          if (!link) return
+          try {
+            const url = new URL(link.url)
+            if (url.protocol !== "https:" && url.protocol !== "http:") return
+            if (link.selection) editor.tf.select(link.selection)
+            else editor.tf.select(editor.api.end([]))
+            upsertLink(editor, { url: url.href })
+            setLink(undefined)
+          } catch { urlField.current?.reportValidity() }
+        }}>
+          <label htmlFor={instance + "-url"}>URL</label>
+          <Input id={instance + "-url"} ref={urlField} type="url" required pattern="https?://.+" placeholder="https://example.com"
+            value={link?.url ?? ""} onChange={event => { if (link) setLink({ ...link, url: event.target.value }) }} />
+          <Button type="submit">{link?.editing ? "Save link" : "Insert link"}</Button>
+        </form>
+      </Dialog>}
+    </section>
+  </Plate></DocumentTableActions.Provider></DocumentSlots.Provider>
+}
+
+export type { DocumentTableAction }

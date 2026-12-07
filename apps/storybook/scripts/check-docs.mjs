@@ -90,6 +90,8 @@ try {
   }
 
   const page = await browser.newPage()
+  // Stories can render headings of their own inside the documentation.
+  const docsTitle = ".sbdocs-content > h1.sbdocs-title"
   for (const entry of docsEntries) {
     const response = await page.goto(
       `${baseUrl}/iframe.html?id=${encodeURIComponent(entry.id)}&viewMode=docs`,
@@ -102,7 +104,7 @@ try {
       )
     }
 
-    await page.locator("h1:visible").first().waitFor({ state: "visible" })
+    await page.locator(docsTitle).waitFor({ state: "visible" })
     const content = (await page.locator("body").innerText()).trim()
     if (content.length < 20 || /couldn't find story|failed to render/i.test(content)) {
       throw new Error(`${entry.id} documentation rendered without usable content`)
@@ -120,15 +122,13 @@ try {
       throw new Error(`${entry.id} manager preview iframe did not load`)
     }
 
-    const managerHeading = managerFrame.locator("h1:visible").last()
+    const managerHeading = managerFrame.locator(docsTitle)
     await managerHeading.waitFor({ state: "visible" })
-    const headingBounds = await managerHeading.boundingBox()
-    const managerViewportHeight = await managerFrame.evaluate(() => innerHeight)
-    if (
-      !headingBounds ||
-      headingBounds.y < 0 ||
-      headingBounds.y >= managerViewportHeight
-    ) {
+    const headingInViewport = await managerHeading.evaluate((heading) => {
+      const { top } = heading.getBoundingClientRect()
+      return top >= 0 && top < innerHeight
+    })
+    if (!headingInViewport) {
       throw new Error(
         `${entry.id} documentation heading was outside the initial manager viewport`,
       )

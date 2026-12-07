@@ -716,6 +716,24 @@ export interface EditableFocusDeclaration {
 
 export const editableFocusDeclarations: readonly EditableFocusDeclaration[] = Object.freeze([
   {
+    component: "document-editor",
+    element: "contenteditable",
+    indicator: "none",
+    reason: "Plate owns the writing surface and caret. Diagram, image, and list controls explicitly opt out of editing.",
+  },
+  {
+    component: "document-editor/table",
+    element: "contenteditable",
+    indicator: "none",
+    reason: "Table chrome opts out of editing. The underlying buttons display their browser focus indicator.",
+  },
+  {
+    component: "document-review/index",
+    element: "textarea",
+    indicator: "none",
+    reason: "The comment field keeps its browser-supplied focus outline; the composite does not draw a second ring.",
+  },
+  {
     component: "chat-composer-markdown-editor",
     element: "contenteditable",
     indicator: "none",
