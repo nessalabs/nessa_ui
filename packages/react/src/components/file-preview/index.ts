@@ -41,6 +41,7 @@ export {
   FilePreviewFallback,
   type FilePreviewFallbackProps,
 } from "./file-preview-fallback"
+export { FilePreviewRoot, type FilePreviewRootProps } from "./file-preview-root"
 export { FilePreviewAudio } from "./file-preview-audio"
 export { FilePreviewCsv } from "./file-preview-csv"
 export { FilePreviewImage } from "./file-preview-image"

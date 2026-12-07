@@ -960,7 +960,12 @@ import {
 } from "@nessalabs/ui"
 ```
 
-Only the explicitly server-safe helper uses a subpath:
+For a preview with a fixed set of supported kinds, import `FilePreviewRoot`
+from `@nessalabs/ui/file-preview` and the selected renderers from
+`@nessalabs/ui/file-preview/<kind>`. The root accepts a complete renderer map.
+Unregistered kinds show the download fallback.
+
+The explicitly server-safe helper uses a subpath:
 
 ```tsx
 import {
