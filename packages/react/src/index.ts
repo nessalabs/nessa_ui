@@ -1433,3 +1433,6 @@ export {
   type ChangeTotals,
   type TextRequests,
 } from "./composites/change-review"
+
+export { DocumentEditor, type DocumentEditorHandle, type DocumentEditorProps, type DocumentTableAction } from "./components/document-editor"
+export { DocumentReview, type DocumentReviewProps, type DocumentComment } from "./composites/document-review"

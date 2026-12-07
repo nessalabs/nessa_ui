@@ -296,6 +296,8 @@ export interface MermaidDiagramProps
    * render on screen.
    */
   streaming?: boolean
+  /** Uses the document editor's compact sequence-diagram geometry and palette. */
+  appearance?: "default" | "document"
 }
 
 /**
@@ -316,6 +318,7 @@ function MermaidDiagram({
   chart,
   mode,
   streaming = false,
+  appearance = "default",
   className,
   ...props
 }: MermaidDiagramProps) {
@@ -389,12 +392,23 @@ function MermaidDiagram({
             startOnLoad: false,
             securityLevel: "strict",
             suppressErrorRendering: true,
-            theme: isDark ? "dark" : "default",
+            theme: appearance === "document" ? "base" : isDark ? "dark" : "default",
+            ...(appearance === "document" ? {
+              htmlLabels: false,
+              sequence: {
+                mirrorActors: true, width: 107, height: 42, actorMargin: 38, boxMargin: 3,
+                diagramMarginX: 2, diagramMarginY: 3,
+                actorFontSize: 13, messageFontSize: 13,
+              },
+            } : {}),
             // Mermaid's stock dark edge-label background leaves label text at
             // 4.43:1 — just under WCAG AA. A darker backdrop clears it.
-            themeVariables: isDark
-              ? { edgeLabelBackground: "#1f1f1f" }
-              : undefined,
+            themeVariables: appearance === "document" && isDark ? {
+              darkMode: true, background: "#0d0d0d", fontFamily: "system-ui, sans-serif", fontSize: "13px",
+              actorBkg: "#171c33", actorBorder: "#73a8fc", actorTextColor: "#ededf2", actorLineColor: "#73737c",
+              signalColor: "#a3a3ab", signalTextColor: "#e1e1e5", labelBoxBkgColor: "#171c33",
+              labelBoxBorderColor: "#73a8fc", labelTextColor: "#ededf2", sequenceNumberColor: "#0d0d0d",
+            } : isDark ? { edgeLabelBackground: "#1f1f1f" } : undefined,
           })
           return mermaid.render(`nessa-mermaid-${++renderSequence}`, chart)
         }, RENDER_TIMEOUT, () => !cancelled)
@@ -424,7 +438,7 @@ function MermaidDiagram({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [chart, isDark])
+  }, [chart, isDark, appearance])
 
   // Terminal failure: the source is final and its render failed, so the
   // surface settles instead of generating forever.

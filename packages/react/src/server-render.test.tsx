@@ -456,3 +456,16 @@ test("a conversation list with row actions renders its rows on the server, with 
   assert.ok(!markup.includes("swipe"));
   assert.ok(!markup.includes("Archive"));
 });
+
+test("document editor and review render with stable server HTML", async () => {
+  const { DocumentEditor } = await import("./components/document-editor");
+  const { DocumentReview } = await import("./composites/document-review");
+  const markdown = "# Brief\n\n| One | Two |\n| --- | --- |\n| Cell | |"
+  const first = renderToStaticMarkup(<DocumentEditor defaultMarkdown={markdown} />)
+  const second = renderToStaticMarkup(<DocumentEditor defaultMarkdown={markdown} />)
+  assert.equal(first, second)
+  assert.ok(first.includes("<table"))
+  const review = renderToStaticMarkup(<DocumentReview title="Review brief" defaultMarkdown={markdown} />)
+  assert.ok(review.includes("Review brief"))
+  assert.ok(review.includes("Comments"))
+})
