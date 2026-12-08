@@ -605,3 +605,47 @@ export const StandInsHoldThePlace: Story = {
     await waitFor(() => expect(scroller.scrollTop).toBe(0))
   },
 }
+
+const updateLoops: string[] = []
+
+export const SubpixelJitterSettles: Story = {
+  parameters: storyDocumentation(
+    "Far down a long chat, a row's measured height can differ by a fraction of a pixel from one read to the next as the rows above move. The stack settles anyway: a change smaller than half a pixel is not a new size.",
+  ),
+  beforeEach: () => {
+    updateLoops.length = 0
+    const read = HTMLElement.prototype.getBoundingClientRect
+    let flip = false
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      const box = read.call(this)
+      if (this.dataset.virtualRow === undefined || !this.closest("[aria-label='Jittering rows']")) return box
+      flip = !flip
+      return new DOMRect(box.x, box.y, box.width, box.height + (flip ? 1 / 512 : 0))
+    }
+    const error = console.error
+    console.error = (...args: unknown[]) => {
+      if (args.some((arg) => String(arg).includes("Maximum update depth"))) updateLoops.push(String(args[0]))
+      error(...args)
+    }
+    const listen = (event: ErrorEvent) => {
+      if (String(event.message).includes("Maximum update depth")) updateLoops.push(event.message)
+    }
+    window.addEventListener("error", listen)
+    return () => {
+      HTMLElement.prototype.getBoundingClientRect = read
+      console.error = error
+      window.removeEventListener("error", listen)
+    }
+  },
+  render: () => <Stack initial={rows(0, 200)} label="Jittering rows" />,
+  play: async ({ canvasElement }) => {
+    const scroller = region(canvasElement, "Jittering rows")
+    await opened(scroller, "row-199")
+    scroller.scrollTop -= 1200
+    scroller.dispatchEvent(new Event("scroll"))
+    await frame()
+    await frame()
+    await expectScreenDrawn(scroller)
+    await expect(updateLoops).toEqual([])
+  },
+}
