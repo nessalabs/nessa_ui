@@ -105,6 +105,12 @@ export interface VirtualStackHandle {
 }
 
 const fallbackEstimate = 120
+/**
+ * A row read again within this many pixels keeps its size. Far down a long
+ * list the browser's box reads round differently as the rows above move,
+ * and a size that changes on every read would lay the stack out forever.
+ */
+const sizeTolerance = 0.5
 /** Rows drawn from the end before there is a screen to draw for. */
 const tailRows = 24
 /** The most rows a selection keeps drawn between its two ends. */
@@ -344,7 +350,8 @@ export function VirtualStack<T>({
       const key = row.dataset.key
       if (key === undefined) continue
       const height = row.getBoundingClientRect().height / scale
-      if (measured.current.get(key) !== height) {
+      const known = measured.current.get(key)
+      if (known === undefined || Math.abs(known - height) >= sizeTolerance) {
         measured.current.set(key, height)
         changed = true
       }
