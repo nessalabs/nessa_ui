@@ -157,7 +157,8 @@
   .nessa-document-tool { display: inline-flex; align-items: center; justify-content: center; gap: 2px; block-size: 30px; inline-size: 30px;
     border: 0; border-radius: 8px; background: transparent; color: var(--muted-foreground); cursor: pointer;
     transition: background-color 150ms ease, color 150ms ease, transform 160ms cubic-bezier(.23,1,.32,1); }
-  .nessa-document-tool[data-wide] { inline-size: auto; padding-inline: 7px 5px; }
+  .nessa-document-tool[data-wide] { inline-size: auto; gap: 6px; padding-inline: 8px; font-size: var(--_nessa-font-size-2); font-weight: 500; }
+  .nessa-document-tool[data-wide]:has(> .nessa-document-tool-caret) { gap: 2px; padding-inline: 7px 5px; }
   .nessa-document-tool svg { inline-size: 16px; block-size: 16px; stroke-width: 1.75; }
   .nessa-document-tool .nessa-document-tool-caret { inline-size: 12px; block-size: 12px; opacity: .6; }
   .nessa-document-tool[aria-expanded="true"] { background: color-mix(in oklab, var(--foreground) 8%, transparent); color: var(--foreground); }
