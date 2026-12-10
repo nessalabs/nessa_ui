@@ -205,6 +205,64 @@ export const Plan: Story = {
   },
 };
 
+function trayPanel(canvasElement: HTMLElement) {
+  return canvasElement.querySelector<HTMLElement>("[data-slot=tray-panel]");
+}
+
+function trayPanelOpacity(canvasElement: HTMLElement) {
+  return Number(getComputedStyle(trayPanel(canvasElement)!).opacity);
+}
+
+export const Interrupted: Story = {
+  parameters: storyDocumentation(
+    "A panel turns around from wherever it is. Closing it while it opens fades it out from its current opacity, opening it while it fades out brings it back from there, and any number of quick clicks ends in the state of the last one.",
+  ),
+  render: (args, context) => (
+    <div
+      style={
+        {
+          "--nessa-motion-duration-normal": "4s",
+          "--nessa-motion-duration-fast": "4s",
+        } as React.CSSProperties
+      }
+    >
+      {Plan.render!(args, context)}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const pill = canvas.getByRole("button", { name: /Plan/ });
+    await userEvent.click(pill);
+    await waitFor(() => {
+      expect(trayPanelOpacity(canvasElement)).toBeGreaterThan(0.2);
+    });
+    const halfOpen = trayPanelOpacity(canvasElement);
+    await userEvent.click(pill);
+    await expect(trayPanel(canvasElement)).toHaveAttribute("data-state", "closing");
+    await expect(Math.abs(trayPanelOpacity(canvasElement) - halfOpen)).toBeLessThan(0.2);
+    await waitFor(() => {
+      expect(trayPanelOpacity(canvasElement)).toBeLessThan(halfOpen - 0.1);
+    });
+    const halfClosed = trayPanelOpacity(canvasElement);
+    await userEvent.click(pill);
+    await expect(trayPanel(canvasElement)).toHaveAttribute("data-state", "open");
+    await expect(Math.abs(trayPanelOpacity(canvasElement) - halfClosed)).toBeLessThan(0.2);
+    await waitForSettled(canvasElement, () => {
+      expect(canvas.getByRole("dialog", { name: "Plan" })).toBeVisible();
+      expect(getComputedStyle(trayPanel(canvasElement)!).opacity).toBe("1");
+    });
+    for (let click = 0; click < 4; click += 1) await userEvent.click(pill);
+    await waitForSettled(canvasElement, () => {
+      expect(canvas.getByRole("dialog", { name: "Plan" })).toBeVisible();
+    });
+    await userEvent.click(pill);
+    await waitForSettled(canvasElement, () => {
+      expect(trayPanel(canvasElement)).toBeNull();
+    });
+    await expect(pill).toHaveAttribute("aria-expanded", "false");
+  },
+};
+
 const failedPlan: PlanEntry[] = [
   { text: "List open issues across all repos", status: "done" },
   {

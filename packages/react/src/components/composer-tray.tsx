@@ -108,12 +108,33 @@ function anchorOf(document: Document, baseId: string, value: string) {
 const sameStack = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>) =>
   a.size === b.size && [...a].every(([value, order]) => b.get(value) === order)
 
-/** Calls `done` when `element`'s own animation ends or is cancelled (hidden
+interface ExitMotion {
+  readonly events: readonly ["animationend", "animationcancel"] | readonly ["transitionend", "transitioncancel"]
+  readonly running: (animation: Animation) => boolean
+  readonly ended: (event: Event) => boolean
+}
+
+const exitAnimation: ExitMotion = {
+  events: ["animationend", "animationcancel"],
+  running: (animation) =>
+    animation instanceof CSSAnimation && animation.animationName === "nessa-exit",
+  ended: (event) => (event as AnimationEvent).animationName === "nessa-exit",
+}
+
+const fadeTransition: ExitMotion = {
+  events: ["transitionend", "transitioncancel"],
+  running: (animation) =>
+    animation instanceof CSSTransition && animation.transitionProperty === "opacity",
+  ended: (event) => (event as TransitionEvent).propertyName === "opacity",
+}
+
+/** Calls `done` when `element`'s own exit motion ends or is cancelled (hidden
  * mid-fade), so a fade can never leave its state behind. */
-function useAnimationDone(
+function useExitDone(
   ref: React.RefObject<HTMLElement | null>,
   active: boolean,
   done: () => void,
+  motion: ExitMotion = exitAnimation,
 ) {
   const latest = React.useRef(done)
   React.useLayoutEffect(() => {
@@ -129,30 +150,24 @@ function useAnimationDone(
       settled = true
       finishWith()
     }
-    const finish = (event: Event) => {
-      if (event.target === element && (event as AnimationEvent).animationName === "nessa-exit")
-        settle()
-    }
     const exiting = () =>
       typeof element.getAnimations === "function" &&
       element
         .getAnimations()
-        .some(
-          (animation) =>
-            animation instanceof CSSAnimation && animation.animationName === "nessa-exit",
-        )
+        .some((animation) => animation.playState === "running" && motion.running(animation))
+    const finish = (event: Event) => {
+      if (event.target === element && motion.ended(event) && !exiting()) settle()
+    }
     const view = element.ownerDocument.defaultView
     const frame = view?.requestAnimationFrame(() => {
       if (!exiting()) settle()
     })
-    element.addEventListener("animationend", finish)
-    element.addEventListener("animationcancel", finish)
+    for (const type of motion.events) element.addEventListener(type, finish)
     return () => {
       if (frame !== undefined) view?.cancelAnimationFrame(frame)
-      element.removeEventListener("animationend", finish)
-      element.removeEventListener("animationcancel", finish)
+      for (const type of motion.events) element.removeEventListener(type, finish)
     }
-  }, [ref, active])
+  }, [ref, active, motion])
 }
 
 /** The pills in the row a person can move to: shown, staying, and enabled. */
@@ -602,7 +617,7 @@ function TrayPill({
   const order = stacked.get(value)
   const inStack = order !== undefined
   const gone = stillRemoved(removed, value, version)
-  useAnimationDone(itemRef, leaving && !gone, () => remove(value, version))
+  useExitDone(itemRef, leaving && !gone, () => remove(value, version))
 
   React.useEffect(() => {
     if (gone) closeIf(value)
@@ -812,7 +827,7 @@ function StackRow({
   const pending = React.useRef<(() => void) | null>(null)
   pending.current = leaving ? () => onRemove(version) : null
   React.useEffect(() => () => pending.current?.(), [])
-  useAnimationDone(ref, leaving, () => {
+  useExitDone(ref, leaving, () => {
     pending.current = null
     onRemove(version)
   })
@@ -940,7 +955,7 @@ function TrayPanel({
     panel.style.setProperty("--tray-panel-origin", `${Math.round(x)}px`)
   }, [shown, baseId, value, rootRef])
 
-  useAnimationDone(ref, !shown && leaving, () => setLeaving(false))
+  useExitDone(ref, !shown && leaving, () => setLeaving(false), fadeTransition)
 
   if (!shown && !leaving) return null
   return (
@@ -954,8 +969,10 @@ function TrayPanel({
       data-state={shown ? "open" : "closing"}
       inert={!shown}
       className={cn(
-        "absolute bottom-full left-0 z-20 mb-2 flex max-h-[min(26rem,60vh)] w-[min(27.5rem,100%)] origin-[var(--tray-panel-origin,1.5rem)_100%] flex-col rounded-xl border border-hairline bg-popover text-popover-foreground shadow-xl",
-        shown ? "animate-nessa-enter" : "pointer-events-none animate-nessa-exit",
+        "absolute bottom-full left-0 z-20 mb-2 flex max-h-[min(26rem,60vh)] w-[min(27.5rem,100%)] origin-[var(--tray-panel-origin,1.5rem)_100%] flex-col rounded-xl border border-hairline bg-popover text-popover-foreground shadow-xl transition-[opacity,scale] ease-(--nessa-motion-easing-standard)",
+        shown
+          ? "duration-(--nessa-motion-duration-normal) starting:scale-96 starting:opacity-0"
+          : "pointer-events-none scale-98 opacity-0 duration-(--nessa-motion-duration-fast)",
         className,
       )}
     >
