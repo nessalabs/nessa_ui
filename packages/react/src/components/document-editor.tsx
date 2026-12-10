@@ -11,11 +11,11 @@ import { LinkPlugin, useLink } from "@platejs/link/react"
 import { upsertLink } from "@platejs/link"
 import { ListPlugin, useTodoListElement, useTodoListElementState } from "@platejs/list/react"
 import { BulletedListRules, OrderedListRules, TaskListRules, getListAbove, indentList, outdentList, toggleList } from "@platejs/list"
-import { MarkdownPlugin, deserializeMd, serializeMd } from "@platejs/markdown"
-import type { NodeEntry } from "platejs"
+import { MarkdownPlugin, deserializeMd, markdownToAstProcessor, serializeMd } from "@platejs/markdown"
+import { TextApi, type NodeEntry, type Path, type Point } from "platejs"
 import {
-  Plate, PlateContent, PlateElement, ParagraphPlugin, createPlatePlugin, toPlatePlugin, useEditorReadOnly, usePlateEditor,
-  type PlateEditor, type PlateElementProps,
+  Plate, PlateContent, PlateElement, PlateLeaf, ParagraphPlugin, createPlatePlugin, toPlatePlugin, useEditorReadOnly, usePlateEditor,
+  type PlateEditor, type PlateElementProps, type PlateLeafProps,
 } from "platejs/react"
 import { Bold, ChevronDown, Strikethrough, ImagePlus, Italic, Link2, List, ListChecks, ListOrdered, Table2, Type, X } from "lucide-react"
 import remarkGfm from "remark-gfm"
@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils"
 import { MermaidDiagram } from "./mermaid-diagram"
 import { DocumentTableActions, documentTablePlugins, type DocumentTableAction } from "./document-editor/table"
 import { MAX_SPREADSHEET_CELLS, spreadsheetFragment } from "./document-editor/clipboard"
+import { alignTexts, shownToSource, sourceText, sourceToShown, type SourceNode, type SourceSpan, type SourceText } from "./document-editor/source-map"
 
 /** Returns a fresh editable insertion block. */
 const emptyParagraph = () => ({ type: "p", children: [{ text: "" }] })
@@ -82,6 +83,11 @@ function DocumentLink(props: PlateElementProps) {
     } catch { /* Invalid links render as plain text. */ }
   }
   return <PlateElement {...props} as={href ? "a" : "span"} attributes={{ ...props.attributes, ...link, href }} />
+}
+
+/** Renders inline code without spelling marks. */
+function DocumentInlineCode(props: PlateLeafProps) {
+  return <PlateLeaf {...props} as="code" attributes={{ ...props.attributes, spellCheck: false }} />
 }
 
 /** Renders prose blocks without adding an extra paragraph inside list items. */
@@ -175,10 +181,10 @@ function DocumentCode(props: PlateElementProps) {
   const chart = props.element.children.map(line => "children" in line && Array.isArray(line.children)
     ? line.children.map(leaf => typeof leaf.text === "string" ? leaf.text : "").join("") : "").join("\n")
   const custom = language && language !== "mermaid" ? renderCodeBlock?.(language, chart) : undefined
-  if (language !== "mermaid" && !custom && !source) return <PlateElement {...props} as="pre" className="nessa-document-code" />
+  if (language !== "mermaid" && !custom && !source) return <PlateElement {...props} as="pre" className="nessa-document-code" attributes={{ ...props.attributes, spellCheck: false }} />
   return <PlateElement {...props} as="figure" className="nessa-document-diagram">
     {!source && <div contentEditable={false}>{custom || <MermaidDiagram chart={chart} appearance="document" />}</div>}
-    <pre ref={sourceField} className="nessa-document-code" hidden={!source}>{props.children}</pre>
+    <pre ref={sourceField} className="nessa-document-code" spellCheck={false} hidden={!source}>{props.children}</pre>
     {!readOnly && <div contentEditable={false} className="nessa-document-diagram-controls" data-source-open={source || undefined}>
       <Button ref={sourceButton} type="button" size="24" variant={source ? "outline" : "plain"} onClick={() => {
         if (source) showPreview()
@@ -217,7 +223,7 @@ const documentList = ListPlugin.configure({
 const plugins = [
   CodeBlockPlugin.withComponent(DocumentCode), CodeLinePlugin,
   ParagraphPlugin.withComponent(DocumentParagraph), IndentPlugin, documentList, LinkPlugin.withComponent(DocumentLink),
-  H1Plugin.withComponent(DocumentTitle), H2Plugin, H3Plugin, H4Plugin, H5Plugin, H6Plugin, BlockquotePlugin, BoldPlugin, ItalicPlugin, StrikethroughPlugin, CodePlugin,
+  H1Plugin.withComponent(DocumentTitle), H2Plugin, H3Plugin, H4Plugin, H5Plugin, H6Plugin, BlockquotePlugin, BoldPlugin, ItalicPlugin, StrikethroughPlugin, CodePlugin.withComponent(DocumentInlineCode),
   createPlatePlugin({ key: "img", node: { isElement: true, isVoid: true, component: DocumentImage } }),
   toPlatePlugin(MarkdownPlugin).configure({ options: { remarkPlugins: [remarkGfm] } }),
   ...documentTablePlugins,
@@ -232,6 +238,10 @@ export interface DocumentEditorHandle {
   getSelectedText(): string
   /** Focuses the editor at its current selection. */
   focus(): void
+  /** Returns the UTF-8 byte range of the loaded Markdown that wrote the selected text, while the document is unchanged since it loaded. */
+  getSelectionSource(): SourceSpan | undefined
+  /** Returns the DOM range showing a UTF-8 byte range of the loaded Markdown, while the document is unchanged since it loaded. */
+  getSourceRange(span: SourceSpan): Range | undefined
 }
 
 export interface DocumentEditorProps {
@@ -247,6 +257,8 @@ export interface DocumentEditorProps {
   renderCodeBlock?: (language: string, source: string) => React.ReactNode
   /** Host actions placed at the end of the formatting toolbar. */
   toolbarEnd?: React.ReactNode
+  /** Opens a link on click when reading, or on Command- or Control-click when editing, instead of navigating the page. */
+  onOpenLink?: (href: string) => void
   readOnly?: boolean
   label?: string
   placeholder?: string
@@ -256,7 +268,7 @@ export interface DocumentEditorProps {
 
 /** Edits Markdown with Plate and exposes document content independently of product persistence. */
 export function DocumentEditor({
-  defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, toolbarEnd, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
+  defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, toolbarEnd, onOpenLink, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
 }: DocumentEditorProps) {
   const [initialMarkdown, setInitialMarkdown] = React.useState(defaultMarkdown)
   const [revision, setRevision] = React.useState(0)
@@ -267,6 +279,8 @@ export function DocumentEditor({
       return value.length ? value : [emptyParagraph()]
     },
   }, [revision])
+  const loaded = React.useMemo(() => ({ markdown: initialMarkdown, serialized: serializeMd(editor) }), [editor, initialMarkdown])
+  const sourceMap = React.useRef<{ value: PlateEditor["children"]; map?: SourceMapping }>(undefined)
   const [pasteNotice, setPasteNotice] = React.useState("")
   const [panel, setPanel] = React.useState<"text" | "table">()
   const [link, setLink] = React.useState<{ url: string; editing: boolean; selection: PlateEditor["selection"] }>()
@@ -286,8 +300,17 @@ export function DocumentEditor({
     if (markdownTimer.current === undefined) return
     clearTimeout(markdownTimer.current)
     markdownTimer.current = undefined
-    markdownCallback.current?.(serializeMd(editor))
-  }, [editor])
+    markdownCallback.current?.(currentMarkdown(editor, loaded))
+  }, [editor, loaded])
+
+  /** Maps the shown text to the loaded Markdown, or answers undefined once the document has changed. */
+  function mapping() {
+    if (sourceMap.current?.value !== editor.children) {
+      const unchanged = serializeMd(editor) === loaded.serialized
+      sourceMap.current = { value: editor.children, map: unchanged ? buildMapping(editor, loaded.markdown) : undefined }
+    }
+    return sourceMap.current.map
+  }
 
   function queueMarkdownChange() {
     clearTimeout(markdownTimer.current)
@@ -296,7 +319,7 @@ export function DocumentEditor({
   const instance = React.useId()
 
   React.useImperativeHandle(ref, () => ({
-    getMarkdown: () => serializeMd(editor),
+    getMarkdown: () => currentMarkdown(editor, loaded),
     replaceMarkdown: markdown => {
       setLink(undefined)
       setPanel(undefined)
@@ -309,7 +332,23 @@ export function DocumentEditor({
     },
     getSelectedText: () => editor.selection && !editor.api.isCollapsed() ? editor.api.string(editor.selection) : "",
     focus: () => editor.tf.focus(),
-  }), [editor])
+    getSelectionSource: () => {
+      const selection = editor.selection
+      const map = selection && !editor.api.isCollapsed() ? mapping() : undefined
+      if (!selection || !map) return undefined
+      const [start, end] = editor.api.edges(selection)
+      const from = map.indexOf(start)
+      const to = map.indexOf(end)
+      return from === undefined || to === undefined ? undefined : shownToSource(loaded.markdown, map.source, map.shownToSource, from, to)
+    },
+    getSourceRange: span => {
+      const map = mapping()
+      const shown = map && sourceToShown(loaded.markdown, map.source, map.sourceToShown, span)
+      const anchor = shown && map.pointAt(shown.start, false)
+      const focus = shown && map.pointAt(shown.end, true)
+      return anchor && focus ? editor.api.toDOMRange({ anchor, focus }) : undefined
+    },
+  }), [editor, loaded])
   React.useEffect(() => () => {
     for (const reader of imageReaders.current) reader.abort()
     flushMarkdown()
@@ -395,6 +434,14 @@ export function DocumentEditor({
 
   return <DocumentSlots.Provider value={{ afterTitle, renderCodeBlock }}><DocumentTableActions.Provider value={getTableActions}><Plate editor={editor} readOnly={readOnly} onValueChange={onMarkdownChange ? queueMarkdownChange : undefined}>
     <section className={cn("nessa-document-editor", className)}
+      onClickCapture={event => {
+        const link = (event.target as Element).closest?.(".nessa-document-content a[href]")
+        const href = link?.getAttribute("href")
+        if (!onOpenLink || !href || event.button !== 0 || !readOnly && !event.metaKey && !event.ctrlKey) return
+        event.preventDefault()
+        event.stopPropagation()
+        onOpenLink(href)
+      }}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) flushMarkdown()
       }}
@@ -500,4 +547,45 @@ export function DocumentEditor({
   </Plate></DocumentTableActions.Provider></DocumentSlots.Provider>
 }
 
-export type { DocumentTableAction }
+export type { DocumentTableAction, SourceSpan }
+
+/** Returns the loaded Markdown byte for byte while the document still serializes as it did on load. */
+function currentMarkdown(editor: PlateEditor, loaded: { markdown: string; serialized: string }) {
+  const markdown = serializeMd(editor)
+  return markdown === loaded.serialized ? loaded.markdown : markdown
+}
+
+interface SourceMapping {
+  source: SourceText
+  shownToSource: Int32Array
+  sourceToShown: Int32Array
+  indexOf(point: Point): number | undefined
+  pointAt(index: number, end: boolean): Point | undefined
+}
+
+/** Pairs every shown character with the Markdown character that wrote it. */
+function buildMapping(editor: PlateEditor, markdown: string): SourceMapping {
+  const leaves: { path: Path; start: number; length: number }[] = []
+  const starts = new Map<string, number>()
+  let shown = ""
+  for (const [node, path] of editor.api.nodes({ at: [], match: node => TextApi.isText(node) })) {
+    const text = TextApi.isText(node) ? node.text : ""
+    starts.set(path.join(","), shown.length)
+    leaves.push({ path, start: shown.length, length: text.length })
+    shown += text
+  }
+  const source = sourceText(markdownToAstProcessor(editor, markdown) as SourceNode, markdown)
+  const { leftToRight, rightToLeft } = alignTexts(shown, source.text)
+  return {
+    source, shownToSource: leftToRight, sourceToShown: rightToLeft,
+    indexOf: point => {
+      const start = starts.get(point.path.join(","))
+      return start === undefined ? undefined : start + point.offset
+    },
+    pointAt: (index, end) => {
+      let leaf = leaves[0]
+      for (const next of leaves) if (end ? next.start < index : next.start <= index) leaf = next
+      return leaf && { path: leaf.path, offset: Math.min(leaf.length, Math.max(0, index - leaf.start)) }
+    },
+  }
+}

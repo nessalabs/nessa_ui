@@ -221,7 +221,7 @@ function DocumentTable(props: PlateElementProps) {
         const label = first?.textContent?.replaceAll("\uFEFF", "").trim() || (axis === "column" ? `Column ${source + 1}` : `Row ${source + 1}`)
         dragOrigin.current = { x: event.clientX, y: event.clientY }
         dragRef.current = { axis, source, destination: source, line: -1, label, x: event.clientX, y: event.clientY }
-        event.currentTarget.setPointerCapture(event.pointerId)
+        try { event.currentTarget.setPointerCapture(event.pointerId) } catch { return }
       }}
       onPointerMove={event => {
         const state = dragRef.current

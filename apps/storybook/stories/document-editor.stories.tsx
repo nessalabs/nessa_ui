@@ -127,3 +127,206 @@ export const MarkdownUpdates: Story = {
     await expect(canvas.getByLabelText("Callback count")).toHaveTextContent("1")
   },
 }
+
+const unusual = "Intro 😀 with __bold words__, *soft* text and \\*stars\\* &amp; more.\n\n* one\n+ two\n\n```js\nconst value = 1\n```\n"
+
+/** Shows the Markdown the handle reads, the source bytes of the selection, and the text a source range shows. */
+function SourceExample({ readOnly }: { readOnly: boolean }) {
+  const ref = React.useRef<DocumentEditorHandle>(null)
+  const [read, setRead] = React.useState("")
+  const [selection, setSelection] = React.useState("")
+  const [shown, setShown] = React.useState("")
+  return <>
+    <DocumentEditor ref={ref} defaultMarkdown={unusual} readOnly={readOnly} />
+    <Button type="button" onClick={() => setRead(ref.current?.getMarkdown() ?? "")}>Read Markdown</Button>
+    <Button type="button" onMouseDown={event => event.preventDefault()} onClick={() => {
+      const span = ref.current?.getSelectionSource()
+      setSelection(span ? JSON.stringify(span) : "none")
+      setShown(span ? ref.current?.getSourceRange(span)?.toString() ?? "none" : "none")
+    }}>Read selection</Button>
+    <output aria-label="Markdown">{read}</output>
+    <output aria-label="Selection source">{selection}</output>
+    <output aria-label="Source range text">{shown}</output>
+  </>
+}
+
+/** Selects the first occurrence of a text inside the editor content, across text nodes. */
+async function selectText(content: HTMLElement, text: string) {
+  const walker = content.ownerDocument.createTreeWalker(content, NodeFilter.SHOW_TEXT, {
+    acceptNode: node => node.parentElement?.closest("[data-slate-string]") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
+  })
+  const pieces: { node: Node; start: number }[] = []
+  let joined = ""
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    pieces.push({ node, start: joined.length })
+    joined += node.textContent ?? ""
+  }
+  const index = joined.indexOf(text)
+  if (index < 0) throw new Error(`No text ${text}`)
+  const at = (offset: number, end: boolean) => {
+    const piece = pieces.filter(piece => end ? piece.start < offset : piece.start <= offset).at(-1)!
+    return [piece.node, offset - piece.start] as const
+  }
+  const range = content.ownerDocument.createRange()
+  range.setStart(...at(index, false))
+  range.setEnd(...at(index + text.length, true))
+  const selection = content.ownerDocument.getSelection()
+  selection?.removeAllRanges()
+  selection?.addRange(range)
+  await React.act(async () => { content.ownerDocument.dispatchEvent(new Event("selectionchange")) })
+}
+
+export const UnchangedMarkdown: Story = {
+  parameters: storyDocumentation("Until the document changes, getMarkdown and onMarkdownChange answer the loaded Markdown byte for byte, so opening and closing a document never rewrites it. An edit that is undone returns to the loaded bytes too."),
+  render: () => <SourceExample readOnly={false} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const editor = await canvas.findByRole("textbox", { name: "Document text" })
+    const read = canvas.getByRole("button", { name: "Read Markdown" })
+    const output = canvas.getByLabelText("Markdown")
+    await userEvent.click(read)
+    await expect(output.textContent).toBe(unusual)
+    editor.focus()
+    await selectText(editor, "Intro")
+    editor.ownerDocument.getSelection()?.collapseToStart()
+    await React.act(async () => { editor.ownerDocument.dispatchEvent(new Event("selectionchange")) })
+    await userEvent.keyboard("X")
+    await waitFor(() => expect(editor).toHaveTextContent("XIntro"))
+    await userEvent.click(read)
+    await expect(output.textContent).not.toBe(unusual)
+    editor.focus()
+    await selectText(editor, "XIntro")
+    editor.ownerDocument.getSelection()?.collapse(editor.ownerDocument.getSelection()!.anchorNode, 1)
+    await React.act(async () => { editor.ownerDocument.dispatchEvent(new Event("selectionchange")) })
+    await React.act(async () => { editor.dispatchEvent(new InputEvent("beforeinput", { inputType: "deleteContentBackward", bubbles: true, cancelable: true })) })
+    await waitFor(() => expect(editor).not.toHaveTextContent("XIntro"))
+    await userEvent.click(read)
+    await expect(output.textContent).toBe(unusual)
+  },
+}
+
+export const SelectionSource: Story = {
+  parameters: storyDocumentation("getSelectionSource answers the UTF-8 byte range of the loaded Markdown that wrote the selected text, through emphasis, escapes, and character references. getSourceRange turns such a range back into a DOM range, for highlighting a stored anchor. Both answer undefined once the document has changed."),
+  render: () => <SourceExample readOnly />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByText("bold words")
+    const editor = canvasElement.querySelector<HTMLElement>("[data-slate-editor]")!
+    const bytes = new TextEncoder().encode(unusual)
+    const decoder = new TextDecoder()
+    for (const [text, written] of [["bold words", "bold words"], ["with bold words, soft", "with __bold words__, *soft"], ["*stars* & more", "\\*stars\\* &amp; more"], ["const value", "const value"]]) {
+      await selectText(editor, text)
+      await waitFor(async () => {
+        await userEvent.click(canvas.getByRole("button", { name: "Read selection" }))
+        const span = JSON.parse(canvas.getByLabelText("Selection source").textContent ?? "null")
+        await expect(decoder.decode(bytes.slice(span.start, span.end))).toBe(written)
+      })
+      await expect(canvas.getByLabelText("Source range text")).toHaveTextContent(text)
+    }
+  },
+}
+
+export const OpenLinks: Story = {
+  args: { defaultMarkdown: "Read the [launch checklist](https://example.com/launch) and the [capacity planner](https://example.com/capacity).\n" },
+  parameters: storyDocumentation("Give onOpenLink to open links through the host. A reader opens a link with a click; while editing, a click places the caret and Command- or Control-click opens the link."),
+  render: function OpenLinksExample(args) {
+    const [opened, setOpened] = React.useState<string[]>([])
+    const [readOnly, setReadOnly] = React.useState(true)
+    return <>
+      <Button type="button" onClick={() => setReadOnly(!readOnly)}>{readOnly ? "Edit" : "Done"}</Button>
+      <DocumentEditor {...args} readOnly={readOnly} onOpenLink={href => setOpened(current => [...current, href])} />
+      <output aria-label="Opened links">{opened.join(" ")}</output>
+    </>
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const opened = canvas.getByLabelText("Opened links")
+    await userEvent.click(await canvas.findByRole("link", { name: "capacity planner" }))
+    await expect(opened).toHaveTextContent("https://example.com/capacity")
+    await userEvent.click(canvas.getByRole("button", { name: "Edit" }))
+    await userEvent.click(canvas.getByRole("link", { name: "launch checklist" }))
+    await expect(opened).not.toHaveTextContent("https://example.com/launch")
+    await fireEvent.click(canvas.getByRole("link", { name: "launch checklist" }), { button: 0, ctrlKey: true })
+    await expect(opened).toHaveTextContent("https://example.com/launch")
+  },
+}
+
+export const CodeSpelling: Story = {
+  args: { defaultMarkdown: "Run `pnpm valdate` first.\n\n```sh\npnpm instal --frozn-lockfile\n```\n" },
+  parameters: storyDocumentation("Code is never checked for spelling: inline code and code blocks turn spellcheck off while prose keeps it."),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const inline = await canvas.findByText("pnpm valdate")
+    await expect(inline.closest("[spellcheck=false]")).not.toBeNull()
+    await expect(canvasElement.querySelector("pre")).toHaveAttribute("spellcheck", "false")
+    await expect(canvas.getByText("first.", { exact: false }).closest("[spellcheck=false]")).toBeNull()
+  },
+}
+
+/** Dispatches one pointer event at a client point. */
+function point(target: Element, type: string, x: number, y: number) {
+  target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, buttons: type === "pointerup" ? 0 : 1, clientX: x, clientY: y, pointerId: 1 }))
+}
+
+/** Returns the client center of an element. */
+function center(element: Element) {
+  const rect = element.getBoundingClientRect()
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+}
+
+export const TableRowDrag: Story = {
+  args: { defaultMarkdown: markdown },
+  parameters: storyDocumentation("Dragging a row handle lifts the row, shows its first cell beside the pointer, and draws the drop line on the side of the row under the pointer; releasing puts the row where that line was."),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const table = await canvas.findByRole("table")
+    const rows = () => Array.from(table.querySelectorAll("tbody tr"), row => row.querySelector("td")?.textContent?.replaceAll("﻿", "").trim())
+    await expect(rows()).toEqual(["Confirm pilot teams", "Prepare onboarding", "Run the kickoff", "Review pilot feedback"])
+    const source = within(table).getByText("Confirm pilot teams")
+    await fireEvent.pointerMove(source, { clientX: center(source).x, clientY: center(source).y })
+    const handle = await canvas.findByRole("button", { name: "Row actions" })
+    const start = center(handle)
+    const target = center(within(table).getByText("Run the kickoff"))
+    point(handle, "pointerdown", start.x, start.y)
+    point(handle, "pointermove", start.x, target.y)
+    point(handle, "pointermove", start.x, target.y)
+    await waitFor(() => expect(canvasElement.querySelector(".nessa-document-table-line")).not.toBeNull())
+    await expect(canvasElement.querySelector(".nessa-document-table-label")).toHaveTextContent("Confirm pilot teams")
+    const line = canvasElement.querySelector(".nessa-document-table-line")!.getBoundingClientRect()
+    const under = within(table).getByText("Run the kickoff").closest("tr")!.getBoundingClientRect()
+    await expect(Math.abs(line.top + line.height / 2 - under.bottom)).toBeLessThan(2)
+    point(handle, "pointerup", start.x, target.y)
+    await waitFor(() => expect(rows()).toEqual(["Prepare onboarding", "Run the kickoff", "Confirm pilot teams", "Review pilot feedback"]))
+    await expect(table.querySelector("[data-document-dragging]")).toBeNull()
+  },
+}
+
+export const TableMenuPlacement: Story = {
+  args: { defaultMarkdown: markdown },
+  parameters: storyDocumentation("The table menu opens beside the pointer, above it when the window has no room below, and closes when the page scrolls."),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const [cell] = await canvas.findAllByRole("cell")
+    const view = canvasElement.ownerDocument.defaultView!
+    const y = view.innerHeight - 12
+    await fireEvent.contextMenu(cell, { button: 2, clientX: 120, clientY: y })
+    const menu = await canvas.findByRole("group", { name: "Table actions" })
+    await waitFor(() => expect(menu).toBeVisible())
+    const box = menu.getBoundingClientRect()
+    await expect(box.bottom).toBeLessThanOrEqual(y)
+    await expect(box.top).toBeGreaterThanOrEqual(8)
+    await React.act(async () => { canvasElement.ownerDocument.dispatchEvent(new Event("scroll")) })
+    await waitFor(() => expect(canvas.queryByRole("group", { name: "Table actions" })).toBeNull())
+  },
+}
+
+export const HostToolbarActions: Story = {
+  args: { defaultMarkdown: markdown },
+  parameters: storyDocumentation("toolbarEnd places host actions after the formatting tools, separated by space rather than a line."),
+  render: args => <DocumentEditor {...args} toolbarEnd={<button type="button" className="nessa-document-tool" data-wide="" aria-label="Ask agent">Ask agent</button>} />,
+  play: async ({ canvasElement }) => {
+    const toolbar = await within(canvasElement).findByRole("group", { name: "Document formatting" })
+    await expect(within(toolbar).getByRole("button", { name: "Ask agent" })).toBeVisible()
+    await expect(toolbar.lastElementChild?.previousElementSibling).toHaveTextContent("Ask agent")
+  },
+}

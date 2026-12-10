@@ -160,11 +160,12 @@
   .nessa-document-tool[data-wide] { inline-size: auto; padding-inline: 7px 5px; }
   .nessa-document-tool svg { inline-size: 16px; block-size: 16px; stroke-width: 1.75; }
   .nessa-document-tool .nessa-document-tool-caret { inline-size: 12px; block-size: 12px; opacity: .6; }
-  .nessa-document-tool:hover, .nessa-document-tool[aria-expanded="true"] { background: color-mix(in oklab, var(--foreground) 8%, transparent); color: var(--foreground); }
-  .nessa-document-tool:active { transform: scale(.94); }
+  .nessa-document-tool[aria-expanded="true"] { background: color-mix(in oklab, var(--foreground) 8%, transparent); color: var(--foreground); }
+  @media (hover: hover) and (pointer: fine) { .nessa-document-tool:hover { background: color-mix(in oklab, var(--foreground) 8%, transparent); color: var(--foreground); } }
+  .nessa-document-tool:active { transform: scale(.96); }
   .nessa-document-tool:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-  .nessa-document-tool-gap { inline-size: 1px; block-size: 16px; margin-inline: 4px; background: var(--hairline); }
-  .nessa-document-popover-rule { block-size: 1px; margin: 4px 6px; background: var(--hairline); }
+  .nessa-document-tool-gap { inline-size: 8px; }
+  .nessa-document-popover-rule { block-size: 6px; }
   .nessa-document-popover > button { justify-content: flex-start; font-weight: 400; }
   .nessa-document-toolbar[data-idle]:not(:focus-within):not(:hover) { opacity: 0; pointer-events: none; }
   .nessa-document-popover { position: absolute; z-index: 3; bottom: calc(100% + calc(var(--spacing) * 2)); inset-inline-start: 0; display: grid; min-inline-size: 12rem; padding: calc(var(--spacing) * 1); }
@@ -192,7 +193,7 @@
   .nessa-document-table td > p, .nessa-document-table th > p { margin: 0; }
   .nessa-document-table [data-table-cell-selected] { background: color-mix(in srgb, var(--nessa-chart-series-1-strong) 24%, var(--card)); }
   .nessa-document-table :is(td,th)[data-document-dragging] { opacity: .4; background: color-mix(in srgb, var(--nessa-chart-series-1-strong) 14%, transparent); }
-  [data-document-grabbing], [data-document-grabbing] * { cursor: grabbing !important; }
+  :where([data-document-grabbing]), :where([data-document-grabbing]) :is(.nessa-document-content, .nessa-document-table-handle) { cursor: grabbing; }
   .nessa-document-table [data-table-selecting] ::selection { background: transparent; color: inherit; }
   .nessa-document-table:has([data-table-selecting]) .nessa-document-table-controls { visibility: hidden; }
   .nessa-document-table-controls { position: absolute; inset: 0; pointer-events: none; }
@@ -214,7 +215,7 @@
   .nessa-document-table-label { max-inline-size: 180px; padding: 2px 8px; border-radius: 6px; font-size: var(--_nessa-font-size-1); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .nessa-document-table-menu { display: grid; min-inline-size: 172px; max-block-size: min(345px,48vh); overflow: auto; padding: 4px; }
   .nessa-document-menu-label { padding: 3px 7px; color: var(--muted-foreground); font-size: var(--_nessa-font-size-1); }
-  .nessa-document-menu-label:not(:first-child) { border-block-start: 1px solid var(--border); margin-block-start: 4px; }
+  .nessa-document-menu-label:not(:first-child) { margin-block-start: 6px; }
   .nessa-document-table-menu button { display: flex; align-items: center; gap: 7px; text-align: start; padding: 3px 7px; min-height: 27px; font-size: var(--_nessa-font-size-2); }
   .nessa-document-table-menu button:not(:disabled):is(:hover,:focus-visible) { background: var(--accent); }
   .nessa-document-table-menu button[data-danger] { color: var(--destructive); }
@@ -235,7 +236,7 @@
   .nessa-document-review-header button { width: 30px; height: 30px; }
   .nessa-document-review-body { block-size: var(--nessa-document-review-height, clamp(465px, 80vw, 620px)); }
   .nessa-document-review-page { position: relative; block-size: 100%; overflow: auto; scrollbar-width: thin; }
-  .nessa-document-code { white-space: pre-wrap; background: var(--muted); border: 1px solid var(--border); padding: 9px 12px; border-radius: var(--radius); }
+  .nessa-document-code { white-space: pre-wrap; background: var(--muted); padding: 9px 12px; border-radius: var(--radius); }
   .nessa-document-diagram { margin-block-start: 12px; }
   .nessa-document-diagram-controls {
     display: flex; justify-content: flex-end; margin-block-start: var(--spacing);
