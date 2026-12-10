@@ -195,6 +195,9 @@ export const UnchangedMarkdown: Story = {
     await waitFor(() => expect(editor).toHaveTextContent("XIntro"))
     await userEvent.click(read)
     await expect(output.textContent).not.toBe(unusual)
+    await selectText(editor, "bold words")
+    await userEvent.click(canvas.getByRole("button", { name: "Read selection" }))
+    await expect(canvas.getByLabelText("Selection source")).toHaveTextContent("none")
     editor.focus()
     await selectText(editor, "XIntro")
     editor.ownerDocument.getSelection()?.collapse(editor.ownerDocument.getSelection()!.anchorNode, 1)
@@ -222,7 +225,7 @@ export const SelectionSource: Story = {
         const span = JSON.parse(canvas.getByLabelText("Selection source").textContent ?? "null")
         await expect(decoder.decode(bytes.slice(span.start, span.end))).toBe(written)
       })
-      await expect(canvas.getByLabelText("Source range text")).toHaveTextContent(text)
+      await expect(canvas.getByLabelText("Source range text").textContent).toBe(text)
     }
   },
 }
@@ -346,6 +349,11 @@ export const TableMenuPlacement: Story = {
     const box = menu.getBoundingClientRect()
     await expect(box.bottom).toBeLessThanOrEqual(y)
     await expect(box.top).toBeGreaterThanOrEqual(8)
+    const beside = canvasElement.ownerDocument.createElement("div")
+    canvasElement.append(beside)
+    await React.act(async () => { beside.dispatchEvent(new Event("scroll")) })
+    await expect(canvas.getByRole("group", { name: "Table actions" })).toBeVisible()
+    beside.remove()
     await React.act(async () => { canvasElement.ownerDocument.dispatchEvent(new Event("scroll")) })
     await waitFor(() => expect(canvas.queryByRole("group", { name: "Table actions" })).toBeNull())
   },
@@ -359,5 +367,19 @@ export const HostToolbarActions: Story = {
     const toolbar = await within(canvasElement).findByRole("group", { name: "Document formatting" })
     await expect(within(toolbar).getByRole("button", { name: "Ask agent" })).toBeVisible()
     await expect(toolbar.lastElementChild?.previousElementSibling).toHaveTextContent("Ask agent")
+  },
+}
+
+export const NarrowToolbar: Story = {
+  args: { defaultMarkdown: "# Narrow\n\nA document in a narrow pane.\n" },
+  parameters: storyDocumentation("In a narrow pane the toolbar wraps its tools onto a second row instead of running past the pane."),
+  render: args => <div style={{ inlineSize: 240 }} data-testid="pane"><DocumentEditor {...args} toolbarEnd={<DocumentToolButton wide label="Ask agent"><Sparkle />Ask agent</DocumentToolButton>} /></div>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const toolbar = await canvas.findByRole("group", { name: "Document formatting" })
+    const pane = canvas.getByTestId("pane").getBoundingClientRect()
+    const box = toolbar.getBoundingClientRect()
+    await expect(box.left).toBeGreaterThanOrEqual(pane.left - 1)
+    await expect(box.right).toBeLessThanOrEqual(pane.right + 1)
   },
 }

@@ -7,6 +7,7 @@ import { BaseListPlugin } from "@platejs/list"
 import { MarkdownPlugin, deserializeMd, markdownToAstProcessor } from "@platejs/markdown"
 import { BaseTablePlugin } from "@platejs/table"
 import { TextApi, createSlateEditor } from "platejs"
+import { decodeNamedCharacterReference } from "decode-named-character-reference"
 import remarkGfm from "remark-gfm"
 import { alignTexts, byteOffset, sourceMapping, shownToSource, sourceText, sourceToShown, unitIndex, type SourceNode } from "./source-map"
 
@@ -17,15 +18,31 @@ const documents = [
   "* item one\n+ item two\n\n1) first\n\n```js\nconst a = 1\n  indented()\n```\n\n    indented code\n\n<div>html</div>\n",
   "Text with emoji 😀 é and [link](https://a.b \"t\") ![alt](x.png).\n\n| a | b |\n|:-|-:|\n| x \\| y | z |\n",
   "> quoted **bold _nested_** ~~gone~~\n\n- [x] done\n- [ ] open\n",
+  "&lpar;x) and (y) &ast;not em&ast; &lowbar;x&lowbar; &num;1 a&Tab;b &#9999999; &#x110000; &#xD800; &#0; &AMP; &notin; done\n",
 ]
 
-/** Decodes the source a parsed character was written with. */
+/** Decodes the source a parsed character was written with, as the parser does. */
 function decode(written: string) {
   if (written.length === 2 && written[0] === "\\") return written[1]
-  const entity = /^&(?:#(\d+)|#x([\da-f]+)|(amp|copy));$/i.exec(written)
-  if (!entity) return written
-  if (entity[3]) return entity[3] === "amp" ? "&" : "©"
-  return String.fromCodePoint(entity[1] ? Number(entity[1]) : parseInt(entity[2], 16))
+  const numeric = /^&#(?:(\d+)|[xX]([\da-fA-F]+));$/.exec(written)
+  if (numeric) {
+    const code = numeric[1] ? Number(numeric[1]) : parseInt(numeric[2], 16)
+    return String.fromCodePoint(code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? code : 0xfffd)
+  }
+  const named = /^&([a-zA-Z][a-zA-Z0-9]*);$/.exec(written)
+  return named ? decodeNamedCharacterReference(named[1]) || written : written
+}
+
+/** Lists the parsed text the way sourceText lists it, from the parser alone. */
+function collect(node: SourceNode): string {
+  if (node.type === "break") return "\n"
+  if (node.type === "html") {
+    const value = node.value ?? ""
+    const comment = /^<!--([\s\S]*?)-->$/.exec(value)
+    return /^<br\s*\/?>$/i.test(value) ? "\n" : comment ? `{/*${comment[1]}*/}` : value
+  }
+  if (["text", "inlineCode", "code", "inlineMath", "math"].includes(node.type)) return node.type === "text" ? node.value ?? "" : (node.value ?? "").replaceAll("\n", "")
+  return (node.children ?? []).map(collect).join("")
 }
 
 test("every listed character is written by its source slice", () => {
@@ -33,6 +50,7 @@ test("every listed character is written by its source slice", () => {
     const map = sourceText(markdownToAstProcessor(editor, markdown) as SourceNode, markdown)
     assert.equal(map.text.length, map.at.length)
     assert.equal(map.text.length, map.until.length)
+    assert.equal(map.text, collect(markdownToAstProcessor(editor, markdown) as SourceNode), "every parsed character is listed")
     for (let index = 0; index < map.text.length; index++) {
       const char = map.text.codePointAt(index)!
       const shown = String.fromCodePoint(char)

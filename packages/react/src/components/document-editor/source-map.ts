@@ -1,3 +1,5 @@
+import { decodeNamedCharacterReference } from "decode-named-character-reference"
+
 export interface SourceNode {
   type: string
   value?: string
@@ -82,16 +84,13 @@ function locate(source: string, char: string, from: number, to: number): { index
   return undefined
 }
 
-const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: "\u00a0", AMP: "&", LT: "<", GT: ">", QUOT: "\"" }
-
-/** Tests whether a character reference stands for the parsed character. */
+/** Decodes a character reference exactly as the Markdown parser does, invalid code points becoming U+FFFD. */
 function decodes(entity: string, char: string) {
   const body = entity.slice(1, -1)
-  if (body[0] === "#") {
-    const code = body[1] === "x" || body[1] === "X" ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10)
-    return String.fromCodePoint(code || 0xfffd) === char
-  }
-  return body in named ? named[body] === char : !/[\x00-\x7f]/.test(char)
+  if (body[0] !== "#") return decodeNamedCharacterReference(body) === char
+  const code = body[1] === "x" || body[1] === "X" ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10)
+  const valid = code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
+  return String.fromCodePoint(valid ? code : 0xfffd) === char
 }
 
 /** Pairs the characters two texts share, in order, so each side can find its partner. */
@@ -108,12 +107,12 @@ export function alignTexts(left: string, right: string, limit = 1024): { leftToR
   }
   const a = left.slice(head, left.length - tail)
   const b = right.slice(head, right.length - tail)
-  for (const [l, r] of commonPairs(a, b, limit) ?? resyncPairs(a, b, limit)) pair(head + l, head + r)
+  for (const [l, r] of commonPairs(a, b, limit) ?? resyncPairs(a, b, 64)) pair(head + l, head + r)
   return { leftToRight, rightToLeft }
 }
 
-/** Pairs equal stretches in order, skipping past each difference to the nearest place both texts agree again; used when the differences are too many to diff. */
-function resyncPairs(a: string, b: string, limit: number): [number, number][] {
+/** Pairs equal stretches in order, skipping past each difference to the nearest place within the window where both texts agree again; used when the differences are too many to diff. */
+function resyncPairs(a: string, b: string, window: number): [number, number][] {
   const pairs: [number, number][] = []
   const run = 4
   const agree = (x: number, y: number) => {
@@ -128,12 +127,12 @@ function resyncPairs(a: string, b: string, limit: number): [number, number][] {
   while (x < a.length && y < b.length) {
     if (a[x] === b[y]) { pairs.push([x++, y++]); continue }
     let next: [number, number] | undefined
-    for (let distance = 1; distance <= 2 * limit && !next; distance++) {
-      for (let skipA = Math.max(0, distance - limit); skipA <= Math.min(distance, limit) && !next; skipA++) {
+    for (let distance = 1; distance <= 2 * window && !next; distance++) {
+      for (let skipA = Math.max(0, distance - window); skipA <= Math.min(distance, window) && !next; skipA++) {
         if (agree(x + skipA, y + distance - skipA)) next = [x + skipA, y + distance - skipA]
       }
     }
-    if (!next) break
+    if (!next) { x++; y++; continue }
     x = next[0]
     y = next[1]
   }

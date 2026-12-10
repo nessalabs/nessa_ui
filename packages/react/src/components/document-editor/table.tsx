@@ -155,7 +155,10 @@ function DocumentTable(props: PlateElementProps) {
     const dismiss = (event: PointerEvent) => {
       if (!menuRef.current?.contains(event.target as Node)) setMenu(undefined)
     }
-    const close = (event: Event) => { if (!menuRef.current?.contains(event.target as Node)) setMenu(undefined) }
+    const close = (event: Event) => {
+      const target = event.target as Node
+      if (target === tableRef.current?.ownerDocument || target.contains?.(tableRef.current)) setMenu(undefined)
+    }
     const owner = tableRef.current?.ownerDocument
     owner?.addEventListener("pointerdown", dismiss, true)
     owner?.addEventListener("scroll", close, true)

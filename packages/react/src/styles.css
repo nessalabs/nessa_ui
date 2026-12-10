@@ -151,7 +151,7 @@
     background: var(--popover); color: var(--popover-foreground);
     border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-md);
   }
-  .nessa-document-toolbar { pointer-events: auto; display: flex; position: relative; align-items: center; gap: 2px; padding: 4px; }
+  .nessa-document-toolbar { pointer-events: auto; display: flex; position: relative; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; max-inline-size: 100%; padding: 4px; }
   .nessa-document-toolbar { min-block-size: 40px; background: var(--popover); border-color: var(--hairline); border-radius: 12px;
     box-shadow: var(--shadow-lg); transition: opacity 200ms ease; }
   .nessa-document-tool { display: inline-flex; align-items: center; justify-content: center; gap: 2px; block-size: 30px; inline-size: 30px;
