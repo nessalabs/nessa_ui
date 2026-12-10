@@ -1,7 +1,7 @@
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { Sparkle } from "lucide-react"
-import { Button, DocumentEditor, DocumentToolButton, type DocumentEditorHandle } from "@nessalabs/ui"
+import { Button, DocumentEditor, DocumentToolButton, type DocumentEditorHandle, type SourceSpan } from "@nessalabs/ui"
 import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test"
 import { storyDocumentation } from "./story-documentation"
 
@@ -137,17 +137,21 @@ function SourceExample({ readOnly }: { readOnly: boolean }) {
   const [read, setRead] = React.useState("")
   const [selection, setSelection] = React.useState("")
   const [shown, setShown] = React.useState("")
+  const [changed, setChanged] = React.useState("")
+  const kept = React.useRef<SourceSpan>(undefined)
   return <>
-    <DocumentEditor ref={ref} defaultMarkdown={unusual} readOnly={readOnly} />
+    <DocumentEditor ref={ref} defaultMarkdown={unusual} readOnly={readOnly} onMarkdownChange={setChanged} />
     <Button type="button" onClick={() => setRead(ref.current?.getMarkdown() ?? "")}>Read Markdown</Button>
     <Button type="button" onMouseDown={event => event.preventDefault()} onClick={() => {
       const span = ref.current?.getSelectionSource()
+      if (span) kept.current = span
       setSelection(span ? JSON.stringify(span) : "none")
-      setShown(span ? ref.current?.getSourceDomRange(span)?.toString() ?? "none" : "none")
+      setShown(kept.current ? ref.current?.getSourceDomRange(kept.current)?.toString() ?? "none" : "none")
     }}>Read selection</Button>
     <output aria-label="Markdown">{read}</output>
     <output aria-label="Selection source">{selection}</output>
     <output aria-label="Source range text">{shown}</output>
+    <output aria-label="Changed Markdown">{changed}</output>
   </>
 }
 
@@ -187,6 +191,9 @@ export const UnchangedMarkdown: Story = {
     const output = canvas.getByLabelText("Markdown")
     await userEvent.click(read)
     await expect(output.textContent).toBe(unusual)
+    await selectText(editor, "bold words")
+    await userEvent.click(canvas.getByRole("button", { name: "Read selection" }))
+    await expect(canvas.getByLabelText("Source range text").textContent).toBe("bold words")
     editor.focus()
     await selectText(editor, "Intro")
     editor.ownerDocument.getSelection()?.collapseToStart()
@@ -198,6 +205,8 @@ export const UnchangedMarkdown: Story = {
     await selectText(editor, "bold words")
     await userEvent.click(canvas.getByRole("button", { name: "Read selection" }))
     await expect(canvas.getByLabelText("Selection source")).toHaveTextContent("none")
+    await expect(canvas.getByLabelText("Source range text")).toHaveTextContent("none")
+    await waitFor(() => expect(canvas.getByLabelText("Changed Markdown").textContent).toContain("XIntro"))
     editor.focus()
     await selectText(editor, "XIntro")
     editor.ownerDocument.getSelection()?.collapse(editor.ownerDocument.getSelection()!.anchorNode, 1)
@@ -206,6 +215,7 @@ export const UnchangedMarkdown: Story = {
     await waitFor(() => expect(editor).not.toHaveTextContent("XIntro"))
     await userEvent.click(read)
     await expect(output.textContent).toBe(unusual)
+    await waitFor(() => expect(canvas.getByLabelText("Changed Markdown").textContent).toBe(unusual))
   },
 }
 
@@ -354,7 +364,7 @@ export const TableMenuPlacement: Story = {
     await React.act(async () => { beside.dispatchEvent(new Event("scroll")) })
     await expect(canvas.getByRole("group", { name: "Table actions" })).toBeVisible()
     beside.remove()
-    await React.act(async () => { canvasElement.ownerDocument.dispatchEvent(new Event("scroll")) })
+    await React.act(async () => { cell.closest(".nessa-document-table")!.querySelector(".overflow-x-auto")!.dispatchEvent(new Event("scroll")) })
     await waitFor(() => expect(canvas.queryByRole("group", { name: "Table actions" })).toBeNull())
   },
 }

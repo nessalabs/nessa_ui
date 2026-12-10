@@ -18,7 +18,7 @@ const documents = [
   "* item one\n+ item two\n\n1) first\n\n```js\nconst a = 1\n  indented()\n```\n\n    indented code\n\n<div>html</div>\n",
   "Text with emoji 😀 é and [link](https://a.b \"t\") ![alt](x.png).\n\n| a | b |\n|:-|-:|\n| x \\| y | z |\n",
   "> quoted **bold _nested_** ~~gone~~\n\n- [x] done\n- [ ] open\n",
-  "&lpar;x) and (y) &ast;not em&ast; &lowbar;x&lowbar; &num;1 a&Tab;b &#9999999; &#x110000; &#xD800; &#0; &AMP; &notin; done\n",
+  "&lpar;x) and (y) &ast;not em&ast; &lowbar;x&lowbar; &num;1 a&Tab;b &#9999999; &#x110000; &#xD800; &#0; &AMP; &notin; &ngE; and ≧ then &nvlt; done\n",
 ]
 
 /** Decodes the source a parsed character was written with, as the parser does. */
@@ -51,12 +51,13 @@ test("every listed character is written by its source slice", () => {
     assert.equal(map.text.length, map.at.length)
     assert.equal(map.text.length, map.until.length)
     assert.equal(map.text, collect(markdownToAstProcessor(editor, markdown) as SourceNode), "every parsed character is listed")
-    for (let index = 0; index < map.text.length; index++) {
-      const char = map.text.codePointAt(index)!
-      const shown = String.fromCodePoint(char)
+    for (let index = 0; index < map.text.length;) {
+      let end = index + 1
+      while (end < map.text.length && map.at[end] === map.at[index] && map.until[end] === map.until[index]) end++
+      const shown = map.text.slice(index, end)
       if (shown !== "\n") assert.equal(decode(markdown.slice(map.at[index], map.until[index])), shown, `${JSON.stringify(markdown)} @${map.at[index]}`)
-      if (shown.length === 2) index++
-      if (index > 0) assert.ok(map.at[index] >= map.until[index - 1] || map.at[index] === map.at[index - 1], "slices rise")
+      if (index > 0) assert.ok(map.at[index] >= map.until[index - 1], "slices rise")
+      index = end
     }
   }
 })
@@ -120,7 +121,7 @@ test("a shown range maps to source bytes and back", () => {
     const { leftToRight, rightToLeft } = alignTexts(map.text, map.text)
     for (let start = 0; start < map.text.length; start++) {
       for (let end = start + 1; end <= map.text.length; end++) {
-        if ([start, end].some(index => /[\udc00-\udfff]/.test(map.text[index] ?? ""))) continue
+        if ([start, end].some(index => index > 0 && index < map.text.length && map.at[index] === map.at[index - 1])) continue
         const span = shownToSource(markdown, map, leftToRight, start, end)
         assert.ok(span && span.start < span.end)
         assert.deepEqual(sourceToShown(markdown, map, rightToLeft, span), { start, end }, `${JSON.stringify(markdown)} ${start}-${end} ${JSON.stringify(span)}`)
@@ -164,7 +165,7 @@ test("the editor's own text pairs with the Markdown that wrote it", () => {
       assert.ok(partner >= 0, `${JSON.stringify(markdown)} shown ${index} ${JSON.stringify(shown[index])} is unpaired`)
       const slice = markdown.slice(map.source.at[partner], map.source.until[partner])
       if (/^<(br|!--)/i.test(slice)) assert.ok(map.source.until[partner] > map.source.at[partner])
-      else if (shown[index] !== "\n" && !/[\ud800-\udfff]/.test(shown[index])) assert.equal(decode(markdown.slice(map.source.at[partner], map.source.until[partner])), shown[index])
+      else if (shown[index] !== "\n" && !/[\ud800-\udfff]/.test(shown[index])) assert.ok(decode(markdown.slice(map.source.at[partner], map.source.until[partner])).includes(shown[index]))
       const start = map.pointAt(index, false)!
       assert.equal(map.indexOf(start), index)
       const end = map.pointAt(index + 1, true)!

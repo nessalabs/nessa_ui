@@ -45,16 +45,19 @@ export function sourceText(root: SourceNode, source: string): SourceText {
     if (textual.has(node.type) && typeof node.value === "string") {
       const from = node.position?.start.offset ?? 0
       const to = node.position?.end.offset ?? source.length
+      const value = node.value
       let cursor = from
-      for (const char of node.value) {
-        if (char === "\n" && !multiline.has(node.type)) continue
-        const found = locate(source, char, cursor, to)
-        if (found === undefined) continue
-        for (let unit = 0; unit < char.length; unit++) {
-          text.push(char[unit])
+      for (let position = 0; position < value.length;) {
+        const step = value.codePointAt(position)! > 0xffff ? 2 : 1
+        if (value[position] === "\n" && !multiline.has(node.type)) { position++; continue }
+        const found = locate(source, value, position, cursor, to)
+        if (found === undefined) { position += step; continue }
+        for (let unit = 0; unit < found.length; unit++) {
+          text.push(value[position + unit])
           at.push(found.index)
           until.push(found.next)
         }
+        position += found.length
         cursor = found.next
       }
       return
@@ -71,26 +74,28 @@ export function sourceText(root: SourceNode, source: string): SourceText {
   return { text: text.join(""), at, until }
 }
 
-/** Finds where a parsed character is written, through backslash escapes and character references. */
-function locate(source: string, char: string, from: number, to: number): { index: number; next: number } | undefined {
+/** Finds where the parsed text at a position is written, through backslash escapes and character references, and how many parsed units that source wrote. */
+function locate(source: string, value: string, position: number, from: number, to: number): { index: number; next: number; length: number } | undefined {
+  const char = String.fromCodePoint(value.codePointAt(position)!)
   for (let index = from; index < to; index++) {
-    if (source[index] === "\\" && escapable.test(char) && source[index + 1] === char) return { index, next: index + 2 }
+    if (source[index] === "\\" && escapable.test(char) && source[index + 1] === char) return { index, next: index + 2, length: 1 }
     if (source[index] === "&") {
       const entity = reference.exec(source.slice(index, Math.min(to, index + 40)))
-      if (entity && decodes(entity[0], char)) return { index, next: index + entity[0].length }
+      const decoded = entity ? decodeReference(entity[0]) : undefined
+      if (entity && decoded && value.startsWith(decoded, position)) return { index, next: index + entity[0].length, length: decoded.length }
     }
-    if (source.startsWith(char, index)) return { index, next: index + char.length }
+    if (source.startsWith(char, index)) return { index, next: index + char.length, length: char.length }
   }
   return undefined
 }
 
 /** Decodes a character reference exactly as the Markdown parser does, invalid code points becoming U+FFFD. */
-function decodes(entity: string, char: string) {
+function decodeReference(entity: string): string | undefined {
   const body = entity.slice(1, -1)
-  if (body[0] !== "#") return decodeNamedCharacterReference(body) === char
+  if (body[0] !== "#") return decodeNamedCharacterReference(body) || undefined
   const code = body[1] === "x" || body[1] === "X" ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10)
   const valid = code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
-  return String.fromCodePoint(valid ? code : 0xfffd) === char
+  return String.fromCodePoint(valid ? code : 0xfffd)
 }
 
 /** Pairs the characters two texts share, in order, so each side can find its partner. */
