@@ -1,9 +1,14 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { MarkdownPlugin, markdownToAstProcessor } from "@platejs/markdown"
-import { createSlateEditor } from "platejs"
+import { BaseBlockquotePlugin, BaseBoldPlugin, BaseCodePlugin, BaseH1Plugin, BaseH2Plugin, BaseItalicPlugin, BaseStrikethroughPlugin } from "@platejs/basic-nodes"
+import { BaseCodeBlockPlugin } from "@platejs/code-block"
+import { BaseLinkPlugin } from "@platejs/link"
+import { BaseListPlugin } from "@platejs/list"
+import { MarkdownPlugin, deserializeMd, markdownToAstProcessor } from "@platejs/markdown"
+import { BaseTablePlugin } from "@platejs/table"
+import { TextApi, createSlateEditor } from "platejs"
 import remarkGfm from "remark-gfm"
-import { alignTexts, byteOffset, shownToSource, sourceText, sourceToShown, unitIndex, type SourceNode } from "./source-map"
+import { alignTexts, byteOffset, sourceMapping, shownToSource, sourceText, sourceToShown, unitIndex, type SourceNode } from "./source-map"
 
 const editor = createSlateEditor({ plugins: [MarkdownPlugin.configure({ options: { remarkPlugins: [remarkGfm] } })] })
 
@@ -102,6 +107,50 @@ test("a shown range maps to source bytes and back", () => {
         assert.ok(span && span.start < span.end)
         assert.deepEqual(sourceToShown(markdown, map, rightToLeft, span), { start, end }, `${JSON.stringify(markdown)} ${start}-${end} ${JSON.stringify(span)}`)
       }
+    }
+  }
+})
+
+test("escapes and character references are mapped whole", () => {
+  for (const [markdown, char, written] of [["a &amp; b", "&", "&amp;"], ["a &#38; b", "&", "&#38;"], ["a &AMP; b", "&", "&AMP;"], ["a \\\\ b", "\\", "\\\\"], ["a \\* b", "*", "\\*"]]) {
+    const map = sourceText(markdownToAstProcessor(editor, markdown) as SourceNode, markdown)
+    const index = map.text.indexOf(char)
+    assert.equal(markdown.slice(map.at[index], map.until[index]), written, markdown)
+  }
+})
+
+test("many scattered differences still pair every shared character", () => {
+  const shared = Array.from({ length: 3000 }, (_, index) => "abcdefghij"[index % 10]).join("")
+  const inserted = shared.replace(/j/g, "j<!>")
+  const { leftToRight } = alignTexts(shared, inserted)
+  let unpaired = 0
+  leftToRight.forEach((partner, index) => {
+    if (partner < 0) unpaired++
+    else assert.equal(shared[index], inserted[partner])
+  })
+  assert.equal(unpaired, 0)
+})
+
+test("the editor's own text pairs with the Markdown that wrote it", () => {
+  const plugins = [BaseH1Plugin, BaseH2Plugin, BaseBlockquotePlugin, BaseBoldPlugin, BaseItalicPlugin, BaseStrikethroughPlugin, BaseCodePlugin,
+    BaseCodeBlockPlugin, BaseLinkPlugin, BaseListPlugin, BaseTablePlugin, MarkdownPlugin.configure({ options: { remarkPlugins: [remarkGfm] } })]
+  const samples = [...documents, "Before <!-- note --> after.\n\nLine<br>two.\n\n1. one\n   - nested **bold**\n"]
+  for (const markdown of samples) {
+    const rich = createSlateEditor({ plugins })
+    rich.children = deserializeMd(rich, markdown)
+    const leaves = Array.from(rich.api.nodes({ at: [], match: node => TextApi.isText(node) }), ([node, path]) => ({ path, text: TextApi.isText(node) ? node.text : "" }))
+    const shown = leaves.map(leaf => leaf.text).join("")
+    const map = sourceMapping(leaves, markdownToAstProcessor(rich, markdown) as SourceNode, markdown)
+    for (let index = 0; index < shown.length; index++) {
+      const partner = map.shownToSource[index]
+      assert.ok(partner >= 0, `${JSON.stringify(markdown)} shown ${index} ${JSON.stringify(shown[index])} is unpaired`)
+      const slice = markdown.slice(map.source.at[partner], map.source.until[partner])
+      if (/^<(br|!--)/i.test(slice)) assert.ok(map.source.until[partner] > map.source.at[partner])
+      else if (shown[index] !== "\n" && !/[\ud800-\udfff]/.test(shown[index])) assert.equal(decode(markdown.slice(map.source.at[partner], map.source.until[partner])), shown[index])
+      const start = map.pointAt(index, false)!
+      assert.equal(map.indexOf(start), index)
+      const end = map.pointAt(index + 1, true)!
+      assert.equal(map.indexOf(end), index + 1)
     }
   }
 })

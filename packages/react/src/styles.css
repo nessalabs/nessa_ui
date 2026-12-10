@@ -153,7 +153,7 @@
   }
   .nessa-document-toolbar { pointer-events: auto; display: flex; position: relative; align-items: center; gap: 2px; padding: 4px; }
   .nessa-document-toolbar { min-block-size: 40px; background: var(--popover); border-color: var(--hairline); border-radius: 12px;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 12%), 0 8px 24px -12px rgb(0 0 0 / 45%); transition: opacity 200ms ease; }
+    box-shadow: var(--shadow-lg); transition: opacity 200ms ease; }
   .nessa-document-tool { display: inline-flex; align-items: center; justify-content: center; gap: 2px; block-size: 30px; inline-size: 30px;
     border: 0; border-radius: 8px; background: transparent; color: var(--muted-foreground); cursor: pointer;
     transition: background-color 150ms ease, color 150ms ease, transform 160ms cubic-bezier(.23,1,.32,1); }

@@ -1,6 +1,7 @@
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { Button, DocumentEditor, type DocumentEditorHandle } from "@nessalabs/ui"
+import { Sparkle } from "lucide-react"
+import { Button, DocumentEditor, DocumentToolButton, type DocumentEditorHandle } from "@nessalabs/ui"
 import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test"
 import { storyDocumentation } from "./story-documentation"
 
@@ -142,7 +143,7 @@ function SourceExample({ readOnly }: { readOnly: boolean }) {
     <Button type="button" onMouseDown={event => event.preventDefault()} onClick={() => {
       const span = ref.current?.getSelectionSource()
       setSelection(span ? JSON.stringify(span) : "none")
-      setShown(span ? ref.current?.getSourceRange(span)?.toString() ?? "none" : "none")
+      setShown(span ? ref.current?.getSourceDomRange(span)?.toString() ?? "none" : "none")
     }}>Read selection</Button>
     <output aria-label="Markdown">{read}</output>
     <output aria-label="Selection source">{selection}</output>
@@ -206,7 +207,7 @@ export const UnchangedMarkdown: Story = {
 }
 
 export const SelectionSource: Story = {
-  parameters: storyDocumentation("getSelectionSource answers the UTF-8 byte range of the loaded Markdown that wrote the selected text, through emphasis, escapes, and character references. getSourceRange turns such a range back into a DOM range, for highlighting a stored anchor. Both answer undefined once the document has changed."),
+  parameters: storyDocumentation("getSelectionSource answers the UTF-8 byte range of the loaded Markdown that wrote the selected text, through emphasis, escapes, and character references. getSourceDomRange turns such a range back into a DOM range, for highlighting a stored anchor. Both answer undefined once the document has changed."),
   render: () => <SourceExample readOnly />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -227,14 +228,15 @@ export const SelectionSource: Story = {
 }
 
 export const OpenLinks: Story = {
-  args: { defaultMarkdown: "Read the [launch checklist](https://example.com/launch) and the [capacity planner](https://example.com/capacity).\n" },
+  args: { defaultMarkdown: "# Links\n\nRead the [launch checklist](https://example.com/launch) and the [capacity planner](https://example.com/capacity).\n" },
   parameters: storyDocumentation("Give onOpenLink to open links through the host. A reader opens a link with a click; while editing, a click places the caret and Command- or Control-click opens the link."),
   render: function OpenLinksExample(args) {
     const [opened, setOpened] = React.useState<string[]>([])
     const [readOnly, setReadOnly] = React.useState(true)
     return <>
       <Button type="button" onClick={() => setReadOnly(!readOnly)}>{readOnly ? "Edit" : "Done"}</Button>
-      <DocumentEditor {...args} readOnly={readOnly} onOpenLink={href => setOpened(current => [...current, href])} />
+      <DocumentEditor {...args} readOnly={readOnly} onOpenLink={href => setOpened(current => [...current, href])}
+        afterTitle={<a href="#host" onClick={event => { event.preventDefault(); setOpened(current => [...current, "host"]) }}>Host link</a>} />
       <output aria-label="Opened links">{opened.join(" ")}</output>
     </>
   },
@@ -243,6 +245,8 @@ export const OpenLinks: Story = {
     const opened = canvas.getByLabelText("Opened links")
     await userEvent.click(await canvas.findByRole("link", { name: "capacity planner" }))
     await expect(opened).toHaveTextContent("https://example.com/capacity")
+    await userEvent.click(canvas.getByRole("link", { name: "Host link" }))
+    await expect(opened).toHaveTextContent(/^https:\/\/example.com\/capacity host$/)
     await userEvent.click(canvas.getByRole("button", { name: "Edit" }))
     await userEvent.click(canvas.getByRole("link", { name: "launch checklist" }))
     await expect(opened).not.toHaveTextContent("https://example.com/launch")
@@ -301,6 +305,32 @@ export const TableRowDrag: Story = {
   },
 }
 
+export const TableReorderBothWays: Story = {
+  args: { defaultMarkdown: markdown },
+  parameters: storyDocumentation("A row dragged upward lands above the row under the pointer, and a column dragged across lands where the column under the pointer was."),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const table = await canvas.findByRole("table")
+    const rows = () => Array.from(table.querySelectorAll("tbody tr"), row => row.querySelector("td")?.textContent?.replaceAll("\uFEFF", "").trim())
+    const headers = () => Array.from(table.querySelectorAll("th"), cell => cell.textContent?.replaceAll("\uFEFF", "").trim())
+    const drag = async (from: HTMLElement, name: string, to: HTMLElement, axis: "row" | "column") => {
+      await fireEvent.pointerMove(from, { clientX: center(from).x, clientY: center(from).y })
+      const handle = await canvas.findByRole("button", { name })
+      const start = center(handle)
+      const end = axis === "row" ? { x: start.x, y: center(to).y } : { x: center(to).x, y: start.y }
+      point(handle, "pointerdown", start.x, start.y)
+      point(handle, "pointermove", end.x, end.y)
+      point(handle, "pointermove", end.x, end.y)
+      await waitFor(() => expect(canvasElement.querySelector(".nessa-document-table-line")).not.toBeNull())
+      point(handle, "pointerup", end.x, end.y)
+    }
+    await drag(within(table).getByText("Review pilot feedback"), "Row actions", within(table).getByText("Prepare onboarding"), "row")
+    await waitFor(() => expect(rows()).toEqual(["Confirm pilot teams", "Review pilot feedback", "Prepare onboarding", "Run the kickoff"]))
+    await drag(within(table).getByText("Milestone"), "Column actions", within(table).getByText("Ready when"), "column")
+    await waitFor(() => expect(headers()).toEqual(["Ready when", "Milestone"]))
+  },
+}
+
 export const TableMenuPlacement: Story = {
   args: { defaultMarkdown: markdown },
   parameters: storyDocumentation("The table menu opens beside the pointer, above it when the window has no room below, and closes when the page scrolls."),
@@ -312,6 +342,7 @@ export const TableMenuPlacement: Story = {
     await fireEvent.contextMenu(cell, { button: 2, clientX: 120, clientY: y })
     const menu = await canvas.findByRole("group", { name: "Table actions" })
     await waitFor(() => expect(menu).toBeVisible())
+    await waitFor(() => expect(within(menu).getAllByRole("button")[0]).toHaveFocus())
     const box = menu.getBoundingClientRect()
     await expect(box.bottom).toBeLessThanOrEqual(y)
     await expect(box.top).toBeGreaterThanOrEqual(8)
@@ -322,8 +353,8 @@ export const TableMenuPlacement: Story = {
 
 export const HostToolbarActions: Story = {
   args: { defaultMarkdown: markdown },
-  parameters: storyDocumentation("toolbarEnd places host actions after the formatting tools, separated by space rather than a line."),
-  render: args => <DocumentEditor {...args} toolbarEnd={<button type="button" className="nessa-document-tool" data-wide="" aria-label="Ask agent">Ask agent</button>} />,
+  parameters: storyDocumentation("toolbarEnd places host actions after the formatting tools, separated by space rather than a line. Build them with DocumentToolButton so they match the tools."),
+  render: args => <DocumentEditor {...args} toolbarEnd={<DocumentToolButton wide label="Ask agent"><Sparkle />Ask agent</DocumentToolButton>} />,
   play: async ({ canvasElement }) => {
     const toolbar = await within(canvasElement).findByRole("group", { name: "Document formatting" })
     await expect(within(toolbar).getByRole("button", { name: "Ask agent" })).toBeVisible()

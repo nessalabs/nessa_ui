@@ -12,7 +12,7 @@ import { upsertLink } from "@platejs/link"
 import { ListPlugin, useTodoListElement, useTodoListElementState } from "@platejs/list/react"
 import { BulletedListRules, OrderedListRules, TaskListRules, getListAbove, indentList, outdentList, toggleList } from "@platejs/list"
 import { MarkdownPlugin, deserializeMd, markdownToAstProcessor, serializeMd } from "@platejs/markdown"
-import { TextApi, type NodeEntry, type Path, type Point } from "platejs"
+import { TextApi, type NodeEntry } from "platejs"
 import {
   Plate, PlateContent, PlateElement, PlateLeaf, ParagraphPlugin, createPlatePlugin, toPlatePlugin, useEditorReadOnly, usePlateEditor,
   type PlateEditor, type PlateElementProps, type PlateLeafProps,
@@ -25,8 +25,9 @@ import { Input } from "./input"
 import { cn } from "@/lib/utils"
 import { MermaidDiagram } from "./mermaid-diagram"
 import { DocumentTableActions, documentTablePlugins, type DocumentTableAction } from "./document-editor/table"
+import { DocumentToolButton } from "./document-editor/tool-button"
 import { MAX_SPREADSHEET_CELLS, spreadsheetFragment } from "./document-editor/clipboard"
-import { alignTexts, shownToSource, sourceText, sourceToShown, type SourceNode, type SourceSpan, type SourceText } from "./document-editor/source-map"
+import { shownToSource, sourceMapping, sourceToShown, type SourceMapping, type SourceNode, type SourceSpan } from "./document-editor/source-map"
 
 /** Returns a fresh editable insertion block. */
 const emptyParagraph = () => ({ type: "p", children: [{ text: "" }] })
@@ -241,7 +242,7 @@ export interface DocumentEditorHandle {
   /** Returns the UTF-8 byte range of the loaded Markdown that wrote the selected text, while the document is unchanged since it loaded. */
   getSelectionSource(): SourceSpan | undefined
   /** Returns the DOM range showing a UTF-8 byte range of the loaded Markdown, while the document is unchanged since it loaded. */
-  getSourceRange(span: SourceSpan): Range | undefined
+  getSourceDomRange(span: SourceSpan): Range | undefined
 }
 
 export interface DocumentEditorProps {
@@ -341,12 +342,13 @@ export function DocumentEditor({
       const to = map.indexOf(end)
       return from === undefined || to === undefined ? undefined : shownToSource(loaded.markdown, map.source, map.shownToSource, from, to)
     },
-    getSourceRange: span => {
+    getSourceDomRange: span => {
       const map = mapping()
       const shown = map && sourceToShown(loaded.markdown, map.source, map.sourceToShown, span)
       const anchor = shown && map.pointAt(shown.start, false)
       const focus = shown && map.pointAt(shown.end, true)
-      return anchor && focus ? editor.api.toDOMRange({ anchor, focus }) : undefined
+      if (!anchor || !focus) return undefined
+      try { return editor.api.toDOMRange({ anchor, focus }) } catch { return undefined }
     },
   }), [editor, loaded])
   React.useEffect(() => () => {
@@ -435,13 +437,13 @@ export function DocumentEditor({
   return <DocumentSlots.Provider value={{ afterTitle, renderCodeBlock }}><DocumentTableActions.Provider value={getTableActions}><Plate editor={editor} readOnly={readOnly} onValueChange={onMarkdownChange ? queueMarkdownChange : undefined}>
     <section className={cn("nessa-document-editor", className)}
       onClickCapture={event => {
-        const link = (event.target as Element).closest?.(".nessa-document-content a[href]")
-        const href = link?.getAttribute("href")
+        const href = editorLink(event.target)
         if (!onOpenLink || !href || event.button !== 0 || !readOnly && !event.metaKey && !event.ctrlKey) return
         event.preventDefault()
         event.stopPropagation()
         onOpenLink(href)
       }}
+      onAuxClickCapture={event => { if (onOpenLink && editorLink(event.target)) event.preventDefault() }}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) flushMarkdown()
       }}
@@ -482,16 +484,16 @@ export function DocumentEditor({
           onFocus={revealToolbar} onPointerEnter={revealToolbar}
           onMouseDown={event => { if ((event.target as HTMLElement).closest("button")) event.preventDefault() }}
           onKeyDown={event => { if (event.key === "Escape") { setPanel(undefined); editor.tf.focus() } }}>
-          <button type="button" className="nessa-document-tool" data-wide="" aria-label="Text style" title="Text style" aria-expanded={panel === "text"} onClick={() => setPanel(panel === "text" ? undefined : "text")}><Type /><ChevronDown className="nessa-document-tool-caret" /></button>
+          <DocumentToolButton wide label="Text style" aria-expanded={panel === "text"} onClick={() => setPanel(panel === "text" ? undefined : "text")}><Type /><ChevronDown className="nessa-document-tool-caret" /></DocumentToolButton>
           <span className="nessa-document-tool-gap" aria-hidden="true" />
-          <button type="button" className="nessa-document-tool" aria-label="Bold" title="Bold" onClick={() => apply(() => editor.tf.toggleMark("bold"))}><Bold /></button>
-          <button type="button" className="nessa-document-tool" aria-label="Italic" title="Italic" onClick={() => apply(() => editor.tf.toggleMark("italic"))}><Italic /></button>
-          <button type="button" className="nessa-document-tool" aria-label="Link" title="Link" onClick={openLink}><Link2 /></button>
+          <DocumentToolButton label="Bold" onClick={() => apply(() => editor.tf.toggleMark("bold"))}><Bold /></DocumentToolButton>
+          <DocumentToolButton label="Italic" onClick={() => apply(() => editor.tf.toggleMark("italic"))}><Italic /></DocumentToolButton>
+          <DocumentToolButton label="Link" onClick={openLink}><Link2 /></DocumentToolButton>
           <span className="nessa-document-tool-gap" aria-hidden="true" />
-          <button type="button" className="nessa-document-tool" aria-label="Bulleted list" title="Bulleted list" onClick={() => apply(() => toggleList(editor, { listStyleType: "disc" }))}><List /></button>
-          <button type="button" className="nessa-document-tool" aria-label="Checklist" title="Checklist" onClick={() => apply(() => toggleList(editor, { listStyleType: "todo" }))}><ListChecks /></button>
-          <button type="button" className="nessa-document-tool" aria-label="Table" title="Table" aria-expanded={panel === "table"} onClick={() => setPanel(panel === "table" ? undefined : "table")}><Table2 /></button>
-          <button type="button" className="nessa-document-tool" aria-label="Image" title="Image" onClick={() => files.current?.click()}><ImagePlus /></button>
+          <DocumentToolButton label="Bulleted list" onClick={() => apply(() => toggleList(editor, { listStyleType: "disc" }))}><List /></DocumentToolButton>
+          <DocumentToolButton label="Checklist" onClick={() => apply(() => toggleList(editor, { listStyleType: "todo" }))}><ListChecks /></DocumentToolButton>
+          <DocumentToolButton label="Table" aria-expanded={panel === "table"} onClick={() => setPanel(panel === "table" ? undefined : "table")}><Table2 /></DocumentToolButton>
+          <DocumentToolButton label="Image" onClick={() => files.current?.click()}><ImagePlus /></DocumentToolButton>
           {toolbarEnd ? <><span className="nessa-document-tool-gap" aria-hidden="true" />{toolbarEnd}</> : null}
           <input hidden ref={files} type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp"
             onChange={event => { void insertImages(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = "" }} />
@@ -555,37 +557,14 @@ function currentMarkdown(editor: PlateEditor, loaded: { markdown: string; serial
   return markdown === loaded.serialized ? loaded.markdown : markdown
 }
 
-interface SourceMapping {
-  source: SourceText
-  shownToSource: Int32Array
-  sourceToShown: Int32Array
-  indexOf(point: Point): number | undefined
-  pointAt(index: number, end: boolean): Point | undefined
-}
-
 /** Pairs every shown character with the Markdown character that wrote it. */
 function buildMapping(editor: PlateEditor, markdown: string): SourceMapping {
-  const leaves: { path: Path; start: number; length: number }[] = []
-  const starts = new Map<string, number>()
-  let shown = ""
-  for (const [node, path] of editor.api.nodes({ at: [], match: node => TextApi.isText(node) })) {
-    const text = TextApi.isText(node) ? node.text : ""
-    starts.set(path.join(","), shown.length)
-    leaves.push({ path, start: shown.length, length: text.length })
-    shown += text
-  }
-  const source = sourceText(markdownToAstProcessor(editor, markdown) as SourceNode, markdown)
-  const { leftToRight, rightToLeft } = alignTexts(shown, source.text)
-  return {
-    source, shownToSource: leftToRight, sourceToShown: rightToLeft,
-    indexOf: point => {
-      const start = starts.get(point.path.join(","))
-      return start === undefined ? undefined : start + point.offset
-    },
-    pointAt: (index, end) => {
-      let leaf = leaves[0]
-      for (const next of leaves) if (end ? next.start < index : next.start <= index) leaf = next
-      return leaf && { path: leaf.path, offset: Math.min(leaf.length, Math.max(0, index - leaf.start)) }
-    },
-  }
+  const leaves = Array.from(editor.api.nodes({ at: [], match: node => TextApi.isText(node) }),
+    ([node, path]) => ({ path, text: TextApi.isText(node) ? node.text : "" }))
+  return sourceMapping(leaves, markdownToAstProcessor(editor, markdown) as SourceNode, markdown)
+}
+
+/** Returns the href of the document link an event landed on, leaving host content alone. */
+function editorLink(target: EventTarget) {
+  return target instanceof Element ? target.closest(".nessa-document-content a[data-slate-node=\"element\"][href]")?.getAttribute("href") ?? undefined : undefined
 }

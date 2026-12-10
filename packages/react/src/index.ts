@@ -1438,5 +1438,6 @@ export {
 
 export { DocumentEditor } from "./components/lazy/document-editor"
 export { DocumentReview } from "./composites/lazy/document-review"
-export { type DocumentEditorHandle, type DocumentEditorProps, type DocumentTableAction } from "./components/document-editor"
+export { type DocumentEditorHandle, type DocumentEditorProps, type DocumentTableAction, type SourceSpan } from "./components/document-editor"
+export { DocumentToolButton, type DocumentToolButtonProps } from "./components/document-editor/tool-button"
 export { type DocumentReviewProps, type DocumentComment } from "./composites/document-review"

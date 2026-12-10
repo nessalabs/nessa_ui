@@ -26,7 +26,20 @@ export function sourceText(root: SourceNode, source: string): SourceText {
   const text: string[] = []
   const at: number[] = []
   const until: number[] = []
+  const whole = (shown: string, node: SourceNode) => {
+    const from = node.position?.start.offset ?? 0
+    const to = node.position?.end.offset ?? from
+    for (const unit of shown) for (let index = 0; index < unit.length; index++) {
+      text.push(unit[index])
+      at.push(from)
+      until.push(to)
+    }
+  }
   const visit = (node: SourceNode) => {
+    const html = node.type === "html" && typeof node.value === "string" ? node.value : undefined
+    if (html !== undefined && /^<br\s*\/?>$/i.test(html)) return whole("\n", node)
+    const comment = html === undefined ? undefined : /^<!--([\s\S]*?)-->$/.exec(html)
+    if (comment) return whole(`{/*${comment[1]}*/}`, node)
     if (textual.has(node.type) && typeof node.value === "string") {
       const from = node.position?.start.offset ?? 0
       const to = node.position?.end.offset ?? source.length
@@ -59,17 +72,17 @@ export function sourceText(root: SourceNode, source: string): SourceText {
 /** Finds where a parsed character is written, through backslash escapes and character references. */
 function locate(source: string, char: string, from: number, to: number): { index: number; next: number } | undefined {
   for (let index = from; index < to; index++) {
-    if (source.startsWith(char, index)) return { index, next: index + char.length }
     if (source[index] === "\\" && escapable.test(char) && source[index + 1] === char) return { index, next: index + 2 }
     if (source[index] === "&") {
       const entity = reference.exec(source.slice(index, Math.min(to, index + 40)))
       if (entity && decodes(entity[0], char)) return { index, next: index + entity[0].length }
     }
+    if (source.startsWith(char, index)) return { index, next: index + char.length }
   }
   return undefined
 }
 
-const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " }
+const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: "\u00a0", AMP: "&", LT: "<", GT: ">", QUOT: "\"" }
 
 /** Tests whether a character reference stands for the parsed character. */
 function decodes(entity: string, char: string) {
@@ -95,12 +108,40 @@ export function alignTexts(left: string, right: string, limit = 1024): { leftToR
   }
   const a = left.slice(head, left.length - tail)
   const b = right.slice(head, right.length - tail)
-  for (const [l, r] of commonPairs(a, b, limit)) pair(head + l, head + r)
+  for (const [l, r] of commonPairs(a, b, limit) ?? resyncPairs(a, b, limit)) pair(head + l, head + r)
   return { leftToRight, rightToLeft }
 }
 
+/** Pairs equal stretches in order, skipping past each difference to the nearest place both texts agree again; used when the differences are too many to diff. */
+function resyncPairs(a: string, b: string, limit: number): [number, number][] {
+  const pairs: [number, number][] = []
+  const run = 4
+  const agree = (x: number, y: number) => {
+    for (let step = 0; step < run; step++) {
+      if (x + step >= a.length || y + step >= b.length) return step > 0 && x + step >= a.length && y + step >= b.length
+      if (a[x + step] !== b[y + step]) return false
+    }
+    return true
+  }
+  let x = 0
+  let y = 0
+  while (x < a.length && y < b.length) {
+    if (a[x] === b[y]) { pairs.push([x++, y++]); continue }
+    let next: [number, number] | undefined
+    for (let distance = 1; distance <= 2 * limit && !next; distance++) {
+      for (let skipA = Math.max(0, distance - limit); skipA <= Math.min(distance, limit) && !next; skipA++) {
+        if (agree(x + skipA, y + distance - skipA)) next = [x + skipA, y + distance - skipA]
+      }
+    }
+    if (!next) break
+    x = next[0]
+    y = next[1]
+  }
+  return pairs
+}
+
 /** Myers' shortest edit script, returned as the matched index pairs; gives up past the edit limit. */
-function commonPairs(a: string, b: string, limit: number): [number, number][] {
+function commonPairs(a: string, b: string, limit: number): [number, number][] | undefined {
   const n = a.length
   const m = b.length
   if (!n || !m) return []
@@ -109,25 +150,26 @@ function commonPairs(a: string, b: string, limit: number): [number, number][] {
   const frontier = new Int32Array(2 * max + 3)
   const trace: Int32Array[] = []
   for (let d = 0; d <= max; d++) {
-    trace.push(frontier.slice())
+    trace.push(frontier.slice(offset - d - 1, offset + d + 2))
     for (let k = -d; k <= d; k += 2) {
       let x = k === -d || k !== d && frontier[offset + k - 1] < frontier[offset + k + 1] ? frontier[offset + k + 1] : frontier[offset + k - 1] + 1
       let y = x - k
       while (x < n && y < m && a[x] === b[y]) { x++; y++ }
       frontier[offset + k] = x
-      if (x >= n && y >= m) return backtrack(trace, a, b, d, offset)
+      if (x >= n && y >= m) return backtrack(trace, a, b, d)
     }
   }
-  return []
+  return undefined
 }
 
 /** Walks the recorded frontiers back from the end and keeps the diagonal moves. */
-function backtrack(trace: Int32Array[], a: string, b: string, steps: number, offset: number): [number, number][] {
+function backtrack(trace: Int32Array[], a: string, b: string, steps: number): [number, number][] {
   const pairs: [number, number][] = []
   let x = a.length
   let y = b.length
   for (let d = steps; d >= 0; d--) {
     const frontier = trace[d]
+    const offset = d + 1
     const k = x - y
     const down = k === -d || k !== d && frontier[offset + k - 1] < frontier[offset + k + 1]
     const previousK = down ? k + 1 : k - 1
@@ -194,4 +236,43 @@ export function sourceToShown(source: string, map: SourceText, mapToShown: Int32
     last = mapToShown[index]
   })
   return first < 0 ? undefined : { start: first, end: last + 1 }
+}
+
+export interface SourcePoint {
+  path: number[]
+  offset: number
+}
+
+export interface SourceMapping {
+  source: SourceText
+  shownToSource: Int32Array
+  sourceToShown: Int32Array
+  indexOf(point: SourcePoint): number | undefined
+  pointAt(index: number, end: boolean): SourcePoint | undefined
+}
+
+/** Pairs the editor's text leaves, in document order, with the Markdown that wrote them. */
+export function sourceMapping(leaves: readonly { path: number[]; text: string }[], root: SourceNode, markdown: string): SourceMapping {
+  const starts = new Map<string, number>()
+  const placed: { path: number[]; start: number; length: number }[] = []
+  let shown = ""
+  for (const leaf of leaves) {
+    starts.set(leaf.path.join(","), shown.length)
+    placed.push({ path: leaf.path, start: shown.length, length: leaf.text.length })
+    shown += leaf.text
+  }
+  const source = sourceText(root, markdown)
+  const { leftToRight, rightToLeft } = alignTexts(shown, source.text)
+  return {
+    source, shownToSource: leftToRight, sourceToShown: rightToLeft,
+    indexOf: point => {
+      const start = starts.get(point.path.join(","))
+      return start === undefined ? undefined : start + point.offset
+    },
+    pointAt: (index, end) => {
+      let leaf = placed[0]
+      for (const next of placed) if (end ? next.start < index : next.start <= index) leaf = next
+      return leaf && { path: leaf.path, offset: Math.min(leaf.length, Math.max(0, index - leaf.start)) }
+    },
+  }
 }

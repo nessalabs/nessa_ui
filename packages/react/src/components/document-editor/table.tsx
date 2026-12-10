@@ -99,11 +99,11 @@ function moveAxis(editor: PlateEditor, node: TableNode, { axis, source, destinat
 }
 
 /** Places the action menu beside the pointer, above it when the view has no room below, measured from the fixed overlay's own origin. */
-function menuPlace(menu: Menu, height: number, origin: { left: number; top: number }, view?: Window | null): React.CSSProperties {
+function menuPlace(menu: Menu, size: { width: number; height: number }, origin: { left: number; top: number }, view?: Window | null): React.CSSProperties {
   const bottom = view?.innerHeight ?? 600
-  const top = menu.y + 4 + height <= bottom - 8 ? menu.y + 4 : Math.max(8, menu.y - 4 - height)
-  const left = Math.max(8, Math.min(menu.x, (view?.innerWidth ?? 800) - 213))
-  return { top: top - origin.top, left: left - origin.left, visibility: height ? undefined : "hidden" }
+  const top = menu.y + 4 + size.height <= bottom - 8 ? menu.y + 4 : Math.max(8, menu.y - 4 - size.height)
+  const left = Math.max(8, Math.min(menu.x, (view?.innerWidth ?? 800) - size.width - 8))
+  return { top: top - origin.top, left: left - origin.left, opacity: size.height ? undefined : 0 }
 }
 
 /** Renders a scrollable Plate table with Nessa's selection, insertion, resize, and reorder controls. */
@@ -119,8 +119,10 @@ function DocumentTable(props: PlateElementProps) {
   const tableActions = React.useContext(DocumentTableActions)
   const [hover, setHover] = React.useState<HTMLTableCellElement>()
   const [menu, setMenu] = React.useState<Menu>()
-  const [menuHeight, setMenuHeight] = React.useState(0)
-  React.useLayoutEffect(() => { setMenuHeight(menu ? menuRef.current?.offsetHeight ?? 0 : 0) }, [menu])
+  const [menuSize, setMenuSize] = React.useState({ width: 0, height: 0 })
+  React.useLayoutEffect(() => {
+    setMenuSize(menu && menuRef.current ? { width: menuRef.current.offsetWidth, height: menuRef.current.offsetHeight } : { width: 0, height: 0 })
+  }, [menu])
   const [drag, setDrag] = React.useState<Drag>()
   const [preview, setPreview] = React.useState<number[]>()
   const dragRef = React.useRef<Drag>(undefined)
@@ -363,7 +365,7 @@ function DocumentTable(props: PlateElementProps) {
     </div>}
     {menu && <div ref={menuRef} contentEditable={false} role="group" aria-label="Table actions"
       className="nessa-document-table-menu"
-      style={menuPlace(menu, menuHeight, origin, tableRef.current?.ownerDocument.defaultView)}
+      style={menuPlace(menu, menuSize, origin, tableRef.current?.ownerDocument.defaultView)}
       onKeyDown={event => {
         if (event.key === "Escape") { event.stopPropagation(); setMenu(undefined); editor.tf.focus() }
       }}>
