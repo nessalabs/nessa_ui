@@ -11,13 +11,13 @@ import { LinkPlugin, useLink } from "@platejs/link/react"
 import { upsertLink } from "@platejs/link"
 import { ListPlugin, useTodoListElement, useTodoListElementState } from "@platejs/list/react"
 import { BulletedListRules, OrderedListRules, TaskListRules, getListAbove, indentList, outdentList, toggleList } from "@platejs/list"
-import { MarkdownPlugin, deserializeMd, serializeMd } from "@platejs/markdown"
-import type { NodeEntry } from "platejs"
+import { MarkdownPlugin, deserializeMd, markdownToAstProcessor, serializeMd } from "@platejs/markdown"
+import { TextApi, type NodeEntry } from "platejs"
 import {
-  Plate, PlateContent, PlateElement, ParagraphPlugin, createPlatePlugin, toPlatePlugin, useEditorReadOnly, usePlateEditor,
-  type PlateEditor, type PlateElementProps,
+  Plate, PlateContent, PlateElement, PlateLeaf, ParagraphPlugin, createPlatePlugin, toPlatePlugin, useEditorReadOnly, usePlateEditor,
+  type PlateEditor, type PlateElementProps, type PlateLeafProps,
 } from "platejs/react"
-import { ImagePlus, Link2, List, ListChecks, ListOrdered, Table2, Type, X } from "lucide-react"
+import { Bold, ChevronDown, Strikethrough, ImagePlus, Italic, Link2, List, ListChecks, ListOrdered, Table2, Type, X } from "lucide-react"
 import remarkGfm from "remark-gfm"
 import { Button } from "./button"
 import { Dialog } from "./dialog"
@@ -25,7 +25,9 @@ import { Input } from "./input"
 import { cn } from "@/lib/utils"
 import { MermaidDiagram } from "./mermaid-diagram"
 import { DocumentTableActions, documentTablePlugins, type DocumentTableAction } from "./document-editor/table"
+import { DocumentToolButton } from "./document-editor/tool-button"
 import { MAX_SPREADSHEET_CELLS, spreadsheetFragment } from "./document-editor/clipboard"
+import { shownToSource, sourceMapping, sourceToShown, type SourceMapping, type SourceNode, type SourceSpan } from "./document-editor/source-map"
 
 /** Returns a fresh editable insertion block. */
 const emptyParagraph = () => ({ type: "p", children: [{ text: "" }] })
@@ -82,6 +84,11 @@ function DocumentLink(props: PlateElementProps) {
     } catch { /* Invalid links render as plain text. */ }
   }
   return <PlateElement {...props} as={href ? "a" : "span"} attributes={{ ...props.attributes, ...link, href }} />
+}
+
+/** Renders inline code without spelling marks. */
+function DocumentInlineCode(props: PlateLeafProps) {
+  return <PlateLeaf {...props} as="code" attributes={{ ...props.attributes, spellCheck: false }} />
 }
 
 /** Renders prose blocks without adding an extra paragraph inside list items. */
@@ -175,10 +182,10 @@ function DocumentCode(props: PlateElementProps) {
   const chart = props.element.children.map(line => "children" in line && Array.isArray(line.children)
     ? line.children.map(leaf => typeof leaf.text === "string" ? leaf.text : "").join("") : "").join("\n")
   const custom = language && language !== "mermaid" ? renderCodeBlock?.(language, chart) : undefined
-  if (language !== "mermaid" && !custom && !source) return <PlateElement {...props} as="pre" className="nessa-document-code" />
+  if (language !== "mermaid" && !custom && !source) return <PlateElement {...props} as="pre" className="nessa-document-code" attributes={{ ...props.attributes, spellCheck: false }} />
   return <PlateElement {...props} as="figure" className="nessa-document-diagram">
     {!source && <div contentEditable={false}>{custom || <MermaidDiagram chart={chart} appearance="document" />}</div>}
-    <pre ref={sourceField} className="nessa-document-code" hidden={!source}>{props.children}</pre>
+    <pre ref={sourceField} className="nessa-document-code" spellCheck={false} hidden={!source}>{props.children}</pre>
     {!readOnly && <div contentEditable={false} className="nessa-document-diagram-controls" data-source-open={source || undefined}>
       <Button ref={sourceButton} type="button" size="24" variant={source ? "outline" : "plain"} onClick={() => {
         if (source) showPreview()
@@ -217,7 +224,7 @@ const documentList = ListPlugin.configure({
 const plugins = [
   CodeBlockPlugin.withComponent(DocumentCode), CodeLinePlugin,
   ParagraphPlugin.withComponent(DocumentParagraph), IndentPlugin, documentList, LinkPlugin.withComponent(DocumentLink),
-  H1Plugin.withComponent(DocumentTitle), H2Plugin, H3Plugin, H4Plugin, H5Plugin, H6Plugin, BlockquotePlugin, BoldPlugin, ItalicPlugin, StrikethroughPlugin, CodePlugin,
+  H1Plugin.withComponent(DocumentTitle), H2Plugin, H3Plugin, H4Plugin, H5Plugin, H6Plugin, BlockquotePlugin, BoldPlugin, ItalicPlugin, StrikethroughPlugin, CodePlugin.withComponent(DocumentInlineCode),
   createPlatePlugin({ key: "img", node: { isElement: true, isVoid: true, component: DocumentImage } }),
   toPlatePlugin(MarkdownPlugin).configure({ options: { remarkPlugins: [remarkGfm] } }),
   ...documentTablePlugins,
@@ -232,6 +239,10 @@ export interface DocumentEditorHandle {
   getSelectedText(): string
   /** Focuses the editor at its current selection. */
   focus(): void
+  /** Returns the UTF-8 byte range of the loaded Markdown that wrote the selected text, while the document is unchanged since it loaded. */
+  getSelectionSource(): SourceSpan | undefined
+  /** Returns the DOM range showing a UTF-8 byte range of the loaded Markdown, while the document is unchanged since it loaded. */
+  getSourceDomRange(span: SourceSpan): Range | undefined
 }
 
 export interface DocumentEditorProps {
@@ -245,6 +256,10 @@ export interface DocumentEditorProps {
   afterTitle?: React.ReactNode
   /** Lets the application preview a fenced code language while keeping the source in Markdown. */
   renderCodeBlock?: (language: string, source: string) => React.ReactNode
+  /** Host actions placed at the end of the formatting toolbar. */
+  toolbarEnd?: React.ReactNode
+  /** Opens a link on click when reading, or on Command- or Control-click when editing, instead of navigating the page. */
+  onOpenLink?: (href: string) => void
   readOnly?: boolean
   label?: string
   placeholder?: string
@@ -254,7 +269,7 @@ export interface DocumentEditorProps {
 
 /** Edits Markdown with Plate and exposes document content independently of product persistence. */
 export function DocumentEditor({
-  defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
+  defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, toolbarEnd, onOpenLink, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
 }: DocumentEditorProps) {
   const [initialMarkdown, setInitialMarkdown] = React.useState(defaultMarkdown)
   const [revision, setRevision] = React.useState(0)
@@ -265,6 +280,8 @@ export function DocumentEditor({
       return value.length ? value : [emptyParagraph()]
     },
   }, [revision])
+  const loaded = React.useMemo(() => ({ markdown: initialMarkdown, serialized: serializeMd(editor) }), [editor, initialMarkdown])
+  const sourceMap = React.useRef<{ value: PlateEditor["children"]; map?: SourceMapping }>(undefined)
   const [pasteNotice, setPasteNotice] = React.useState("")
   const [panel, setPanel] = React.useState<"text" | "table">()
   const [link, setLink] = React.useState<{ url: string; editing: boolean; selection: PlateEditor["selection"] }>()
@@ -284,8 +301,17 @@ export function DocumentEditor({
     if (markdownTimer.current === undefined) return
     clearTimeout(markdownTimer.current)
     markdownTimer.current = undefined
-    markdownCallback.current?.(serializeMd(editor))
-  }, [editor])
+    markdownCallback.current?.(currentMarkdown(editor, loaded))
+  }, [editor, loaded])
+
+  /** Maps the shown text to the loaded Markdown, or answers undefined once the document has changed. */
+  function mapping() {
+    if (sourceMap.current?.value !== editor.children) {
+      const unchanged = serializeMd(editor) === loaded.serialized
+      sourceMap.current = { value: editor.children, map: unchanged ? buildMapping(editor, loaded.markdown) : undefined }
+    }
+    return sourceMap.current.map
+  }
 
   function queueMarkdownChange() {
     clearTimeout(markdownTimer.current)
@@ -294,7 +320,7 @@ export function DocumentEditor({
   const instance = React.useId()
 
   React.useImperativeHandle(ref, () => ({
-    getMarkdown: () => serializeMd(editor),
+    getMarkdown: () => currentMarkdown(editor, loaded),
     replaceMarkdown: markdown => {
       setLink(undefined)
       setPanel(undefined)
@@ -307,7 +333,24 @@ export function DocumentEditor({
     },
     getSelectedText: () => editor.selection && !editor.api.isCollapsed() ? editor.api.string(editor.selection) : "",
     focus: () => editor.tf.focus(),
-  }), [editor])
+    getSelectionSource: () => {
+      const selection = editor.selection
+      const map = selection && !editor.api.isCollapsed() ? mapping() : undefined
+      if (!selection || !map) return undefined
+      const [start, end] = editor.api.edges(selection)
+      const from = map.indexOf(start)
+      const to = map.indexOf(end)
+      return from === undefined || to === undefined ? undefined : shownToSource(loaded.markdown, map.source, map.shownToSource, from, to)
+    },
+    getSourceDomRange: span => {
+      const map = mapping()
+      const shown = map && sourceToShown(loaded.markdown, map.source, map.sourceToShown, span)
+      const anchor = shown && map.pointAt(shown.start, false)
+      const focus = shown && map.pointAt(shown.end, true)
+      if (!anchor || !focus) return undefined
+      try { return editor.api.toDOMRange({ anchor, focus }) } catch { return undefined }
+    },
+  }), [editor, loaded])
   React.useEffect(() => () => {
     for (const reader of imageReaders.current) reader.abort()
     flushMarkdown()
@@ -393,6 +436,14 @@ export function DocumentEditor({
 
   return <DocumentSlots.Provider value={{ afterTitle, renderCodeBlock }}><DocumentTableActions.Provider value={getTableActions}><Plate editor={editor} readOnly={readOnly} onValueChange={onMarkdownChange ? queueMarkdownChange : undefined}>
     <section className={cn("nessa-document-editor", className)}
+      onClickCapture={event => {
+        const href = editorLink(event.target)
+        if (!onOpenLink || !href || event.button !== 0 || !readOnly && !event.metaKey && !event.ctrlKey) return
+        event.preventDefault()
+        event.stopPropagation()
+        onOpenLink(href)
+      }}
+      onAuxClickCapture={event => { if (onOpenLink && editorLink(event.target)) event.preventDefault() }}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) flushMarkdown()
       }}
@@ -433,11 +484,17 @@ export function DocumentEditor({
           onFocus={revealToolbar} onPointerEnter={revealToolbar}
           onMouseDown={event => { if ((event.target as HTMLElement).closest("button")) event.preventDefault() }}
           onKeyDown={event => { if (event.key === "Escape") { setPanel(undefined); editor.tf.focus() } }}>
-          <Button type="button" size="sm" variant="ghost" aria-expanded={panel === "text"} onClick={() => setPanel(panel === "text" ? undefined : "text")}><Type /> Text</Button>
-          <Button type="button" size="sm" variant="ghost" aria-expanded={panel === "table"} onClick={() => setPanel(panel === "table" ? undefined : "table")}><Table2 /> Table</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => files.current?.click()}><ImagePlus /> Image</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => apply(() => toggleList(editor, { listStyleType: "todo" }))}><ListChecks /> Checklist</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={openLink}><Link2 /> Link</Button>
+          <DocumentToolButton wide label="Text style" aria-expanded={panel === "text"} onClick={() => setPanel(panel === "text" ? undefined : "text")}><Type /><ChevronDown className="nessa-document-tool-caret" /></DocumentToolButton>
+          <span className="nessa-document-tool-gap" aria-hidden="true" />
+          <DocumentToolButton label="Bold" onClick={() => apply(() => editor.tf.toggleMark("bold"))}><Bold /></DocumentToolButton>
+          <DocumentToolButton label="Italic" onClick={() => apply(() => editor.tf.toggleMark("italic"))}><Italic /></DocumentToolButton>
+          <DocumentToolButton label="Link" onClick={openLink}><Link2 /></DocumentToolButton>
+          <span className="nessa-document-tool-gap" aria-hidden="true" />
+          <DocumentToolButton label="Bulleted list" onClick={() => apply(() => toggleList(editor, { listStyleType: "disc" }))}><List /></DocumentToolButton>
+          <DocumentToolButton label="Checklist" onClick={() => apply(() => toggleList(editor, { listStyleType: "todo" }))}><ListChecks /></DocumentToolButton>
+          <DocumentToolButton label="Table" aria-expanded={panel === "table"} onClick={() => setPanel(panel === "table" ? undefined : "table")}><Table2 /></DocumentToolButton>
+          <DocumentToolButton label="Image" onClick={() => files.current?.click()}><ImagePlus /></DocumentToolButton>
+          {toolbarEnd ? <><span className="nessa-document-tool-gap" aria-hidden="true" />{toolbarEnd}</> : null}
           <input hidden ref={files} type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp"
             onChange={event => { void insertImages(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = "" }} />
           {panel === "text" && <div className="nessa-document-popover" role="group" aria-label="Text formatting">
@@ -445,10 +502,9 @@ export function DocumentEditor({
               onClick={() => apply(() => editor.tf.setNodes({ type }, { match: { type: ["p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote"] } }))}>
               {["Paragraph", "Heading", "Subheading", "Quote"][index]}
             </Button>)}
-            <Button type="button" size="sm" variant="ghost" onClick={() => apply(() => toggleList(editor, { listStyleType: "disc" }))}><List /> Bulleted list</Button>
+            <span className="nessa-document-popover-rule" aria-hidden="true" />
             <Button type="button" size="sm" variant="ghost" onClick={() => apply(() => toggleList(editor, { listStyleType: "decimal" }))}><ListOrdered /> Numbered list</Button>
-            {(["bold", "italic", "strikethrough"] as const).map((mark, index) => <Button key={mark} type="button" size="sm" variant="ghost"
-              onClick={() => apply(() => editor.tf.toggleMark(mark))}>{["Bold", "Italic", "Strikethrough"][index]}</Button>)}
+            <Button type="button" size="sm" variant="ghost" onClick={() => apply(() => editor.tf.toggleMark("strikethrough"))}><Strikethrough /> Strikethrough</Button>
           </div>}
           {panel === "table" && <div className="nessa-document-popover" role="group" aria-label="Insert table">
             <Button type="button" variant="ghost" size="sm" onClick={() => setCustomSize(!customSize)} aria-expanded={customSize}>{rows} × {columns} · Custom size</Button>
@@ -493,4 +549,22 @@ export function DocumentEditor({
   </Plate></DocumentTableActions.Provider></DocumentSlots.Provider>
 }
 
-export type { DocumentTableAction }
+export type { DocumentTableAction, SourceSpan }
+
+/** Returns the loaded Markdown byte for byte while the document still serializes as it did on load. */
+function currentMarkdown(editor: PlateEditor, loaded: { markdown: string; serialized: string }) {
+  const markdown = serializeMd(editor)
+  return markdown === loaded.serialized ? loaded.markdown : markdown
+}
+
+/** Pairs every shown character with the Markdown character that wrote it. */
+function buildMapping(editor: PlateEditor, markdown: string): SourceMapping {
+  const leaves = Array.from(editor.api.nodes({ at: [], match: node => TextApi.isText(node) }),
+    ([node, path]) => ({ path, text: TextApi.isText(node) ? node.text : "" }))
+  return sourceMapping(leaves, markdownToAstProcessor(editor, markdown) as SourceNode, markdown)
+}
+
+/** Returns the href of the document link an event landed on, leaving host content alone. */
+function editorLink(target: EventTarget) {
+  return target instanceof Element ? target.closest(".nessa-document-content a[data-slate-node=\"element\"][href]")?.getAttribute("href") ?? undefined : undefined
+}

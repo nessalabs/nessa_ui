@@ -4118,6 +4118,7 @@
         "@platejs/list",
         "@platejs/markdown",
         "@platejs/table",
+        "decode-named-character-reference",
         "lucide-react",
         "platejs",
         "remark-gfm"
@@ -4145,6 +4146,16 @@
           "path": "packages/react/src/components/document-editor/clipboard.ts",
           "type": "registry:ui",
           "target": "components/ui/document-editor/clipboard.ts"
+        },
+        {
+          "path": "packages/react/src/components/document-editor/source-map.ts",
+          "type": "registry:ui",
+          "target": "components/ui/document-editor/source-map.ts"
+        },
+        {
+          "path": "packages/react/src/components/document-editor/tool-button.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/document-editor/tool-button.tsx"
         }
       ],
       "css": {
@@ -4267,15 +4278,21 @@
             "box-shadow": "var(--shadow-md)"
           },
           ".nessa-document-toolbar": {
-            "min-block-size": "43px",
-            "background": "var(--muted)",
+            "pointer-events": "auto",
+            "display": "flex",
+            "position": "relative",
+            "flex-wrap": "wrap",
+            "justify-content": "center",
+            "align-items": "center",
+            "gap": "2px",
+            "max-inline-size": "100%",
+            "padding": "4px",
+            "min-block-size": "40px",
+            "background": "var(--popover)",
             "border-color": "var(--hairline)",
-            "border-radius": "12px"
-          },
-          ".nessa-document-toolbar > button": {
-            "font-weight": "400",
-            "color": "var(--muted-foreground)",
-            "padding-inline": "10px"
+            "border-radius": "12px",
+            "box-shadow": "var(--shadow-lg)",
+            "transition": "opacity 200ms ease"
           },
           ".nessa-document-toolbar[data-idle]:not(:focus-within):not(:hover)": {
             "opacity": "0",
@@ -4365,9 +4382,6 @@
           ".nessa-document-table [data-table-cell-selected]": {
             "background": "color-mix(in srgb, var(--nessa-chart-series-1-strong) 24%, var(--card))"
           },
-          ".nessa-document-table tr[data-document-row-dragging]": {
-            "opacity": ".55"
-          },
           ".nessa-document-table [data-table-selecting] ::selection": {
             "background": "transparent",
             "color": "inherit"
@@ -4431,8 +4445,7 @@
             "font-size": "var(--_nessa-font-size-1)"
           },
           ".nessa-document-menu-label:not(:first-child)": {
-            "border-block-start": "1px solid var(--border)",
-            "margin-block-start": "4px"
+            "margin-block-start": "6px"
           },
           ".nessa-document-table-menu button": {
             "display": "flex",
@@ -4492,7 +4505,6 @@
           ".nessa-document-code": {
             "white-space": "pre-wrap",
             "background": "var(--muted)",
-            "border": "1px solid var(--border)",
             "padding": "9px 12px",
             "border-radius": "var(--radius)"
           },
@@ -4507,6 +4519,10 @@
           "@media (hover: hover) and (pointer: fine)": {
             ".nessa-document-diagram:not(:hover):not(:focus-within) .nessa-document-diagram-controls:not([data-source-open]) > button": {
               "opacity": "0"
+            },
+            ".nessa-document-tool:hover": {
+              "background": "color-mix(in oklab, var(--foreground) 8%, transparent)",
+              "color": "var(--foreground)"
             }
           },
           ".nessa-document-diagram [data-slot=\"mermaid-diagram\"]": {
@@ -4534,6 +4550,91 @@
             "stroke": "var(--background)",
             "stroke-width": "4px",
             "stroke-linejoin": "round"
+          },
+          ".nessa-document-tool": {
+            "display": "inline-flex",
+            "align-items": "center",
+            "justify-content": "center",
+            "gap": "2px",
+            "block-size": "30px",
+            "inline-size": "30px",
+            "border": "0",
+            "border-radius": "8px",
+            "background": "transparent",
+            "color": "var(--muted-foreground)",
+            "cursor": "pointer",
+            "transition": "background-color 150ms ease, color 150ms ease, transform 160ms cubic-bezier(.23,1,.32,1)"
+          },
+          ".nessa-document-tool[data-wide]": {
+            "inline-size": "auto",
+            "gap": "6px",
+            "padding-inline": "8px",
+            "font-size": "var(--_nessa-font-size-2)",
+            "font-weight": "500"
+          },
+          ".nessa-document-tool svg": {
+            "inline-size": "16px",
+            "block-size": "16px",
+            "stroke-width": "1.75"
+          },
+          ".nessa-document-tool .nessa-document-tool-caret": {
+            "inline-size": "12px",
+            "block-size": "12px",
+            "opacity": ".6"
+          },
+          ".nessa-document-tool:active": {
+            "transform": "scale(.96)"
+          },
+          ".nessa-document-tool:focus-visible": {
+            "outline": "2px solid var(--ring)",
+            "outline-offset": "1px"
+          },
+          ".nessa-document-tool-gap": {
+            "inline-size": "8px"
+          },
+          ".nessa-document-popover-rule": {
+            "block-size": "6px"
+          },
+          ".nessa-document-popover > button": {
+            "justify-content": "flex-start",
+            "font-weight": "400"
+          },
+          ".nessa-document-table :is(td,th)[data-document-dragging]": {
+            "opacity": ".4",
+            "background": "color-mix(in srgb, var(--nessa-chart-series-1-strong) 14%, transparent)"
+          },
+          ":where([data-document-grabbing]), :where([data-document-grabbing]) :is(.nessa-document-content, .nessa-document-table-handle)": {
+            "cursor": "grabbing"
+          },
+          ".nessa-document-table-origin": {
+            "position": "fixed",
+            "inset-block-start": "0",
+            "inset-inline-start": "0",
+            "inline-size": "0",
+            "block-size": "0",
+            "pointer-events": "none"
+          },
+          ".nessa-document-content:has(.nessa-document-table-menu) ~ .nessa-document-dock": {
+            "opacity": "0",
+            "pointer-events": "none"
+          },
+          ".nessa-document-table-label": {
+            "max-inline-size": "180px",
+            "padding": "2px 8px",
+            "border-radius": "6px",
+            "font-size": "var(--_nessa-font-size-1)",
+            "font-weight": "500",
+            "white-space": "nowrap",
+            "overflow": "hidden",
+            "text-overflow": "ellipsis"
+          },
+          ".nessa-document-tool[aria-expanded=\"true\"]": {
+            "background": "color-mix(in oklab, var(--foreground) 8%, transparent)",
+            "color": "var(--foreground)"
+          },
+          ".nessa-document-tool[data-wide]:has(> .nessa-document-tool-caret)": {
+            "gap": "2px",
+            "padding-inline": "7px 5px"
           }
         }
       }
