@@ -17,7 +17,7 @@ import {
   Plate, PlateContent, PlateElement, ParagraphPlugin, createPlatePlugin, toPlatePlugin, useEditorReadOnly, usePlateEditor,
   type PlateEditor, type PlateElementProps,
 } from "platejs/react"
-import { ImagePlus, Link2, List, ListChecks, ListOrdered, Table2, Type, X } from "lucide-react"
+import { Bold, ChevronDown, Strikethrough, ImagePlus, Italic, Link2, List, ListChecks, ListOrdered, Table2, Type, X } from "lucide-react"
 import remarkGfm from "remark-gfm"
 import { Button } from "./button"
 import { Dialog } from "./dialog"
@@ -245,6 +245,8 @@ export interface DocumentEditorProps {
   afterTitle?: React.ReactNode
   /** Lets the application preview a fenced code language while keeping the source in Markdown. */
   renderCodeBlock?: (language: string, source: string) => React.ReactNode
+  /** Host actions placed at the end of the formatting toolbar. */
+  toolbarEnd?: React.ReactNode
   readOnly?: boolean
   label?: string
   placeholder?: string
@@ -254,7 +256,7 @@ export interface DocumentEditorProps {
 
 /** Edits Markdown with Plate and exposes document content independently of product persistence. */
 export function DocumentEditor({
-  defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
+  defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, toolbarEnd, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
 }: DocumentEditorProps) {
   const [initialMarkdown, setInitialMarkdown] = React.useState(defaultMarkdown)
   const [revision, setRevision] = React.useState(0)
@@ -433,11 +435,17 @@ export function DocumentEditor({
           onFocus={revealToolbar} onPointerEnter={revealToolbar}
           onMouseDown={event => { if ((event.target as HTMLElement).closest("button")) event.preventDefault() }}
           onKeyDown={event => { if (event.key === "Escape") { setPanel(undefined); editor.tf.focus() } }}>
-          <Button type="button" size="sm" variant="ghost" aria-expanded={panel === "text"} onClick={() => setPanel(panel === "text" ? undefined : "text")}><Type /> Text</Button>
-          <Button type="button" size="sm" variant="ghost" aria-expanded={panel === "table"} onClick={() => setPanel(panel === "table" ? undefined : "table")}><Table2 /> Table</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => files.current?.click()}><ImagePlus /> Image</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => apply(() => toggleList(editor, { listStyleType: "todo" }))}><ListChecks /> Checklist</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={openLink}><Link2 /> Link</Button>
+          <button type="button" className="nessa-document-tool" data-wide="" aria-label="Text style" title="Text style" aria-expanded={panel === "text"} onClick={() => setPanel(panel === "text" ? undefined : "text")}><Type /><ChevronDown className="nessa-document-tool-caret" /></button>
+          <span className="nessa-document-tool-gap" aria-hidden="true" />
+          <button type="button" className="nessa-document-tool" aria-label="Bold" title="Bold" onClick={() => apply(() => editor.tf.toggleMark("bold"))}><Bold /></button>
+          <button type="button" className="nessa-document-tool" aria-label="Italic" title="Italic" onClick={() => apply(() => editor.tf.toggleMark("italic"))}><Italic /></button>
+          <button type="button" className="nessa-document-tool" aria-label="Link" title="Link" onClick={openLink}><Link2 /></button>
+          <span className="nessa-document-tool-gap" aria-hidden="true" />
+          <button type="button" className="nessa-document-tool" aria-label="Bulleted list" title="Bulleted list" onClick={() => apply(() => toggleList(editor, { listStyleType: "disc" }))}><List /></button>
+          <button type="button" className="nessa-document-tool" aria-label="Checklist" title="Checklist" onClick={() => apply(() => toggleList(editor, { listStyleType: "todo" }))}><ListChecks /></button>
+          <button type="button" className="nessa-document-tool" aria-label="Table" title="Table" aria-expanded={panel === "table"} onClick={() => setPanel(panel === "table" ? undefined : "table")}><Table2 /></button>
+          <button type="button" className="nessa-document-tool" aria-label="Image" title="Image" onClick={() => files.current?.click()}><ImagePlus /></button>
+          {toolbarEnd ? <><span className="nessa-document-tool-gap" aria-hidden="true" />{toolbarEnd}</> : null}
           <input hidden ref={files} type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp"
             onChange={event => { void insertImages(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = "" }} />
           {panel === "text" && <div className="nessa-document-popover" role="group" aria-label="Text formatting">
@@ -445,10 +453,9 @@ export function DocumentEditor({
               onClick={() => apply(() => editor.tf.setNodes({ type }, { match: { type: ["p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote"] } }))}>
               {["Paragraph", "Heading", "Subheading", "Quote"][index]}
             </Button>)}
-            <Button type="button" size="sm" variant="ghost" onClick={() => apply(() => toggleList(editor, { listStyleType: "disc" }))}><List /> Bulleted list</Button>
+            <span className="nessa-document-popover-rule" aria-hidden="true" />
             <Button type="button" size="sm" variant="ghost" onClick={() => apply(() => toggleList(editor, { listStyleType: "decimal" }))}><ListOrdered /> Numbered list</Button>
-            {(["bold", "italic", "strikethrough"] as const).map((mark, index) => <Button key={mark} type="button" size="sm" variant="ghost"
-              onClick={() => apply(() => editor.tf.toggleMark(mark))}>{["Bold", "Italic", "Strikethrough"][index]}</Button>)}
+            <Button type="button" size="sm" variant="ghost" onClick={() => apply(() => editor.tf.toggleMark("strikethrough"))}><Strikethrough /> Strikethrough</Button>
           </div>}
           {panel === "table" && <div className="nessa-document-popover" role="group" aria-label="Insert table">
             <Button type="button" variant="ghost" size="sm" onClick={() => setCustomSize(!customSize)} aria-expanded={customSize}>{rows} × {columns} · Custom size</Button>

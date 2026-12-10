@@ -151,9 +151,21 @@
     background: var(--popover); color: var(--popover-foreground);
     border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-md);
   }
-  .nessa-document-toolbar { pointer-events: auto; display: flex; position: relative; flex-wrap: wrap; justify-content: center; padding: calc(var(--spacing) * 1); }
-  .nessa-document-toolbar { min-block-size: 43px; background: var(--muted); border-color: var(--hairline); border-radius: 12px; }
-  .nessa-document-toolbar > button { font-weight: 400; color: var(--muted-foreground); padding-inline: 10px; }
+  .nessa-document-toolbar { pointer-events: auto; display: flex; position: relative; align-items: center; gap: 2px; padding: 4px; }
+  .nessa-document-toolbar { min-block-size: 40px; background: var(--popover); border-color: var(--hairline); border-radius: 12px;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 12%), 0 8px 24px -12px rgb(0 0 0 / 45%); transition: opacity 200ms ease; }
+  .nessa-document-tool { display: inline-flex; align-items: center; justify-content: center; gap: 2px; block-size: 30px; inline-size: 30px;
+    border: 0; border-radius: 8px; background: transparent; color: var(--muted-foreground); cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease, transform 160ms cubic-bezier(.23,1,.32,1); }
+  .nessa-document-tool[data-wide] { inline-size: auto; padding-inline: 7px 5px; }
+  .nessa-document-tool svg { inline-size: 16px; block-size: 16px; stroke-width: 1.75; }
+  .nessa-document-tool .nessa-document-tool-caret { inline-size: 12px; block-size: 12px; opacity: .6; }
+  .nessa-document-tool:hover, .nessa-document-tool[aria-expanded="true"] { background: color-mix(in oklab, var(--foreground) 8%, transparent); color: var(--foreground); }
+  .nessa-document-tool:active { transform: scale(.94); }
+  .nessa-document-tool:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+  .nessa-document-tool-gap { inline-size: 1px; block-size: 16px; margin-inline: 4px; background: var(--hairline); }
+  .nessa-document-popover-rule { block-size: 1px; margin: 4px 6px; background: var(--hairline); }
+  .nessa-document-popover > button { justify-content: flex-start; font-weight: 400; }
   .nessa-document-toolbar[data-idle]:not(:focus-within):not(:hover) { opacity: 0; pointer-events: none; }
   .nessa-document-popover { position: absolute; z-index: 3; bottom: calc(100% + calc(var(--spacing) * 2)); inset-inline-start: 0; display: grid; min-inline-size: 12rem; padding: calc(var(--spacing) * 1); }
   .nessa-document-table-picker { display: grid; grid-template-columns: repeat(6, 1.65rem); gap: calc(var(--spacing) * 1); padding: calc(var(--spacing) * 2); }
