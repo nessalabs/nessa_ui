@@ -19,6 +19,7 @@ import {
   menuSubTriggerChevronClassName,
   menuSurfacePaddingClassName,
 } from "@/lib/menu-recipe"
+import { composeEventHandler, useComposedRefs } from "@/lib/compose"
 import { cn } from "@/lib/utils"
 import { popoverSurfaceVariants } from "./popover-surface"
 
@@ -68,6 +69,17 @@ export interface DropdownMenuContentProps
   portalContainer?: HTMLElement | null
 }
 
+function pressedOwnTrigger(content: HTMLElement | null, originalEvent: Event) {
+  const PointerEventOfView = content?.ownerDocument.defaultView?.PointerEvent
+  if (!PointerEventOfView || !(originalEvent instanceof PointerEventOfView)) return false
+  if (originalEvent.type !== "pointerdown" || originalEvent.button !== 0 || originalEvent.ctrlKey)
+    return false
+  const triggerId = content?.getAttribute("aria-labelledby")
+  const trigger = triggerId ? content?.ownerDocument.getElementById(triggerId) : null
+  const target = originalEvent.target
+  return trigger != null && target instanceof Node && trigger.contains(target)
+}
+
 /**
  * The floating menu surface: the shared popover-surface card the items sit
  * on, portalled into `portalContainer` (or the body) with entry/exit fades.
@@ -77,10 +89,14 @@ function DropdownMenuContent({
   sideOffset = 6,
   collisionPadding = 12,
   portalContainer,
+  onInteractOutside,
+  ref,
   ...props
 }: DropdownMenuContentProps) {
   const resolvedPortalContainer = usePortalContainer(portalContainer)
   const layerScope = useNessaLayerScope()
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(contentRef, ref)
   return (
     <DropdownMenuPrimitive.Portal container={resolvedPortalContainer}>
       <DropdownMenuPrimitive.Content
@@ -94,6 +110,11 @@ function DropdownMenuContent({
           className,
         )}
         {...props}
+        ref={composedRef}
+        onInteractOutside={composeEventHandler(onInteractOutside, (event) => {
+          if (pressedOwnTrigger(contentRef.current, event.detail.originalEvent))
+            event.preventDefault()
+        })}
       />
     </DropdownMenuPrimitive.Portal>
   )

@@ -153,6 +153,61 @@ export const Composition: Story = {
   },
 }
 
+export const ReopenWhileClosing: Story = {
+  parameters: storyDocumentation(
+    "A press on the trigger while the menu is still fading out opens it again: the press is never lost to the closing menu.",
+  ),
+  render: () => (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm">
+          Trace actions
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="data-[state=closed]:animate-nessa-exit"
+        style={{ "--nessa-motion-duration-fast": "4s" } as React.CSSProperties}
+      >
+        <DropdownMenuItem>Rename</DropdownMenuItem>
+        <DropdownMenuItem>Archive</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    const trigger = canvas.getByRole("button", { name: "Trace actions" })
+
+    await userEvent.click(trigger)
+    await body.findByRole("menu")
+    await userEvent.keyboard("{Escape}")
+    await expect(trigger).toHaveAttribute("aria-expanded", "false")
+    await expect(body.getByRole("menu", { hidden: true })).toHaveAttribute(
+      "data-state",
+      "closed",
+    )
+    await userEvent.click(trigger)
+    await waitForSettled(canvasElement, () => {
+      expect(trigger).toHaveAttribute("aria-expanded", "true")
+      expect(body.getByRole("menu")).toHaveAttribute("data-state", "open")
+    })
+
+    await userEvent.keyboard("{Escape}")
+    await waitForSettled(canvasElement, () =>
+      expect(body.queryByRole("menu")).not.toBeInTheDocument(),
+    )
+    await waitFor(() => expect(trigger).toHaveFocus())
+
+    await userEvent.click(trigger)
+    await body.findByRole("menu")
+    await userEvent.pointer({ keys: "[MouseRight]", target: trigger })
+    await waitForSettled(canvasElement, () =>
+      expect(body.queryByRole("menu")).not.toBeInTheDocument(),
+    )
+  },
+}
+
 export const Submenu: Story = {
   // Cross-engine: portalled layers, typeahead, and focus return.
   tags: ["cross-engine"],
