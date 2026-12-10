@@ -98,6 +98,14 @@ function moveAxis(editor: PlateEditor, node: TableNode, { axis, source, destinat
   }))
 }
 
+/** Places the action menu beside the pointer, above it when the view has no room below, measured from the fixed overlay's own origin. */
+function menuPlace(menu: Menu, height: number, origin: { left: number; top: number }, view?: Window | null): React.CSSProperties {
+  const bottom = view?.innerHeight ?? 600
+  const top = menu.y + 4 + height <= bottom - 8 ? menu.y + 4 : Math.max(8, menu.y - 4 - height)
+  const left = Math.max(8, Math.min(menu.x, (view?.innerWidth ?? 800) - 213))
+  return { top: top - origin.top, left: left - origin.left, visibility: height ? undefined : "hidden" }
+}
+
 /** Renders a scrollable Plate table with Nessa's selection, insertion, resize, and reorder controls. */
 function DocumentTable(props: PlateElementProps) {
   const node = props.element as TableNode
@@ -106,10 +114,13 @@ function DocumentTable(props: PlateElementProps) {
   const wrapper = React.useRef<HTMLDivElement>(null)
   const scroller = React.useRef<HTMLDivElement>(null)
   const menuRef = React.useRef<HTMLDivElement>(null)
+  const probe = React.useRef<HTMLDivElement>(null)
   const readOnly = useEditorReadOnly()
   const tableActions = React.useContext(DocumentTableActions)
   const [hover, setHover] = React.useState<HTMLTableCellElement>()
   const [menu, setMenu] = React.useState<Menu>()
+  const [menuHeight, setMenuHeight] = React.useState(0)
+  React.useLayoutEffect(() => { setMenuHeight(menu ? menuRef.current?.offsetHeight ?? 0 : 0) }, [menu])
   const [drag, setDrag] = React.useState<Drag>()
   const [preview, setPreview] = React.useState<number[]>()
   const dragRef = React.useRef<Drag>(undefined)
@@ -117,12 +128,18 @@ function DocumentTable(props: PlateElementProps) {
   const resize = React.useRef<{ start: number; widths: number[]; latest: number[] }>(undefined)
   useTableSelectionDom(tableRef)
   const rows = React.Children.toArray(props.children)
+  const dragging = drag !== undefined
   React.useEffect(() => {
-    if (drag?.axis !== "row") return
-    const row = tableRef.current?.rows[drag.source]
-    row?.setAttribute("data-document-row-dragging", "")
-    return () => row?.removeAttribute("data-document-row-dragging")
-  }, [drag?.axis, drag?.source])
+    const table = tableRef.current
+    if (!dragging || !drag || !table) return
+    const lifted = drag.axis === "row" ? Array.from(table.rows[drag.source]?.cells ?? []) : Array.from(table.rows, row => row.cells[drag.source])
+    lifted.forEach(cell => cell?.setAttribute("data-document-dragging", ""))
+    table.ownerDocument.documentElement.setAttribute("data-document-grabbing", "")
+    return () => {
+      lifted.forEach(cell => cell?.removeAttribute("data-document-dragging"))
+      table.ownerDocument.documentElement.removeAttribute("data-document-grabbing")
+    }
+  }, [dragging, drag?.axis, drag?.source])
   const hasHeader = node.children[0]?.children.every(cell => cell.type === "th")
   const columns = node.children[0]?.children.length ?? 1
   const editableGrid = node.children.every(row => Array.isArray(row.children) && row.children.length === columns &&
@@ -136,9 +153,14 @@ function DocumentTable(props: PlateElementProps) {
     const dismiss = (event: PointerEvent) => {
       if (!menuRef.current?.contains(event.target as Node)) setMenu(undefined)
     }
+    const close = (event: Event) => { if (!menuRef.current?.contains(event.target as Node)) setMenu(undefined) }
     const owner = tableRef.current?.ownerDocument
     owner?.addEventListener("pointerdown", dismiss, true)
-    return () => owner?.removeEventListener("pointerdown", dismiss, true)
+    owner?.addEventListener("scroll", close, true)
+    return () => {
+      owner?.removeEventListener("pointerdown", dismiss, true)
+      owner?.removeEventListener("scroll", close, true)
+    }
   }, [menu])
 
   /** Opens the action menu using the current rectangular selection. */
@@ -156,13 +178,12 @@ function DocumentTable(props: PlateElementProps) {
     const { axis, source } = current
     const items = axis === "column" ? Array.from(table.rows[0].cells) : Array.from(table.rows)
     const rectangles = items.map(item => item.getBoundingClientRect())
-    const offset = rectangles.findIndex(rect => axis === "column"
-      ? x < rect.left + rect.width * .25 : y < rect.top + rect.height / 2)
-    const slot = Math.max(axis === "row" && hasHeader ? 1 : 0, offset < 0 ? items.length : offset)
-    const destination = slot - Number(slot > source)
-    const edge = rectangles[slot] ?? rectangles.at(-1)
+    const under = rectangles.findIndex(rect => axis === "column" ? x < rect.right : y < rect.bottom)
+    const destination = Math.max(axis === "row" && hasHeader ? 1 : 0, under < 0 ? items.length - 1 : under)
+    const edge = rectangles[destination]
     if (!edge) return
-    const line = axis === "column" ? (rectangles[slot] ? edge.left : edge.right) : (rectangles[slot] ? edge.top : edge.bottom)
+    const before = destination < source
+    const line = axis === "column" ? (before ? edge.left : edge.right) : (before ? edge.top : edge.bottom)
     const next = { ...current, destination, line: destination === source ? -1 : line, x, y }
     dragRef.current = next
     setDrag(next)
@@ -196,7 +217,8 @@ function DocumentTable(props: PlateElementProps) {
       onPointerDown={event => {
         if (event.button !== 0) return
         event.preventDefault()
-        const label = axis === "column" ? tableRef.current?.rows[0].cells[source].textContent?.trim() || `Column ${source + 1}` : undefined
+        const first = axis === "column" ? tableRef.current?.rows[0].cells[source] : tableRef.current?.rows[source]?.cells[0]
+        const label = first?.textContent?.replaceAll("\uFEFF", "").trim() || (axis === "column" ? `Column ${source + 1}` : `Row ${source + 1}`)
         dragOrigin.current = { x: event.clientX, y: event.clientY }
         dragRef.current = { axis, source, destination: source, line: -1, label, x: event.clientX, y: event.clientY }
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -228,6 +250,7 @@ function DocumentTable(props: PlateElementProps) {
     ><Icon size={14} /></button>
   }
 
+  const origin = probe.current?.getBoundingClientRect() ?? { left: 0, top: 0 }
   const wrapperRect = wrapper.current?.getBoundingClientRect()
   const cellRect = hover?.isConnected ? hover.getBoundingClientRect() : undefined
   const tableRect = tableRef.current?.getBoundingClientRect()
@@ -330,16 +353,17 @@ function DocumentTable(props: PlateElementProps) {
           onClick={() => { changeAxis(editor, node, "column", "after", { firstRow: 0, lastRow: 0, firstColumn: columns - 1, lastColumn: columns - 1 }); setHover(undefined) }}><Plus size={14} /></button>}
       </>}
     </div>}
+    <div ref={probe} contentEditable={false} aria-hidden className="nessa-document-table-origin" />
     {drag && tableRect && <div contentEditable={false} className="pointer-events-none">
       {drag.line >= 0 && <div className="nessa-document-table-line" style={drag.axis === "column"
-        ? { left: drag.line, top: tableRect.top, height: tableRect.height, width: 3 }
-        : { top: drag.line, left: tableRect.left, width: Math.min(tableRect.width, wrapperRect?.width ?? tableRect.width), height: 3 }} />}
-      {drag.label && <div className="nessa-document-table-label" style={{ top: drag.y + 12, left: drag.x + 12 }}>{drag.label}</div>}
+        ? { left: drag.line - origin.left - 1.5, top: tableRect.top - origin.top, height: tableRect.height, width: 3 }
+        : { top: drag.line - origin.top - 1.5, left: Math.max(tableRect.left, wrapperRect?.left ?? tableRect.left) - origin.left,
+          width: Math.min(tableRect.right, wrapperRect?.right ?? tableRect.right) - Math.max(tableRect.left, wrapperRect?.left ?? tableRect.left), height: 3 }} />}
+      {drag.label && <div className="nessa-document-table-label" style={{ top: drag.y - origin.top + 10, left: drag.x - origin.left + 10 }}>{drag.label}</div>}
     </div>}
     {menu && <div ref={menuRef} contentEditable={false} role="group" aria-label="Table actions"
       className="nessa-document-table-menu"
-      style={{ top: Math.max(4, Math.min(menu.y, (tableRef.current?.ownerDocument.defaultView?.innerHeight ?? 600) - 250)),
-        left: Math.max(4, Math.min(menu.x, (tableRef.current?.ownerDocument.defaultView?.innerWidth ?? 800) - 205)) }}
+      style={menuPlace(menu, menuHeight, origin, tableRef.current?.ownerDocument.defaultView)}
       onKeyDown={event => {
         if (event.key === "Escape") { event.stopPropagation(); setMenu(undefined); editor.tf.focus() }
       }}>

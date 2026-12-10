@@ -191,7 +191,8 @@
   .nessa-document-table th { background: color-mix(in srgb, var(--muted) 68%, var(--background)); color: color-mix(in srgb, var(--foreground) 78%, var(--background)); font-weight: 550; }
   .nessa-document-table td > p, .nessa-document-table th > p { margin: 0; }
   .nessa-document-table [data-table-cell-selected] { background: color-mix(in srgb, var(--nessa-chart-series-1-strong) 24%, var(--card)); }
-  .nessa-document-table tr[data-document-row-dragging] { opacity: .55; }
+  .nessa-document-table :is(td,th)[data-document-dragging] { opacity: .4; background: color-mix(in srgb, var(--nessa-chart-series-1-strong) 14%, transparent); }
+  [data-document-grabbing], [data-document-grabbing] * { cursor: grabbing !important; }
   .nessa-document-table [data-table-selecting] ::selection { background: transparent; color: inherit; }
   .nessa-document-table:has([data-table-selecting]) .nessa-document-table-controls { visibility: hidden; }
   .nessa-document-table-controls { position: absolute; inset: 0; pointer-events: none; }
@@ -206,8 +207,11 @@
   .nessa-document-table-add { cursor: pointer; }
   .nessa-document-table-resize { width: 8px; cursor: col-resize; }
   .nessa-document-table-resize:is(:hover,:focus-visible) { background: var(--nessa-chart-series-1-strong); }
+  .nessa-document-table-origin { position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 0; block-size: 0; pointer-events: none; }
+  .nessa-document-content:has(.nessa-document-table-menu) ~ .nessa-document-dock { opacity: 0; pointer-events: none; }
   .nessa-document-table-line { position: fixed; background: var(--nessa-chart-series-1-strong); z-index: 5; }
   .nessa-document-table-label, .nessa-document-table-menu { position: fixed; z-index: 6; padding: calc(var(--spacing) * 2); }
+  .nessa-document-table-label { max-inline-size: 180px; padding: 2px 8px; border-radius: 6px; font-size: var(--_nessa-font-size-1); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .nessa-document-table-menu { display: grid; min-inline-size: 172px; max-block-size: min(345px,48vh); overflow: auto; padding: 4px; }
   .nessa-document-menu-label { padding: 3px 7px; color: var(--muted-foreground); font-size: var(--_nessa-font-size-1); }
   .nessa-document-menu-label:not(:first-child) { border-block-start: 1px solid var(--border); margin-block-start: 4px; }
