@@ -146,3 +146,62 @@ export const KeyboardOpensTheRail: Story = {
     await waitFor(() => expect(railWidth(canvasElement)).toBe(0))
   },
 }
+
+export const DefaultPalette: Story = {
+  parameters: storyDocumentation(
+    "All six HIGHLIGHT_SWATCHES on one rail: yellow, green, pink, orange, blue, purple. Hover to fan them out.",
+  ),
+  render: () => (
+    <SelectionTooltip>
+      <HighlightPicker colors={HIGHLIGHT_SWATCHES} onPick={() => {}} />
+    </SelectionTooltip>
+  ),
+}
+
+/** Your own pens: any CSS colour, with your own ids and labels. */
+const BRAND_SWATCHES: readonly HighlightSwatch[] = [
+  { id: "mint", label: "Mint", color: "#7ee0b5" },
+  { id: "coral", label: "Coral", color: "oklch(0.78 0.14 30)" },
+  { id: "sky", label: "Sky", color: "#74c0fc" },
+]
+
+export const CustomColors: Story = {
+  parameters: storyDocumentation(
+    "Two ways to change the pens. Pass your own swatches to colors and more, in any CSS colour (left). Or keep HIGHLIGHT_SWATCHES and set the --nessa-highlight-* tokens on any ancestor (right).",
+  ),
+  render: () => (
+    <div className="flex gap-6">
+      <SelectionTooltip>
+        <HighlightPicker colors={BRAND_SWATCHES} onPick={() => {}} />
+      </SelectionTooltip>
+      <div
+        data-testid="token-override"
+        style={
+          {
+            "--nessa-highlight-yellow": "#ffe066",
+            "--nessa-highlight-green": "#8ce99a",
+            "--nessa-highlight-pink": "#faa2c1",
+          } as React.CSSProperties
+        }
+      >
+        <SelectionTooltip>
+          <HighlightPicker
+            aria-label="Themed highlight"
+            colors={HIGHLIGHT_SWATCHES.slice(0, 3)}
+            onPick={() => {}}
+          />
+        </SelectionTooltip>
+      </div>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole("button", { name: "Highlight mint" }),
+    ).toBeInTheDocument()
+    const dot = within(canvas.getByRole("group", { name: "Themed highlight" }))
+      .getByRole("button", { name: "Highlight yellow" })
+      .querySelector("span")!
+    await expect(getComputedStyle(dot).backgroundColor).toBe("rgb(255, 224, 102)")
+  },
+}
