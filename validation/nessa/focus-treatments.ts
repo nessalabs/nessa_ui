@@ -84,6 +84,7 @@ type FocusComponent =
   | "reference"
   | "json-tree"
   | "selection-tooltip"
+  | "highlight-picker"
   | "tool-approval"
   | "message-actions/message-approval"
   | "checkbox"
@@ -396,6 +397,15 @@ export const focusTreatments: readonly FocusTreatment[] = Object.freeze([
   },
   {
     component: "file-preview/file-preview-fallback",
+    layer: "outline",
+    state: "focus-visible",
+    className: "focus-visible:outline-ring",
+    count: 1,
+    light: { token: "--ring", opacity: 1 },
+    dark: { token: "--ring", opacity: 1 },
+  },
+  {
+    component: "highlight-picker",
     layer: "outline",
     state: "focus-visible",
     className: "focus-visible:outline-ring",
@@ -852,6 +862,10 @@ export const focusGeometryClasses = Object.freeze([
   // draws no ring at all. The composer opens already focused, so a ring
   // would fire every time the pill morphs, and a text field marks itself
   // with the caret.
+  // The picker's rails clip their items while they slide open, so every
+  // swatch outline draws inset, as in the selection-tooltip it sits in.
+  { component: "highlight-picker", className: "focus-visible:outline-2", count: 1 },
+  { component: "highlight-picker", className: "focus-visible:-outline-offset-2", count: 1 },
   // Every selection-tooltip outline draws inset: the shelf is a clipping
   // scroll region, and an outset outline on its items or on the shelf itself
   // would be swallowed at the overflow edge.
