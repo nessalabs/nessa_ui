@@ -529,6 +529,7 @@ export interface TrayPillProps extends Omit<React.ComponentProps<"button">, "val
   /**
    * The pill opens its panel (the default). A pill with nothing to open
    * sets this to false and says what picking it does with `onSelect`.
+   * Turning it false while its panel is open closes the panel.
    */
   opens?: boolean
   /** Picking a pill that does not open a panel, in the row or the stack. */
@@ -635,8 +636,8 @@ function TrayPill({
   useExitDone(itemRef, leaving && !gone, () => remove(value, version))
 
   React.useEffect(() => {
-    if (gone) closeIf(value)
-  }, [gone, value, closeIf])
+    if (gone || !opens) closeIf(value)
+  }, [gone, opens, value, closeIf])
   React.useEffect(() => () => closeIfGone(value), [value, closeIfGone])
 
   const activate = (event: React.MouseEvent<HTMLButtonElement>) => {
