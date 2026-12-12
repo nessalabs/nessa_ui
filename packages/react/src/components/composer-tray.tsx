@@ -333,12 +333,21 @@ function ComposerTray({
   )
 }
 
-/** The tray's one row: the items, then the trailing slot. */
+/**
+ * The tray's one row: the pills centred on the composer, growing out to both
+ * sides, and the trailing slot at the right end. The same room is kept free
+ * on the left as the trailing slot takes on the right, so the pills stay
+ * centred whether or not it holds a control. That room is
+ * `--composer-tray-side`, one row-height control by default.
+ */
 function ComposerTrayRow({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="composer-tray-row"
-      className={cn("flex min-h-7 min-w-0 items-center gap-2", className)}
+      className={cn(
+        "grid min-h-7 min-w-0 grid-cols-[var(--composer-tray-side,--spacing(7))_minmax(0,1fr)_var(--composer-tray-side,--spacing(7))] items-center gap-2",
+        className,
+      )}
       {...props}
     />
   )
@@ -449,9 +458,9 @@ function ComposerTrayItems({
         next.focus()
       }}
       className={cn(
-        "relative flex min-w-0 flex-1 items-center gap-1.5 px-px py-0.5",
+        "relative col-start-2 flex min-w-0 items-center gap-1.5 px-px py-0.5",
         stacking
-          ? "overflow-visible"
+          ? "justify-center overflow-visible"
           : "overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden data-[overflowing]:[mask-image:linear-gradient(90deg,#000_calc(100%-28px),transparent)]",
         className,
       )}
@@ -494,7 +503,7 @@ function ComposerTrayTrailing({ className, ...props }: React.ComponentProps<"div
   return (
     <div
       data-slot="composer-tray-trailing"
-      className={cn("ml-auto flex shrink-0 items-center gap-1.5", className)}
+      className={cn("col-start-3 flex shrink-0 items-center justify-end gap-1.5", className)}
       {...props}
     />
   )
@@ -506,7 +515,7 @@ export type TrayPillState = "quiet" | "live" | "done" | "attention"
 export interface TrayPillProps extends Omit<React.ComponentProps<"button">, "value"> {
   /** The item's identity: the panel with the same value is the one it opens. */
   value: string
-  /** The leading mark: a ProgressRing, or a bare 14px glyph. */
+  /** The leading mark: a `PlanStepGlyph`, or a bare 14px glyph. */
   icon?: React.ReactNode
   /** Short detail after the label, such as "2/5" or "4 files". */
   count?: React.ReactNode

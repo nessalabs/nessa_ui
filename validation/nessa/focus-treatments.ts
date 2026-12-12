@@ -28,6 +28,8 @@ const composerFocusComponents = Object.freeze([
   // A pill (the "+N" pill shares its recipe) and a panel's close. Stack
   // rows show focus as their hover fill, like a menu's.
   { component: "composer-tray", count: 2 },
+  // The fold button under a folded plan; the steps themselves are not controls.
+  { component: "plan-steps", count: 1 },
   { component: "composer-access-mode", count: 2 },
   { component: "composer-queue", count: 7 },
   { component: "mermaid-diagram", count: 6 },

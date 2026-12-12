@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 import { PlanSteps, type PlanEntry } from "@nessalabs/ui";
 
 import { storyDocumentation } from "./story-documentation";
@@ -68,4 +68,45 @@ export const Running: Story = {
   parameters: storyDocumentation(
     "While the agent runs, the step in progress turns.",
   ),
+};
+
+const longRun: PlanEntry[] = Array.from({ length: 8 }, (_, index) => ({
+  text: `Step ${index + 1} of the migration`,
+  status: index < 3 ? "done" : index === 3 ? "in_progress" : "pending",
+}));
+
+export const Folded: Story = {
+  args: { steps: longRun, running: true, fold: 5 },
+  parameters: storyDocumentation(
+    "Shown in a chat, a long plan folds to five steps with the one being worked on among them, the step before it as context, and a button for the rest.",
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const list = canvas.getByRole("list");
+    const rows = () => list.querySelectorAll("[data-slot=plan-step]");
+    await expect(rows()).toHaveLength(5);
+    await expect(rows()[0]?.textContent).toContain("Step 3");
+    await expect(list.querySelector("[aria-current=step]")?.textContent).toContain("Step 4");
+    const more = canvas.getByRole("button", { name: "Show 3 more" });
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(more);
+    await expect(rows()).toHaveLength(8);
+    const less = canvas.getByRole("button", { name: "Show less" });
+    await expect(less).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(less);
+    await expect(rows()).toHaveLength(5);
+  },
+};
+
+export const RunningMarkSpinsAlone: Story = {
+  args: { steps: longRun.slice(2, 5), running: true },
+  parameters: storyDocumentation(
+    "The step being worked on is one turning yellow arc with no track and no green: done steps are a plain check.",
+  ),
+  play: async ({ canvasElement }) => {
+    const live = canvasElement.querySelector("[data-slot=plan-step-glyph][data-status=in_progress]");
+    await expect(live?.querySelectorAll("path, circle")).toHaveLength(1);
+    const done = canvasElement.querySelector("[data-slot=plan-step-glyph][data-status=done]");
+    await expect(done?.querySelectorAll("circle")).toHaveLength(0);
+  },
 };

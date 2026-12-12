@@ -10,11 +10,12 @@ import {
   MessageScrollerButton,
   MessageScrollerContent,
   MessageScrollerViewport,
+  PlanStepGlyph,
   PlanSteps,
-  ProgressRing,
   TrayPanel,
   TrayPill,
   planProgress,
+  planStatus,
   type PlanEntry,
 } from "@nessalabs/ui";
 import { Files, Globe, ListChecks, SquareTerminal } from "lucide-react";
@@ -76,14 +77,7 @@ function PlanItem({
               ? "live"
               : "quiet"
       }
-      icon={
-        <ProgressRing
-          value={progress.settled}
-          max={progress.total}
-          live={progress.live >= 0}
-          tone={stopped ? "failed" : "default"}
-        />
-      }
+      icon={<PlanStepGlyph status={planStatus(steps, running)} className="size-3.5" />}
       count={`${progress.settled}/${progress.total}`}
     >
       {progress.finished ? "Plan done" : stopped ? "Plan stopped" : "Plan"}
@@ -295,8 +289,8 @@ export const Stopped: Story = {
     const pill = canvas.getByRole("button", { name: /Plan stopped/ });
     await expect(pill).toHaveAttribute("data-state", "attention");
     await expect(
-      pill.querySelector("[data-slot=progress-ring]"),
-    ).toHaveAttribute("data-tone", "failed");
+      pill.querySelector("[data-slot=plan-step-glyph]"),
+    ).toHaveAttribute("data-status", "failed");
     await userEvent.click(pill);
     const panel = await canvas.findByRole("dialog");
     await waitForSettled(canvasElement, () => {
@@ -630,7 +624,7 @@ function PlanItemVersioned({
     <TrayPill
       value="plan"
       version={version}
-      icon={<ProgressRing value={progress.settled} max={progress.total} />}
+      icon={<PlanStepGlyph status={planStatus(steps, false)} className="size-3.5" />}
       count={`${progress.settled}/${progress.total}`}
     >
       Plan
