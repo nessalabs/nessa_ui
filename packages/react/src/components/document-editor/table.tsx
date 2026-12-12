@@ -81,6 +81,26 @@ function changeAxis(editor: PlateEditor, node: TableNode, axis: Axis, direction:
   editor.tf.select(point)
 }
 
+/**
+ * Column widths after the border right of `column` moves by `by` pixels. The
+ * saved widths are proportions: the table is drawn at least as wide as its
+ * page and the widths share that width, so a wider page widens every column.
+ * Moving an inner border trades width with the column beside it and keeps
+ * the total; only the last border makes the table itself wider or narrower.
+ */
+function resized(widths: readonly number[], column: number, by: number): number[] {
+  const next = [...widths]
+  const neighbour = column + 1
+  if (neighbour >= next.length) {
+    next[column] = Math.max(44, next[column] + by)
+    return next
+  }
+  const total = next[column] + next[neighbour]
+  next[column] = Math.min(total - 44, Math.max(44, next[column] + by))
+  next[neighbour] = total - next[column]
+  return next
+}
+
 /** Moves the model nodes and their widths together as one undoable operation. */
 function moveAxis(editor: PlateEditor, node: TableNode, { axis, source, destination }: Drag) {
   const path = editor.api.findPath(node)
@@ -306,7 +326,7 @@ function DocumentTable(props: PlateElementProps) {
     }}>
     <div ref={scroller} className="overflow-x-auto" onScroll={() => { if (!dragRef.current && !resize.current) setHover(undefined) }}>
       <PlateElement {...props} as="table" ref={tableRef}
-        style={{ minWidth: widths ? 0 : columns * 100, width: widths?.reduce((sum, width) => sum + width, 2) }}>
+        style={{ minWidth: widths ? "100%" : columns * 100, width: widths?.reduce((sum, width) => sum + width, 2) }}>
         {widths && <colgroup contentEditable={false}>{widths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>}
         {hasHeader && <thead>{rows[0]}</thead>}
         <tbody>{hasHeader ? rows.slice(1) : rows}</tbody>
@@ -322,8 +342,8 @@ function DocumentTable(props: PlateElementProps) {
           if (!path || !table || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return
           event.preventDefault()
           const measured = Array.from(table.rows[0].cells, cell => cell.getBoundingClientRect().width)
-          measured[hover!.cellIndex] = Math.max(44, measured[hover!.cellIndex] + (event.key === "ArrowLeft" ? -12 : 12))
-          editor.tf.withNewBatch(() => editor.tf.setNodes({ colSizes: measured }, { at: path }))
+          const next = resized(measured, hover!.cellIndex, event.key === "ArrowLeft" ? -12 : 12)
+          editor.tf.withNewBatch(() => editor.tf.setNodes({ colSizes: next }, { at: path }))
         }}
         onPointerDown={event => {
           if (event.button !== 0 || !tableRef.current) return
@@ -335,8 +355,7 @@ function DocumentTable(props: PlateElementProps) {
         onPointerMove={event => {
           const state = resize.current
           if (!state) return
-          const next = [...state.widths]
-          next[hover!.cellIndex] = Math.max(44, next[hover!.cellIndex] + event.clientX - state.start)
+          const next = resized(state.widths, hover!.cellIndex, event.clientX - state.start)
           state.latest = next
           setPreview(next)
         }}

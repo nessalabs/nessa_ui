@@ -318,6 +318,48 @@ export const TableRowDrag: Story = {
   },
 }
 
+/** A document page the story can widen, as a host's page width setting does. */
+function WideningPageExample() {
+  const [wide, setWide] = React.useState(false)
+  return <>
+    <Button type="button" onClick={() => setWide(true)}>Widen page</Button>
+    {/* The host owns the page's width, as the chat artifact view's Wide setting does. */}
+    <style>{".widening-page .nessa-document-content { max-inline-size: none; }"}</style>
+    <div className="widening-page" style={{ inlineSize: wide ? 1100 : 640 }}>
+      <DocumentEditor defaultMarkdown={markdown} />
+    </div>
+  </>
+}
+
+export const TableColumnsFollowPageWidth: Story = {
+  parameters: storyDocumentation("A resized column keeps its share of the table, not its pixels: the table always fills the page, so a wider page widens every column. Moving an inner border trades width with the column beside it."),
+  render: () => <WideningPageExample />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const table = await canvas.findByRole("table")
+    const scroller = table.parentElement!
+    const share = () => {
+      const [first, second] = Array.from(table.querySelectorAll("tr")[0].cells, cell => cell.getBoundingClientRect().width)
+      return first / (first + second)
+    }
+    const cell = within(table).getByText("Confirm pilot teams")
+    await fireEvent.pointerMove(cell, { clientX: center(cell).x, clientY: center(cell).y })
+    const handle = await canvas.findByRole("button", { name: "Resize column" })
+    const start = center(handle)
+    const before = share()
+    point(handle, "pointerdown", start.x, start.y)
+    point(handle, "pointermove", start.x + 60, start.y)
+    point(handle, "pointerup", start.x + 60, start.y)
+    await waitFor(() => expect(share()).toBeGreaterThan(before + 0.05))
+    const resizedShare = share()
+    await expect(Math.abs(table.getBoundingClientRect().width - scroller.clientWidth)).toBeLessThan(2)
+    await userEvent.click(canvas.getByRole("button", { name: "Widen page" }))
+    await waitFor(() => expect(scroller.clientWidth).toBeGreaterThan(800))
+    await expect(Math.abs(table.getBoundingClientRect().width - scroller.clientWidth)).toBeLessThan(2)
+    await expect(Math.abs(share() - resizedShare)).toBeLessThan(0.01)
+  },
+}
+
 export const TableReorderBothWays: Story = {
   args: { defaultMarkdown: markdown },
   parameters: storyDocumentation("A row dragged upward lands above the row under the pointer, and a column dragged across lands where the column under the pointer was."),
