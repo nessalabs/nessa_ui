@@ -81,6 +81,12 @@ function changeAxis(editor: PlateEditor, node: TableNode, axis: Axis, direction:
   editor.tf.select(point)
 }
 
+/** The width a table's cells share on its page: the page less the table's own border. */
+function roomFor(page: HTMLElement | null, table: HTMLElement | null): number {
+  if (!page) return 0
+  return page.clientWidth - (table ? table.offsetWidth - table.clientWidth : 0)
+}
+
 /**
  * Column widths after the border right of `column` moves by `by` pixels,
  * from `widths` as drawn on a page `page` pixels wide. A table drawn no wider
@@ -368,7 +374,7 @@ function DocumentTable(props: PlateElementProps) {
           if (!path || !table || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return
           event.preventDefault()
           const measured = Array.from(table.rows[0].cells, cell => cell.getBoundingClientRect().width)
-          const page = scroller.current?.clientWidth ?? 0
+          const page = roomFor(scroller.current, tableRef.current)
           const next = resized(measured, hover!.cellIndex, event.key === "ArrowLeft" ? -12 : 12, page)
           editor.tf.withNewBatch(() => editor.tf.setNodes({ colSizes: saved(next, page) }, { at: path }))
         }}
@@ -382,7 +388,7 @@ function DocumentTable(props: PlateElementProps) {
         onPointerMove={event => {
           const state = resize.current
           if (!state) return
-          const next = resized(state.widths, hover!.cellIndex, event.clientX - state.start, scroller.current?.clientWidth ?? 0)
+          const next = resized(state.widths, hover!.cellIndex, event.clientX - state.start, roomFor(scroller.current, tableRef.current))
           state.latest = next
           setPreview(next)
         }}
@@ -390,7 +396,7 @@ function DocumentTable(props: PlateElementProps) {
           const state = resize.current
           const path = editor.api.findPath(node)
           if (state && state.latest !== state.widths && path) {
-            const latest = saved(state.latest, scroller.current?.clientWidth ?? 0)
+            const latest = saved(state.latest, roomFor(scroller.current, tableRef.current))
             editor.tf.withNewBatch(() => editor.tf.setNodes({ colSizes: latest }, { at: path }))
           }
           resize.current = undefined
