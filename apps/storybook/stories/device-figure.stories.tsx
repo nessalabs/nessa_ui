@@ -13,7 +13,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A machine drawn as a small object under one soft top light: a desktop box, a laptop, a rack server, a monitor, a phone, a cloud, or a white two-sail boat on Boat's indigo water, with no maker's logo. It is decoration beside a device's name, hidden from assistive technology, and fills its box at 4:3. `dimmed` fades it and puts its lights out while the device is away; `afloat` lets the boat bob, still under reduced motion. Its paint is the `--nessa-device-*` tokens: graphite in dark, aluminium in light.",
+          "A machine drawn as a small object under one soft top light: a desktop box, a laptop, a rack server, a monitor, a phone, a cloud, an office block for a team's gateway, or a white two-sail boat on Boat's indigo water, with no maker's logo. It is decoration beside a device's name, hidden from assistive technology, and fills its box at 4:3. `dimmed` fades it and puts its lights out while the device is away; `afloat` lets the boat bob, still under reduced motion. Its paint is the `--nessa-device-*` tokens: graphite in dark, aluminium in light.",
       },
     },
   },
