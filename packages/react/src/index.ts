@@ -963,18 +963,21 @@ export {
   type TrayPillState,
 } from "./components/composer-tray"
 export {
+  PlanStepGlyph,
   PlanSteps,
+  foldedRange,
   newlyDone,
   planProgress,
+  planStatus,
   planStepsDefaultLabels,
   shownStatus,
   type PlanProgress,
   type PlanEntry,
   type PlanEntryStatus,
+  type PlanStepGlyphProps,
   type PlanStepsLabels,
   type PlanStepsProps,
 } from "./components/plan-steps"
-export { ProgressRing, type ProgressRingProps } from "./components/progress-ring"
 export {
   AppShell,
   AppShellBody,

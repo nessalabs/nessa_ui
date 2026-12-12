@@ -333,12 +333,23 @@ function ComposerTray({
   )
 }
 
-/** The tray's one row: the items, then the trailing slot. */
+/**
+ * The tray's one row: the items in the middle and the trailing slot at the
+ * right end. With the default `stack` overflow the pills are centred on the
+ * composer and grow out to both sides; `scroll` keeps them at the start. The
+ * same room is kept free on the left as the trailing slot has on the right,
+ * so the pills stay centred whether or not it holds a control. That room is
+ * `--composer-tray-side`: one row-height control by default. Set it to the
+ * trailing slot's width when it holds more.
+ */
 function ComposerTrayRow({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="composer-tray-row"
-      className={cn("flex min-h-7 min-w-0 items-center gap-2", className)}
+      className={cn(
+        "grid min-h-7 min-w-0 grid-cols-[var(--composer-tray-side,--spacing(7))_minmax(0,1fr)_var(--composer-tray-side,--spacing(7))] items-center gap-2",
+        className,
+      )}
       {...props}
     />
   )
@@ -449,9 +460,9 @@ function ComposerTrayItems({
         next.focus()
       }}
       className={cn(
-        "relative flex min-w-0 flex-1 items-center gap-1.5 px-px py-0.5",
+        "relative col-start-2 flex min-w-0 items-center gap-1.5 px-px py-0.5",
         stacking
-          ? "overflow-visible"
+          ? "justify-center overflow-visible"
           : "overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden data-[overflowing]:[mask-image:linear-gradient(90deg,#000_calc(100%-28px),transparent)]",
         className,
       )}
@@ -489,12 +500,16 @@ function ComposerTrayItems({
   )
 }
 
-/** The right end of the tray's row, for a control that is not an item. */
+/**
+ * The right end of the tray's row, for a control that is not an item. It is
+ * `--composer-tray-side` wide (one row-height control by default); set that
+ * on the tray for wider content.
+ */
 function ComposerTrayTrailing({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="composer-tray-trailing"
-      className={cn("ml-auto flex shrink-0 items-center gap-1.5", className)}
+      className={cn("col-start-3 flex shrink-0 items-center justify-end gap-1.5", className)}
       {...props}
     />
   )
@@ -506,7 +521,7 @@ export type TrayPillState = "quiet" | "live" | "done" | "attention"
 export interface TrayPillProps extends Omit<React.ComponentProps<"button">, "value"> {
   /** The item's identity: the panel with the same value is the one it opens. */
   value: string
-  /** The leading mark: a ProgressRing, or a bare 14px glyph. */
+  /** The leading mark: a `PlanStepGlyph`, or a bare 14px glyph. */
   icon?: React.ReactNode
   /** Short detail after the label, such as "2/5" or "4 files". */
   count?: React.ReactNode
@@ -514,6 +529,7 @@ export interface TrayPillProps extends Omit<React.ComponentProps<"button">, "val
   /**
    * The pill opens its panel (the default). A pill with nothing to open
    * sets this to false and says what picking it does with `onSelect`.
+   * Turning it false while its panel is open closes the panel.
    */
   opens?: boolean
   /** Picking a pill that does not open a panel, in the row or the stack. */
@@ -620,8 +636,8 @@ function TrayPill({
   useExitDone(itemRef, leaving && !gone, () => remove(value, version))
 
   React.useEffect(() => {
-    if (gone) closeIf(value)
-  }, [gone, value, closeIf])
+    if (gone || !opens) closeIf(value)
+  }, [gone, opens, value, closeIf])
   React.useEffect(() => () => closeIfGone(value), [value, closeIfGone])
 
   const activate = (event: React.MouseEvent<HTMLButtonElement>) => {

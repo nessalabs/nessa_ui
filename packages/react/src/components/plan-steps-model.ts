@@ -79,3 +79,32 @@ export function newlyDone(
   })
   return fresh
 }
+
+/**
+ * The rows a folded list shows, `start` up to but not including `end`: at
+ * most `rows` of them, keeping the step a reader should see now in view, with
+ * the one before it as context when there is room for two. A finished plan shows from its first step.
+ */
+export function foldedRange(
+  progress: PlanProgress,
+  rows: number,
+): { readonly start: number; readonly end: number } {
+  const count = Math.max(0, Math.min(rows, progress.total))
+  const start = progress.finished
+    ? 0
+    : Math.max(0, Math.min(progress.focus - (count > 1 ? 1 : 0), progress.total - count))
+  return { start, end: start + count }
+}
+
+/**
+ * Where a whole plan stands, as one step's status, for its mark on a pill:
+ * a failure no step is working past has `failed`, a finished plan is `done`,
+ * a plan whose agent still runs is `in_progress`, and one left mid-way is
+ * `pending`.
+ */
+export function planStatus(steps: readonly PlanEntry[], running: boolean): PlanEntryStatus {
+  const progress = planProgress(steps, running)
+  if (progress.failed >= 0 && progress.live < 0) return "failed"
+  if (progress.finished) return "done"
+  return running ? "in_progress" : "pending"
+}

@@ -10,11 +10,12 @@ import {
   MessageScrollerButton,
   MessageScrollerContent,
   MessageScrollerViewport,
+  PlanStepGlyph,
   PlanSteps,
-  ProgressRing,
   TrayPanel,
   TrayPill,
   planProgress,
+  planStatus,
   type PlanEntry,
 } from "@nessalabs/ui";
 import { Files, Globe, ListChecks, SquareTerminal } from "lucide-react";
@@ -77,11 +78,9 @@ function PlanItem({
               : "quiet"
       }
       icon={
-        <ProgressRing
-          value={progress.settled}
-          max={progress.total}
-          live={progress.live >= 0}
-          tone={stopped ? "failed" : "default"}
+        <PlanStepGlyph
+          status={planStatus(steps, running)}
+          className="size-3.5"
         />
       }
       count={`${progress.settled}/${progress.total}`}
@@ -205,6 +204,68 @@ export const Plan: Story = {
   },
 };
 
+function PillStopsOpening() {
+  const [opens, setOpens] = React.useState(true);
+  return (
+    <Frame>
+      <ComposerTray>
+        <ComposerTrayRow>
+          <ComposerTrayItems label="This chat">
+            <TrayPill
+              value="plan"
+              opens={opens}
+              icon={<ListChecks />}
+              count="3/5"
+            >
+              Plan
+            </TrayPill>
+          </ComposerTrayItems>
+        </ComposerTrayRow>
+        {opens ? (
+          <TrayPanel value="plan" title="Plan">
+            <PlanSteps steps={triage} running />
+          </TrayPanel>
+        ) : null}
+      </ComposerTray>
+      <button type="button" onClick={() => setOpens((was) => !was)}>
+        Toggle
+      </button>
+      <Composer />
+    </Frame>
+  );
+}
+
+export const StopsOpening: Story = {
+  parameters: storyDocumentation(
+    "A pill that stops opening a panel while its panel is open closes it: the tray holds no open panel that is not drawn, so Escape goes back to the page and the panel does not come back on its own when the pill opens again.",
+  ),
+  render: () => <PillStopsOpening />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const pill = canvas.getByRole("button", { name: /Plan/ });
+    await userEvent.click(pill);
+    await canvas.findByRole("dialog", { name: "Plan" });
+    const toggle = canvas.getByRole("button", { name: "Toggle" });
+    toggle.click();
+    await waitFor(() => expect(canvas.queryByRole("dialog")).toBeNull());
+    await new Promise((settled) =>
+      requestAnimationFrame(() => requestAnimationFrame(settled)),
+    );
+    const escape = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    canvasElement.ownerDocument.dispatchEvent(escape);
+    await expect(escape.defaultPrevented).toBe(false);
+    toggle.click();
+    await waitForSettled(canvasElement, () => {
+      expect(canvas.queryByRole("dialog")).toBeNull();
+    });
+    await expect(pill).toHaveAttribute("aria-expanded", "false");
+  },
+};
+
 function trayPanel(canvasElement: HTMLElement) {
   return canvasElement.querySelector<HTMLElement>("[data-slot=tray-panel]");
 }
@@ -238,15 +299,25 @@ export const Interrupted: Story = {
     });
     const halfOpen = trayPanelOpacity(canvasElement);
     await userEvent.click(pill);
-    await expect(trayPanel(canvasElement)).toHaveAttribute("data-state", "closing");
-    await expect(Math.abs(trayPanelOpacity(canvasElement) - halfOpen)).toBeLessThan(0.2);
+    await expect(trayPanel(canvasElement)).toHaveAttribute(
+      "data-state",
+      "closing",
+    );
+    await expect(
+      Math.abs(trayPanelOpacity(canvasElement) - halfOpen),
+    ).toBeLessThan(0.2);
     await waitFor(() => {
       expect(trayPanelOpacity(canvasElement)).toBeLessThan(halfOpen - 0.1);
     });
     const halfClosed = trayPanelOpacity(canvasElement);
     await userEvent.click(pill);
-    await expect(trayPanel(canvasElement)).toHaveAttribute("data-state", "open");
-    await expect(Math.abs(trayPanelOpacity(canvasElement) - halfClosed)).toBeLessThan(0.2);
+    await expect(trayPanel(canvasElement)).toHaveAttribute(
+      "data-state",
+      "open",
+    );
+    await expect(
+      Math.abs(trayPanelOpacity(canvasElement) - halfClosed),
+    ).toBeLessThan(0.2);
     await waitForSettled(canvasElement, () => {
       expect(canvas.getByRole("dialog", { name: "Plan" })).toBeVisible();
       expect(getComputedStyle(trayPanel(canvasElement)!).opacity).toBe("1");
@@ -295,8 +366,8 @@ export const Stopped: Story = {
     const pill = canvas.getByRole("button", { name: /Plan stopped/ });
     await expect(pill).toHaveAttribute("data-state", "attention");
     await expect(
-      pill.querySelector("[data-slot=progress-ring]"),
-    ).toHaveAttribute("data-tone", "failed");
+      pill.querySelector("[data-slot=plan-step-glyph]"),
+    ).toHaveAttribute("data-status", "failed");
     await userEvent.click(pill);
     const panel = await canvas.findByRole("dialog");
     await waitForSettled(canvasElement, () => {
@@ -630,7 +701,9 @@ function PlanItemVersioned({
     <TrayPill
       value="plan"
       version={version}
-      icon={<ProgressRing value={progress.settled} max={progress.total} />}
+      icon={
+        <PlanStepGlyph status={planStatus(steps, false)} className="size-3.5" />
+      }
       count={`${progress.settled}/${progress.total}`}
     >
       Plan

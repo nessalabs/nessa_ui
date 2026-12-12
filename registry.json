@@ -1092,23 +1092,6 @@
       ]
     },
     {
-      "name": "progress-ring",
-      "type": "registry:ui",
-      "title": "Progress ring",
-      "description": "A small ring that fills as work finishes, with a live arc while something runs and a check once it is all done. Decorative; the host says the numbers in words.",
-      "registryDependencies": [
-        "nessalabs/nessa_ui/nessa-base",
-        "nessalabs/nessa_ui/utils"
-      ],
-      "files": [
-        {
-          "path": "packages/react/src/components/progress-ring.tsx",
-          "type": "registry:ui",
-          "target": "components/ui/progress-ring.tsx"
-        }
-      ]
-    },
-    {
       "name": "input",
       "type": "registry:ui",
       "title": "Input",

@@ -2,8 +2,10 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import {
+  foldedRange,
   newlyDone,
   planProgress,
+  planStatus,
   shownStatus,
   type PlanEntry,
   type PlanEntryStatus,
@@ -80,4 +82,33 @@ test("only a step that just became done draws its check", () => {
     }
   }
   assert.equal(newlyDone(undefined, [{ text: "a", status: "done" }]).size, 0)
+})
+
+test("a folded list shows at most its rows, keeps the focus step in view, and opens a finished plan at its start", () => {
+  for (const steps of plans(6))
+    for (const running of [true, false])
+      for (let rows = 0; rows <= 7; rows++) {
+        const progress = planProgress(steps, running)
+        const { start, end } = foldedRange(progress, rows)
+        assert.ok(start >= 0 && end <= steps.length && start <= end)
+        assert.equal(end - start, Math.min(rows, steps.length))
+        if (progress.finished) assert.equal(start, 0)
+        else if (rows >= 1 && progress.focus >= 0) {
+          assert.ok(progress.focus >= start && progress.focus < end)
+          if (rows >= 2 && progress.focus > 0) assert.ok(progress.focus - 1 >= start)
+        }
+      }
+})
+
+test("a plan's own mark spins only while its agent runs and never claims done or failed it is not", () => {
+  for (const steps of plans(5))
+    for (const running of [true, false]) {
+      const progress = planProgress(steps, running)
+      const status = planStatus(steps, running)
+      assert.equal(status === "failed", progress.failed >= 0 && progress.live < 0)
+      assert.equal(status === "done", progress.finished && status !== "failed")
+      if (status === "in_progress") assert.equal(running, true)
+      if (!running) assert.notEqual(status, "in_progress")
+      assert.notEqual(status, "skipped")
+    }
 })
