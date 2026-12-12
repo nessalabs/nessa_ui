@@ -82,23 +82,41 @@ function changeAxis(editor: PlateEditor, node: TableNode, axis: Axis, direction:
 }
 
 /**
- * Column widths after the border right of `column` moves by `by` pixels. The
- * saved widths are proportions: the table is drawn at least as wide as its
- * page and the widths share that width, so a wider page widens every column.
- * Moving an inner border trades width with the column beside it and keeps
- * the total; only the last border makes the table itself wider or narrower.
+ * Column widths after the border right of `column` moves by `by` pixels,
+ * from `widths` as drawn on a page `page` pixels wide. A table drawn no wider
+ * than its page fills it (`min-width: 100%`), its columns sharing the page in
+ * proportion to their widths: there, an inner border trades width with the
+ * column to its right, and the last border with the column to its left when
+ * it moves in. Only the last border moving out makes the table wider than the
+ * page. Two columns too narrow to trade keep their widths.
  */
-function resized(widths: readonly number[], column: number, by: number): number[] {
+function resized(widths: readonly number[], column: number, by: number, page: number): number[] {
   const next = [...widths]
-  const neighbour = column + 1
-  if (neighbour >= next.length) {
+  const last = column === next.length - 1
+  const fills = next.reduce((sum, width) => sum + width, 0) <= page + 1
+  if (last && (by > 0 || !fills)) {
     next[column] = Math.max(44, next[column] + by)
     return next
   }
-  const total = next[column] + next[neighbour]
+  const other = last ? column - 1 : column + 1
+  if (other < 0) return next
+  const total = next[column] + next[other]
+  if (total < 88) return next
   next[column] = Math.min(total - 44, Math.max(44, next[column] + by))
-  next[neighbour] = total - next[column]
+  next[other] = total - next[column]
   return next
+}
+
+/**
+ * What a table's widths are saved as: proportions when the table fits its
+ * page, so it fills any page it is opened on, wider or narrower; pixels only
+ * when it was made wider than the page, which it then scrolls across.
+ */
+function saved(widths: readonly number[], page: number): number[] {
+  const total = widths.reduce((sum, width) => sum + width, 0)
+  if (total > page + 1 || total <= 0) return [...widths]
+  const scale = (widths.length * 44) / total
+  return widths.map(width => width * scale)
 }
 
 /** Moves the model nodes and their widths together as one undoable operation. */
@@ -342,8 +360,9 @@ function DocumentTable(props: PlateElementProps) {
           if (!path || !table || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return
           event.preventDefault()
           const measured = Array.from(table.rows[0].cells, cell => cell.getBoundingClientRect().width)
-          const next = resized(measured, hover!.cellIndex, event.key === "ArrowLeft" ? -12 : 12)
-          editor.tf.withNewBatch(() => editor.tf.setNodes({ colSizes: next }, { at: path }))
+          const page = scroller.current?.clientWidth ?? 0
+          const next = resized(measured, hover!.cellIndex, event.key === "ArrowLeft" ? -12 : 12, page)
+          editor.tf.withNewBatch(() => editor.tf.setNodes({ colSizes: saved(next, page) }, { at: path }))
         }}
         onPointerDown={event => {
           if (event.button !== 0 || !tableRef.current) return
@@ -355,7 +374,7 @@ function DocumentTable(props: PlateElementProps) {
         onPointerMove={event => {
           const state = resize.current
           if (!state) return
-          const next = resized(state.widths, hover!.cellIndex, event.clientX - state.start)
+          const next = resized(state.widths, hover!.cellIndex, event.clientX - state.start, scroller.current?.clientWidth ?? 0)
           state.latest = next
           setPreview(next)
         }}
@@ -363,7 +382,8 @@ function DocumentTable(props: PlateElementProps) {
           const state = resize.current
           const path = editor.api.findPath(node)
           if (state && state.latest !== state.widths && path) {
-            editor.tf.withNewBatch(() => editor.tf.setNodes({ colSizes: state.latest }, { at: path }))
+            const latest = saved(state.latest, scroller.current?.clientWidth ?? 0)
+            editor.tf.withNewBatch(() => editor.tf.setNodes({ colSizes: latest }, { at: path }))
           }
           resize.current = undefined
           setPreview(undefined)
