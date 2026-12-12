@@ -150,6 +150,12 @@
           "nessa-activity-ring-cap-shadow": "oklch(0 0 0 / 0.38)",
           "nessa-diff-addition": "oklch(0.5 0.137 150)",
           "nessa-diff-deletion": "oklch(0.55 0.19 27)",
+          "nessa-highlight-yellow": "oklch(0.9 0.17 100)",
+          "nessa-highlight-green": "oklch(0.84 0.16 150)",
+          "nessa-highlight-pink": "oklch(0.8 0.14 355)",
+          "nessa-highlight-orange": "oklch(0.82 0.15 65)",
+          "nessa-highlight-blue": "oklch(0.8 0.11 235)",
+          "nessa-highlight-purple": "oklch(0.76 0.13 300)",
           "nessa-market-gain": "oklch(0.5 0.135 148)",
           "nessa-market-loss": "oklch(0.55 0.19 27)",
           "nessa-attention": "oklch(0.51 0.11 70)",
@@ -256,6 +262,12 @@
           "nessa-activity-ring-cap-shadow": "oklch(0 0 0 / 0.55)",
           "nessa-diff-addition": "oklch(0.77 0.17 152)",
           "nessa-diff-deletion": "oklch(0.7 0.19 25)",
+          "nessa-highlight-yellow": "oklch(0.86 0.16 100)",
+          "nessa-highlight-green": "oklch(0.78 0.15 150)",
+          "nessa-highlight-pink": "oklch(0.74 0.14 355)",
+          "nessa-highlight-orange": "oklch(0.76 0.15 65)",
+          "nessa-highlight-blue": "oklch(0.72 0.12 235)",
+          "nessa-highlight-purple": "oklch(0.7 0.14 300)",
           "nessa-market-gain": "oklch(0.8 0.19 150)",
           "nessa-market-loss": "oklch(0.7 0.19 25)",
           "nessa-attention": "oklch(0.82 0.13 78)",
@@ -497,6 +509,12 @@
           "--nessa-activity-ring-cap-shadow": "oklch(0 0 0 / 0.55)",
           "--nessa-diff-addition": "oklch(0.77 0.17 152)",
           "--nessa-diff-deletion": "oklch(0.7 0.19 25)",
+          "--nessa-highlight-yellow": "oklch(0.86 0.16 100)",
+          "--nessa-highlight-green": "oklch(0.78 0.15 150)",
+          "--nessa-highlight-pink": "oklch(0.74 0.14 355)",
+          "--nessa-highlight-orange": "oklch(0.76 0.15 65)",
+          "--nessa-highlight-blue": "oklch(0.72 0.12 235)",
+          "--nessa-highlight-purple": "oklch(0.7 0.14 300)",
           "--nessa-invalid-ring": "color-mix(in oklab, var(--destructive) 65%, transparent)",
           "--nessa-diff-dark-addition": "oklch(0.6222 0.1661 146.22)",
           "--nessa-market-gain": "oklch(0.8 0.19 150)",
@@ -2005,6 +2023,26 @@
           "path": "packages/react/src/composites/app-shell/app-shell-workspace.tsx",
           "type": "registry:ui",
           "target": "components/composites/app-shell/app-shell-workspace.tsx"
+        }
+      ]
+    },
+    {
+      "name": "highlight-picker",
+      "type": "registry:ui",
+      "title": "Highlight Picker",
+      "description": "A highlighter pen for selection callouts: a lead colour, a staggered rail of the others, and a + run of colours to add.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "nessalabs/nessa_ui/nessa-base",
+        "nessalabs/nessa_ui/utils"
+      ],
+      "files": [
+        {
+          "path": "packages/react/src/components/highlight-picker.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/highlight-picker.tsx"
         }
       ]
     },

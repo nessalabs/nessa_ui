@@ -520,6 +520,12 @@ export {
   type SelectionTooltipSide,
 } from "./components/selection-tooltip"
 export {
+  HIGHLIGHT_SWATCHES,
+  HighlightPicker,
+  type HighlightPickerProps,
+  type HighlightSwatch,
+} from "./components/highlight-picker"
+export {
   SearchableListbox,
   type SearchableListboxProps,
   type SearchableListboxRenderState,
