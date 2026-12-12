@@ -318,6 +318,75 @@ export const TableRowDrag: Story = {
   },
 }
 
+/** A document page the story can widen, as a host's page width setting does. */
+function WideningPageExample() {
+  const [width, setWidth] = React.useState(640)
+  return <>
+    <Button type="button" onClick={() => setWidth(1100)}>Widen page</Button>
+    <Button type="button" onClick={() => setWidth(520)}>Narrow page</Button>
+    {/* The host owns the page's width, as the chat artifact view's Wide setting does. */}
+    <style>{".widening-page .nessa-document-content { max-inline-size: none; }"}</style>
+    <div className="widening-page" style={{ inlineSize: width }}>
+      <DocumentEditor defaultMarkdown={markdown} />
+    </div>
+  </>
+}
+
+export const TableColumnsFollowPageWidth: Story = {
+  parameters: storyDocumentation("A resized column keeps its share of the table, not its pixels: the table fills the page, so a wider or narrower page resizes every column. Moving an inner border trades width with the column beside it; the last border moving in trades with the column to its left."),
+  render: () => <WideningPageExample />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const table = await canvas.findByRole("table")
+    const scroller = table.parentElement!
+    const share = () => {
+      const [first, second] = Array.from(table.querySelectorAll("tr")[0].cells, cell => cell.getBoundingClientRect().width)
+      return first / (first + second)
+    }
+    const cell = within(table).getByText("Confirm pilot teams")
+    await fireEvent.pointerMove(cell, { clientX: center(cell).x, clientY: center(cell).y })
+    const handle = await canvas.findByRole("button", { name: "Resize column" })
+    const start = center(handle)
+    const before = share()
+    point(handle, "pointerdown", start.x, start.y)
+    point(handle, "pointermove", start.x + 60, start.y)
+    point(handle, "pointerup", start.x + 60, start.y)
+    await waitFor(() => expect(share()).toBeGreaterThan(before + 0.05))
+    const resizedShare = share()
+    await expect(Math.abs(table.getBoundingClientRect().width - scroller.clientWidth)).toBeLessThan(2)
+    await userEvent.click(canvas.getByRole("button", { name: "Widen page" }))
+    await waitFor(() => expect(scroller.clientWidth).toBeGreaterThan(800))
+    await expect(Math.abs(table.getBoundingClientRect().width - scroller.clientWidth)).toBeLessThan(2)
+    await expect(Math.abs(share() - resizedShare)).toBeLessThan(0.01)
+    await userEvent.click(canvas.getByRole("button", { name: "Narrow page" }))
+    await waitFor(() => expect(scroller.clientWidth).toBeLessThan(560))
+    await expect(Math.abs(table.getBoundingClientRect().width - scroller.clientWidth)).toBeLessThan(2)
+    await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1)
+    await expect(Math.abs(share() - resizedShare)).toBeLessThan(0.01)
+    // On the narrower page an inner border still moves the way it is dragged.
+    await fireEvent.pointerMove(cell, { clientX: center(cell).x, clientY: center(cell).y })
+    const inner = await canvas.findByRole("button", { name: "Resize column" })
+    const at = center(inner)
+    const narrowShare = share()
+    point(inner, "pointerdown", at.x, at.y)
+    point(inner, "pointermove", at.x - 20, at.y)
+    point(inner, "pointerup", at.x - 20, at.y)
+    await waitFor(() => expect(share()).toBeLessThan(narrowShare - 0.02))
+    // The last border moved in follows the pointer: the column to its left takes the width.
+    const lastCell = within(table).getByText("Each workspace has a named owner and a first workflow to try.")
+    await fireEvent.pointerMove(lastCell, { clientX: center(lastCell).x, clientY: center(lastCell).y })
+    const lastHandle = await canvas.findByRole("button", { name: "Resize column" })
+    const from = center(lastHandle)
+    const lastWidth = () => table.querySelectorAll("tr")[0].cells[1].getBoundingClientRect().width
+    const before2 = lastWidth()
+    point(lastHandle, "pointerdown", from.x, from.y)
+    point(lastHandle, "pointermove", from.x - 50, from.y)
+    await waitFor(() => expect(Math.abs(before2 - lastWidth() - 50)).toBeLessThan(2))
+    point(lastHandle, "pointerup", from.x - 50, from.y)
+    await expect(Math.abs(table.getBoundingClientRect().width - scroller.clientWidth)).toBeLessThan(2)
+  },
+}
+
 export const TableReorderBothWays: Story = {
   args: { defaultMarkdown: markdown },
   parameters: storyDocumentation("A row dragged upward lands above the row under the pointer, and a column dragged across lands where the column under the pointer was."),
