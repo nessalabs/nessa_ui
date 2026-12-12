@@ -13,6 +13,7 @@ export type DeviceFigureKind =
   | "phone"
   | "cloud"
   | "boat"
+  | "office"
 
 /** Every kind, in the order a list of devices would show them. */
 export const deviceFigureKinds: readonly DeviceFigureKind[] = Object.freeze([
@@ -23,6 +24,7 @@ export const deviceFigureKinds: readonly DeviceFigureKind[] = Object.freeze([
   "phone",
   "cloud",
   "boat",
+  "office",
 ])
 
 export interface DeviceFigureProps extends Omit<React.ComponentProps<"span">, "children"> {
@@ -202,6 +204,32 @@ function Boat({ paint, moving }: { paint: Paint; moving: boolean }) {
   )
 }
 
+/**
+ * An office block: a tower and a lower wing, its windows lit like screens. A
+ * team's machine rather than one person's — an organization's gateway.
+ */
+function Office({ paint }: { paint: Paint }) {
+  const windows = (xs: readonly number[], ys: readonly number[], width: number) =>
+    ys.flatMap((y) =>
+      xs.map((x) => (
+        <rect key={`${x}-${y}`} x={x} y={y} width={width} height="9" rx="2" fill={`url(#${paint.screen})`} />
+      )),
+    )
+  return (
+    <>
+      <Shadow cy={98} rx={60} />
+      <rect x="92" y="46" width="44" height="48" rx="6" fill={`url(#${paint.body})`} stroke="var(--nessa-device-rim)" />
+      <rect x="100" y="46.5" width="28" height="1" fill={`url(#${paint.sheen})`} />
+      {windows([102, 116], [56, 70], 10)}
+      <rect x="26" y="16" width="72" height="78" rx="7" fill={`url(#${paint.body})`} stroke="var(--nessa-device-rim)" />
+      <rect x="36" y="16.5" width="52" height="1" fill={`url(#${paint.sheen})`} />
+      {windows([36, 55, 74], [27, 42, 57], 14)}
+      <rect x="54" y="74" width="16" height="20" rx="2.5" fill={`url(#${paint.screen})`} />
+      <circle data-slot="device-figure-light" cx="62" cy="70" r="1.6" fill="var(--nessa-device-led)" opacity="0.85" />
+    </>
+  )
+}
+
 const drawings: Record<
   DeviceFigureKind,
   (props: { paint: Paint; moving: boolean }) => React.ReactElement
@@ -213,12 +241,14 @@ const drawings: Record<
   phone: Phone,
   cloud: Cloud,
   boat: Boat,
+  office: Office,
 }
 
 /**
  * A machine drawn as a small object under one soft top light: a desktop
- * box, a laptop, a rack server, a monitor, a phone, a cloud, or a white
- * two-sail boat on blue water (cloud machines rented from Boat). No maker's
+ * box, a laptop, a rack server, a monitor, a phone, a cloud, an office
+ * block (a team's gateway), or a white two-sail boat on blue water (cloud
+ * machines rented from Boat). No maker's
  * logo, so one drawing stands for every brand of it. For a list or page of
  * devices, beside each device's name.
  *
