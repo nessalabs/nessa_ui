@@ -88,22 +88,29 @@ function changeAxis(editor: PlateEditor, node: TableNode, axis: Axis, direction:
  * proportion to their widths: there, an inner border trades width with the
  * column to its right, and the last border with the column to its left when
  * it moves in. Only the last border moving out makes the table wider than the
- * page. Two columns too narrow to trade keep their widths.
+ * page; moving back in, it narrows the table to the page's edge and then
+ * trades. No column goes below 44 pixels, or below its own width if a narrow
+ * page already draws it narrower.
  */
 function resized(widths: readonly number[], column: number, by: number, page: number): number[] {
   const next = [...widths]
+  const total = next.reduce((sum, width) => sum + width, 0)
   const last = column === next.length - 1
-  const fills = next.reduce((sum, width) => sum + width, 0) <= page + 1
-  if (last && (by > 0 || !fills)) {
-    next[column] = Math.max(44, next[column] + by)
-    return next
+  // A column already drawn narrower than the floor (a narrow page) keeps its width as its floor.
+  const floor = (at: number) => Math.min(44, widths[at])
+  let rest = by
+  if (last && (by > 0 || total > page + 1)) {
+    // Out past the page, or back in as far as the page's edge: the table's own width.
+    const room = by > 0 ? by : Math.max(by, Math.min(0, page - total))
+    next[column] = Math.max(floor(column), next[column] + room)
+    rest = by - room
+    if (rest === 0 || next.length < 2) return next
   }
   const other = last ? column - 1 : column + 1
   if (other < 0) return next
-  const total = next[column] + next[other]
-  if (total < 88) return next
-  next[column] = Math.min(total - 44, Math.max(44, next[column] + by))
-  next[other] = total - next[column]
+  const pair = next[column] + next[other]
+  next[column] = Math.min(pair - floor(other), Math.max(floor(column), next[column] + rest))
+  next[other] = pair - next[column]
   return next
 }
 
@@ -115,7 +122,8 @@ function resized(widths: readonly number[], column: number, by: number, page: nu
 function saved(widths: readonly number[], page: number): number[] {
   const total = widths.reduce((sum, width) => sum + width, 0)
   if (total > page + 1 || total <= 0) return [...widths]
-  const scale = (widths.length * 44) / total
+  // Summing to far less than any page, so `min-width: 100%` always sets the drawn width.
+  const scale = widths.length / total
   return widths.map(width => width * scale)
 }
 

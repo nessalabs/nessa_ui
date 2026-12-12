@@ -363,6 +363,15 @@ export const TableColumnsFollowPageWidth: Story = {
     await expect(Math.abs(table.getBoundingClientRect().width - scroller.clientWidth)).toBeLessThan(2)
     await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1)
     await expect(Math.abs(share() - resizedShare)).toBeLessThan(0.01)
+    // On the narrower page an inner border still moves the way it is dragged.
+    await fireEvent.pointerMove(cell, { clientX: center(cell).x, clientY: center(cell).y })
+    const inner = await canvas.findByRole("button", { name: "Resize column" })
+    const at = center(inner)
+    const narrowShare = share()
+    point(inner, "pointerdown", at.x, at.y)
+    point(inner, "pointermove", at.x - 20, at.y)
+    point(inner, "pointerup", at.x - 20, at.y)
+    await waitFor(() => expect(share()).toBeLessThan(narrowShare - 0.02))
     // The last border moved in follows the pointer: the column to its left takes the width.
     const lastCell = within(table).getByText("Each workspace has a named owner and a first workflow to try.")
     await fireEvent.pointerMove(lastCell, { clientX: center(lastCell).x, clientY: center(lastCell).y })
