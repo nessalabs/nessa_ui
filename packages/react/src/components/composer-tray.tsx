@@ -334,11 +334,13 @@ function ComposerTray({
 }
 
 /**
- * The tray's one row: the pills centred on the composer, growing out to both
- * sides, and the trailing slot at the right end. The same room is kept free
- * on the left as the trailing slot takes on the right, so the pills stay
- * centred whether or not it holds a control. That room is
- * `--composer-tray-side`, one row-height control by default.
+ * The tray's one row: the items in the middle and the trailing slot at the
+ * right end. With the default `stack` overflow the pills are centred on the
+ * composer and grow out to both sides; `scroll` keeps them at the start. The
+ * same room is kept free on the left as the trailing slot has on the right,
+ * so the pills stay centred whether or not it holds a control. That room is
+ * `--composer-tray-side`: one row-height control by default. Set it to the
+ * trailing slot's width when it holds more.
  */
 function ComposerTrayRow({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -498,7 +500,11 @@ function ComposerTrayItems({
   )
 }
 
-/** The right end of the tray's row, for a control that is not an item. */
+/**
+ * The right end of the tray's row, for a control that is not an item. It is
+ * `--composer-tray-side` wide (one row-height control by default); set that
+ * on the tray for wider content.
+ */
 function ComposerTrayTrailing({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
