@@ -5,6 +5,7 @@ import { flushSync } from "react-dom"
 
 import { KeptRow, keptStore, pruneKept } from "@/lib/kept-state"
 import { NearScreenRoot } from "@/lib/near-screen"
+import { holdSizes, maySize, releaseSizes, sizeHolders } from "@/lib/size-holders"
 import { observeSize } from "@/lib/size-observer"
 import { cn } from "@/lib/utils"
 import {
@@ -80,6 +81,9 @@ export interface VirtualStackProps<T> {
    * stack (per list, such as per conversation) so opening the list again
    * places every row at its real height at once. The stack adds and
    * replaces sizes and clears them when the width changes; the host bounds it.
+   * One mounted stack writes a store at a time: a stack given a store another
+   * mounted stack holds (the same list open twice, at two widths) measures
+   * into its own store for as long as it is mounted.
    */
   sizes?: Map<string, number>
   /** Development-only bounded trace at window.__nessaVirtualStack, removed on unmount. */
@@ -186,6 +190,9 @@ function rowKey(node: Node | null, stack: HTMLElement): string | null {
  * drawn rows; pass `virtualize={false}` where that matters more than the cost
  * of drawing everything.
  */
+/** The one mounted stack writing each host size store. */
+const heldSizes = sizeHolders<Map<string, number>, object>()
+
 export function VirtualStack<T>({
   items,
   getKey,
@@ -211,12 +218,27 @@ export function VirtualStack<T>({
   const stackRef = React.useRef<HTMLDivElement | null>(null)
   const floorRef = React.useRef<HTMLDivElement | null>(null)
   const ownSizes = React.useRef(new Map<string, number>())
-  // The host's store when it keeps one, so the same rows drawn again later
-  // (the list opened again) start at their real heights.
-  const measured = React.useRef(sizes ?? ownSizes.current)
+  // The host's store when it keeps one and no other mounted stack writes it,
+  // so the same rows drawn again later (the list opened again) start at their
+  // real heights. A store found held stays declined for this stack's life.
+  const [me] = React.useState(() => ({}))
+  const [declined, setDeclined] = React.useState<Map<string, number> | null>(null)
+  const hostSizes =
+    sizes !== undefined && sizes !== declined && maySize(heldSizes, sizes, me) ? sizes : undefined
+  const measured = React.useRef(hostSizes ?? ownSizes.current)
   /** The stack width the measured sizes were taken at. */
   const measuredWidth = React.useRef<number | null>(null)
-  measured.current = sizes ?? ownSizes.current
+  measured.current = hostSizes ?? ownSizes.current
+  React.useLayoutEffect(() => {
+    if (sizes === undefined || sizes === declined) return
+    if (!holdSizes(heldSizes, sizes, me)) {
+      // This commit's pass, run next, measures into its own store already.
+      measured.current = ownSizes.current
+      setDeclined(sizes)
+      return
+    }
+    return () => releaseSizes(heldSizes, sizes, me)
+  }, [sizes, declined, me])
   const [, setRendered] = React.useState(0)
   const keys = React.useMemo(() => items.map(getKey), [items, getKey])
   const groups = React.useMemo(
@@ -233,7 +255,7 @@ export function VirtualStack<T>({
   // be listed later.
   const [kept] = React.useState(keptStore)
   if (layoutRef.current !== null && layoutRef.current.keys !== keys) pruneKept(kept, keys)
-  if (sizes === undefined && layoutRef.current !== null && layoutRef.current.keys !== keys) {
+  if (hostSizes === undefined && layoutRef.current !== null && layoutRef.current.keys !== keys) {
     const listed = new Set(keys)
     for (const key of measured.current.keys()) if (!listed.has(key)) measured.current.delete(key)
   }
