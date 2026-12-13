@@ -219,26 +219,33 @@ export function VirtualStack<T>({
   const floorRef = React.useRef<HTMLDivElement | null>(null)
   const ownSizes = React.useRef(new Map<string, number>())
   // The host's store when it keeps one, so the same rows drawn again later
-  // (the list opened again) start at their real heights. Rendering only reads
-  // it; a pass writes it only after this stack holds it. A store found held by
-  // another mounted stack is declined for this stack's life before its first
-  // pass, which then measures into its own store.
+  // (the list opened again) start at their real heights. A render reads it;
+  // passes write only the store set when a commit holds it, never one a
+  // render that may yet be thrown away chose. A store found held by another
+  // mounted stack is declined for this stack's life before its first pass,
+  // which then measures into its own store.
   const [me] = React.useState(() => ({}))
   const [declined, setDeclined] = React.useState<Map<string, number> | null>(null)
   const hostSizes = sizes !== undefined && sizes !== declined ? sizes : undefined
-  const measured = React.useRef(hostSizes ?? ownSizes.current)
+  const store = hostSizes ?? ownSizes.current
+  const measured = React.useRef(ownSizes.current)
   /** The stack width the measured sizes were taken at. */
   const measuredWidth = React.useRef<number | null>(null)
-  measured.current = hostSizes ?? ownSizes.current
   React.useLayoutEffect(() => {
-    if (sizes === undefined || sizes === declined) return
+    if (sizes === undefined || sizes === declined) {
+      measured.current = ownSizes.current
+      return
+    }
     if (!holdSizes(heldSizes, sizes, me)) {
-      // This commit's pass, run next, measures into its own store already.
       measured.current = ownSizes.current
       setDeclined(sizes)
       return
     }
-    return () => releaseSizes(heldSizes, sizes, me)
+    measured.current = sizes
+    return () => {
+      releaseSizes(heldSizes, sizes, me)
+      measured.current = ownSizes.current
+    }
   }, [sizes, declined, me])
   const [, setRendered] = React.useState(0)
   const keys = React.useMemo(() => items.map(getKey), [items, getKey])
@@ -250,7 +257,7 @@ export function VirtualStack<T>({
   // keys, or a pass that measured. Both write it here, so neither draws from
   // a copy the other has moved past.
   const layoutRef = React.useRef<WindowLayout | null>(null)
-  const assumed = estimate ?? estimateFrom(measured.current, fallbackEstimate)
+  const assumed = estimate ?? estimateFrom(store, fallbackEstimate)
   // Its own store forgets rows no longer listed; a host's store is the
   // host's to bound, since a row unlisted now (a page not read again yet) may
   // be listed later.
@@ -258,7 +265,7 @@ export function VirtualStack<T>({
   if (layoutRef.current !== null && layoutRef.current.keys !== keys) pruneKept(kept, keys)
   if (hostSizes === undefined && layoutRef.current !== null && layoutRef.current.keys !== keys) {
     const listed = new Set(keys)
-    for (const key of measured.current.keys()) if (!listed.has(key)) measured.current.delete(key)
+    for (const key of store.keys()) if (!listed.has(key)) store.delete(key)
   }
   if (
     layoutRef.current === null ||
@@ -266,7 +273,7 @@ export function VirtualStack<T>({
     layoutRef.current.gap !== gap ||
     (estimate !== undefined && layoutRef.current.estimate !== estimate)
   )
-    layoutRef.current = layoutWindow(keys, measured.current, assumed, gap, groups)
+    layoutRef.current = layoutWindow(keys, store, assumed, gap, groups)
   const layout = layoutRef.current
   // The layout the last commit drew its stand-ins from. Set when a render
   // commits, never while rendering: a render drawing rows ahead can be
