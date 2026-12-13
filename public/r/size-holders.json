@@ -1,0 +1,15 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "size-holders",
+  "title": "Size holders",
+  "description": "Which one mounted list writes a kept size store a host hands out, so the same list open in two places at two widths never overwrites the other's heights.",
+  "files": [
+    {
+      "path": "packages/react/src/lib/size-holders.ts",
+      "content": "/**\n * Who writes a size store a host hands to a VirtualStack.\n *\n * A store's heights are true at one width only, and the stack that measures\n * into it replaces any height that differs from what it draws. Two mounted\n * stacks writing one store at different widths (the same list open in two\n * places) each overwrite the other's heights on every pass, and each pass\n * renders again: an update loop. So a store has one writer at a time.\n *\n * The states, per store, are free or held by one stack. Reading needs no\n * hold: a stack renders from the host's store until it declines it. Its hold\n * is asked in its commit, before its first pass writes: one that finds the\n * store free holds it; one that finds it held by another declines it and\n * measures into its own store for as long as it is mounted, even after the\n * holder leaves. Releasing frees a store only for the stack that holds it.\n * Pure, so the rules the component follows are the rules\n * `size-holders.test.ts` replays over every interleaving of renders, commits\n * and unmounts.\n */\n\n/** The holder of each store a host handed out, by store. */\nexport type SizeHolders<Store extends object, Holder> = WeakMap<Store, Holder>\n\nexport function sizeHolders<Store extends object, Holder>(): SizeHolders<Store, Holder> {\n  return new WeakMap()\n}\n\n/** Whether `holder` may write `store` now: the store is free or already its own. */\nexport function maySize<Store extends object, Holder>(\n  holders: SizeHolders<Store, Holder>,\n  store: Store,\n  holder: Holder,\n): boolean {\n  const held = holders.get(store)\n  return held === undefined || held === holder\n}\n\n/**\n * Takes `store` for `holder` when it is free. Returns whether `holder` holds\n * it now; false means another stack does and `holder` keeps its own store.\n */\nexport function holdSizes<Store extends object, Holder>(\n  holders: SizeHolders<Store, Holder>,\n  store: Store,\n  holder: Holder,\n): boolean {\n  if (!maySize(holders, store, holder)) return false\n  holders.set(store, holder)\n  return true\n}\n\n/** Frees `store` if `holder` holds it; a stack that never held it changes nothing. */\nexport function releaseSizes<Store extends object, Holder>(\n  holders: SizeHolders<Store, Holder>,\n  store: Store,\n  holder: Holder,\n): void {\n  if (holders.get(store) === holder) holders.delete(store)\n}\n",
+      "type": "registry:lib",
+      "target": "lib/size-holders.ts"
+    }
+  ],
+  "type": "registry:lib"
+}

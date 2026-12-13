@@ -691,6 +691,19 @@
       ]
     },
     {
+      "name": "size-holders",
+      "type": "registry:lib",
+      "title": "Size holders",
+      "description": "Which one mounted list writes a kept size store a host hands out, so the same list open in two places at two widths never overwrites the other's heights.",
+      "files": [
+        {
+          "path": "packages/react/src/lib/size-holders.ts",
+          "type": "registry:lib",
+          "target": "lib/size-holders.ts"
+        }
+      ]
+    },
+    {
       "name": "virtual-window",
       "type": "registry:lib",
       "title": "Virtual window",
@@ -2426,6 +2439,7 @@
         "nessalabs/nessa_ui/kept-state",
         "nessalabs/nessa_ui/near-screen",
         "nessalabs/nessa_ui/nessa-base",
+        "nessalabs/nessa_ui/size-holders",
         "nessalabs/nessa_ui/size-observer",
         "nessalabs/nessa_ui/utils",
         "nessalabs/nessa_ui/virtual-window"
