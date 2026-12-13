@@ -5,7 +5,7 @@ import { flushSync } from "react-dom"
 
 import { KeptRow, keptStore, pruneKept } from "@/lib/kept-state"
 import { NearScreenRoot } from "@/lib/near-screen"
-import { holdSizes, maySize, releaseSizes, sizeHolders } from "@/lib/size-holders"
+import { holdSizes, releaseSizes, sizeHolders } from "@/lib/size-holders"
 import { observeSize } from "@/lib/size-observer"
 import { cn } from "@/lib/utils"
 import {
@@ -173,6 +173,9 @@ function rowKey(node: Node | null, stack: HTMLElement): string | null {
   return null
 }
 
+/** The one mounted stack writing each host size store. */
+const heldSizes = sizeHolders<Map<string, number>, object>()
+
 /**
  * A column of rows of any height inside a scroller that draws only the rows
  * near the screen. Rows are measured as they are drawn and stand-in space
@@ -190,9 +193,6 @@ function rowKey(node: Node | null, stack: HTMLElement): string | null {
  * drawn rows; pass `virtualize={false}` where that matters more than the cost
  * of drawing everything.
  */
-/** The one mounted stack writing each host size store. */
-const heldSizes = sizeHolders<Map<string, number>, object>()
-
 export function VirtualStack<T>({
   items,
   getKey,
@@ -218,13 +218,14 @@ export function VirtualStack<T>({
   const stackRef = React.useRef<HTMLDivElement | null>(null)
   const floorRef = React.useRef<HTMLDivElement | null>(null)
   const ownSizes = React.useRef(new Map<string, number>())
-  // The host's store when it keeps one and no other mounted stack writes it,
-  // so the same rows drawn again later (the list opened again) start at their
-  // real heights. A store found held stays declined for this stack's life.
+  // The host's store when it keeps one, so the same rows drawn again later
+  // (the list opened again) start at their real heights. Rendering only reads
+  // it; a pass writes it only after this stack holds it. A store found held by
+  // another mounted stack is declined for this stack's life before its first
+  // pass, which then measures into its own store.
   const [me] = React.useState(() => ({}))
   const [declined, setDeclined] = React.useState<Map<string, number> | null>(null)
-  const hostSizes =
-    sizes !== undefined && sizes !== declined && maySize(heldSizes, sizes, me) ? sizes : undefined
+  const hostSizes = sizes !== undefined && sizes !== declined ? sizes : undefined
   const measured = React.useRef(hostSizes ?? ownSizes.current)
   /** The stack width the measured sizes were taken at. */
   const measuredWidth = React.useRef<number | null>(null)
