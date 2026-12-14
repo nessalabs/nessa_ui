@@ -1,4 +1,5 @@
 import { decodeNamedCharacterReference } from "decode-named-character-reference"
+import { softened } from "./remark"
 
 export interface SourceNode {
   type: string
@@ -53,7 +54,7 @@ export function sourceText(root: SourceNode, source: string): SourceText {
         const found = locate(source, value, position, cursor, to)
         if (found === undefined) { position += step; continue }
         for (let unit = 0; unit < found.length; unit++) {
-          text.push(value[position + unit])
+          text.push(node.type === "text" ? softened(value[position + unit]) : value[position + unit])
           at.push(found.index)
           until.push(found.next)
         }

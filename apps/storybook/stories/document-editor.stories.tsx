@@ -129,7 +129,7 @@ export const MarkdownUpdates: Story = {
   },
 }
 
-const unusual = "Intro 😀 with __bold words__, *soft* text and \\*stars\\* &amp; more.\n\n* one\n+ two\n\n```js\nconst value = 1\n```\n"
+const unusual = "Intro 😀 with __bold words__, *soft* text and \\*stars\\* &amp; more,\nwrapped by the agent.\n\n* one\n+ two\n\n```js\nconst value = 1\n```\n"
 
 /** Shows the Markdown the handle reads, the source bytes of the selection, and the text a source range shows. */
 function SourceExample({ readOnly }: { readOnly: boolean }) {
@@ -228,7 +228,7 @@ export const SelectionSource: Story = {
     const editor = canvasElement.querySelector<HTMLElement>("[data-slate-editor]")!
     const bytes = new TextEncoder().encode(unusual)
     const decoder = new TextDecoder()
-    for (const [text, written] of [["bold words", "bold words"], ["with bold words, soft", "with __bold words__, *soft"], ["*stars* & more", "\\*stars\\* &amp; more"], ["const value", "const value"]]) {
+    for (const [text, written] of [["bold words", "bold words"], ["with bold words, soft", "with __bold words__, *soft"], ["*stars* & more", "\\*stars\\* &amp; more"], ["more, wrapped", "more,\nwrapped"], ["const value", "const value"]]) {
       await selectText(editor, text)
       await waitFor(async () => {
         await userEvent.click(canvas.getByRole("button", { name: "Read selection" }))
@@ -330,6 +330,25 @@ function WideningPageExample() {
       <DocumentEditor defaultMarkdown={markdown} />
     </div>
   </>
+}
+
+export const SoftLineBreaks: Story = {
+  args: { defaultMarkdown: "A sentence the agent wrapped\nat the edge of its window.\n\nA hard break  \nstays.\n\n```\ncode keeps\nits lines\n```\n", readOnly: true },
+  parameters: storyDocumentation("A single line break inside a paragraph is a soft break and reads as a space, so text the agent wrapped flows to the page width. Hard breaks (two trailing spaces or a backslash) and code keep their lines."),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByText("stays.")
+    const editor = canvasElement.querySelector<HTMLElement>("[data-slate-editor]")!
+    const paragraphs = Array.from(editor.querySelectorAll<HTMLElement>("p[data-slate-node=element]"))
+    const soft = paragraphs.find(node => node.textContent?.startsWith("A sentence"))!
+    const hard = paragraphs.find(node => node.textContent?.startsWith("A hard"))!
+    await expect(soft.textContent).toBe("A sentence the agent wrapped at the edge of its window.")
+    const line = Number.parseFloat(getComputedStyle(soft).lineHeight)
+    await expect(soft.getBoundingClientRect().height).toBeLessThan(line * 1.5)
+    await expect(hard.getBoundingClientRect().height).toBeGreaterThan(line * 1.5)
+    const code = editor.querySelector<HTMLElement>("pre.nessa-document-code")!
+    await expect(Array.from(code.querySelectorAll("[data-slate-node=element]"), node => node.textContent)).toEqual(["code keeps", "its lines"])
+  },
 }
 
 export const TableColumnsFollowPageWidth: Story = {
