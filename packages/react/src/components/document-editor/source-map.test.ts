@@ -8,7 +8,7 @@ import { MarkdownPlugin, deserializeMd, markdownToAstProcessor } from "@platejs/
 import { BaseTablePlugin } from "@platejs/table"
 import { TextApi, createSlateEditor } from "platejs"
 import { decodeNamedCharacterReference } from "decode-named-character-reference"
-import { documentRemarkPlugins, softened } from "./remark"
+import { documentRemarkPlugins } from "./remark"
 import { alignTexts, byteOffset, sourceMapping, shownToSource, sourceText, sourceToShown, unitIndex, type SourceNode } from "./source-map"
 
 const editor = createSlateEditor({ plugins: [MarkdownPlugin.configure({ options: { remarkPlugins: documentRemarkPlugins } })] })
@@ -43,7 +43,7 @@ function collect(node: SourceNode): string {
     const comment = /^<!--([\s\S]*?)-->$/.exec(value)
     return /^<br\s*\/?>$/i.test(value) ? "\n" : comment ? `{/*${comment[1]}*/}` : value
   }
-  if (["text", "inlineCode", "code", "inlineMath", "math"].includes(node.type)) return node.type === "text" ? softened(node.value ?? "") : (node.value ?? "").replaceAll("\n", "")
+  if (["text", "inlineCode", "code", "inlineMath", "math"].includes(node.type)) return node.type === "text" ? (node.value ?? "").replace(/[\r\n]/g, " ") : (node.value ?? "").replaceAll("\n", "")
   return (node.children ?? []).map(collect).join("")
 }
 
@@ -167,7 +167,7 @@ test("the editor's own text pairs with the Markdown that wrote it", () => {
       assert.ok(partner >= 0, `${JSON.stringify(markdown)} shown ${index} ${JSON.stringify(shown[index])} is unpaired`)
       const slice = markdown.slice(map.source.at[partner], map.source.until[partner])
       if (/^<(br|!--)/i.test(slice)) assert.ok(map.source.until[partner] > map.source.at[partner])
-      else if (shown[index] !== "\n" && !/[\ud800-\udfff]/.test(shown[index])) assert.ok(softened(decode(markdown.slice(map.source.at[partner], map.source.until[partner]))).includes(shown[index]))
+      else if (shown[index] !== "\n" && !/[\ud800-\udfff]/.test(shown[index])) assert.ok(decode(markdown.slice(map.source.at[partner], map.source.until[partner])).replace(/[\r\n]/g, " ").includes(shown[index]))
       const start = map.pointAt(index, false)!
       assert.equal(map.indexOf(start), index)
       const end = map.pointAt(index + 1, true)!
