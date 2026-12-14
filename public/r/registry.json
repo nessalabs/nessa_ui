@@ -4151,6 +4151,11 @@
           "target": "components/ui/document-editor/source-map.ts"
         },
         {
+          "path": "packages/react/src/components/document-editor/remark.ts",
+          "type": "registry:ui",
+          "target": "components/ui/document-editor/remark.ts"
+        },
+        {
           "path": "packages/react/src/components/document-editor/tool-button.tsx",
           "type": "registry:ui",
           "target": "components/ui/document-editor/tool-button.tsx"
