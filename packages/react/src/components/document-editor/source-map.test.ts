@@ -8,16 +8,18 @@ import { MarkdownPlugin, deserializeMd, markdownToAstProcessor } from "@platejs/
 import { BaseTablePlugin } from "@platejs/table"
 import { TextApi, createSlateEditor } from "platejs"
 import { decodeNamedCharacterReference } from "decode-named-character-reference"
-import remarkGfm from "remark-gfm"
+import { documentRemarkPlugins } from "./remark"
 import { alignTexts, byteOffset, sourceMapping, shownToSource, sourceText, sourceToShown, unitIndex, type SourceNode } from "./source-map"
 
-const editor = createSlateEditor({ plugins: [MarkdownPlugin.configure({ options: { remarkPlugins: [remarkGfm] } })] })
+const editor = createSlateEditor({ plugins: [MarkdownPlugin.configure({ options: { remarkPlugins: documentRemarkPlugins } })] })
 
 const documents = [
   "# Title\n\nSome *emph* and __strong__ \\*escaped\\* &amp; &copy; &#169; text with `code` and a line  \nbreak.\n",
   "* item one\n+ item two\n\n1) first\n\n```js\nconst a = 1\n  indented()\n```\n\n    indented code\n\n<div>html</div>\n",
   "Text with emoji 😀 é and [link](https://a.b \"t\") ![alt](x.png).\n\n| a | b |\n|:-|-:|\n| x \\| y | z |\n",
   "> quoted **bold _nested_** ~~gone~~\n\n- [x] done\n- [ ] open\n",
+  "A paragraph wrapped\nat the edge, with `code span`, a hard  \nbreak and a backslash\\\nbreak.\n\n- a list item\n  wrapped too\n\n```\nkeep\nlines\n```\n",
+  "One soft\r\nbreak in CRLF\r\n\r\nNext\r\n",
   "&lpar;x) and (y) &ast;not em&ast; &lowbar;x&lowbar; &num;1 a&Tab;b &#9999999; &#x110000; &#xD800; &#0; &AMP; &notin; &ngE; and ≧ then &nvlt; done\n",
 ]
 
@@ -41,7 +43,7 @@ function collect(node: SourceNode): string {
     const comment = /^<!--([\s\S]*?)-->$/.exec(value)
     return /^<br\s*\/?>$/i.test(value) ? "\n" : comment ? `{/*${comment[1]}*/}` : value
   }
-  if (["text", "inlineCode", "code", "inlineMath", "math"].includes(node.type)) return node.type === "text" ? node.value ?? "" : (node.value ?? "").replaceAll("\n", "")
+  if (["text", "inlineCode", "code", "inlineMath", "math"].includes(node.type)) return node.type === "text" ? (node.value ?? "").replace(/[\r\n]/g, " ") : (node.value ?? "").replaceAll("\n", "")
   return (node.children ?? []).map(collect).join("")
 }
 
@@ -55,7 +57,7 @@ test("every listed character is written by its source slice", () => {
       let end = index + 1
       while (end < map.text.length && map.at[end] === map.at[index] && map.until[end] === map.until[index]) end++
       const shown = map.text.slice(index, end)
-      if (shown !== "\n") assert.equal(decode(markdown.slice(map.at[index], map.until[index])), shown, `${JSON.stringify(markdown)} @${map.at[index]}`)
+      if (shown !== "\n" && !(shown === " " && /^[\r\n]$/.test(markdown.slice(map.at[index], map.until[index])))) assert.equal(decode(markdown.slice(map.at[index], map.until[index])), shown, `${JSON.stringify(markdown)} @${map.at[index]}`)
       if (index > 0) assert.ok(map.at[index] >= map.until[index - 1], "slices rise")
       index = end
     }
@@ -152,7 +154,7 @@ test("many scattered differences still pair every shared character", () => {
 
 test("the editor's own text pairs with the Markdown that wrote it", () => {
   const plugins = [BaseH1Plugin, BaseH2Plugin, BaseBlockquotePlugin, BaseBoldPlugin, BaseItalicPlugin, BaseStrikethroughPlugin, BaseCodePlugin,
-    BaseCodeBlockPlugin, BaseLinkPlugin, BaseListPlugin, BaseTablePlugin, MarkdownPlugin.configure({ options: { remarkPlugins: [remarkGfm] } })]
+    BaseCodeBlockPlugin, BaseLinkPlugin, BaseListPlugin, BaseTablePlugin, MarkdownPlugin.configure({ options: { remarkPlugins: documentRemarkPlugins } })]
   const samples = [...documents, "Before <!-- note --> after.\n\nLine<br>two.\n\n1. one\n   - nested **bold**\n"]
   for (const markdown of samples) {
     const rich = createSlateEditor({ plugins })
@@ -165,7 +167,7 @@ test("the editor's own text pairs with the Markdown that wrote it", () => {
       assert.ok(partner >= 0, `${JSON.stringify(markdown)} shown ${index} ${JSON.stringify(shown[index])} is unpaired`)
       const slice = markdown.slice(map.source.at[partner], map.source.until[partner])
       if (/^<(br|!--)/i.test(slice)) assert.ok(map.source.until[partner] > map.source.at[partner])
-      else if (shown[index] !== "\n" && !/[\ud800-\udfff]/.test(shown[index])) assert.ok(decode(markdown.slice(map.source.at[partner], map.source.until[partner])).includes(shown[index]))
+      else if (shown[index] !== "\n" && !/[\ud800-\udfff]/.test(shown[index])) assert.ok(decode(markdown.slice(map.source.at[partner], map.source.until[partner])).replace(/[\r\n]/g, " ").includes(shown[index]))
       const start = map.pointAt(index, false)!
       assert.equal(map.indexOf(start), index)
       const end = map.pointAt(index + 1, true)!

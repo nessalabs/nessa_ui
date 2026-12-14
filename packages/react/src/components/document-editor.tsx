@@ -18,7 +18,6 @@ import {
   type PlateEditor, type PlateElementProps, type PlateLeafProps,
 } from "platejs/react"
 import { Bold, ChevronDown, Strikethrough, ImagePlus, Italic, Link2, List, ListChecks, ListOrdered, Table2, Type, X } from "lucide-react"
-import remarkGfm from "remark-gfm"
 import { Button } from "./button"
 import { Dialog } from "./dialog"
 import { Input } from "./input"
@@ -27,6 +26,7 @@ import { MermaidDiagram } from "./mermaid-diagram"
 import { DocumentTableActions, documentTablePlugins, type DocumentTableAction } from "./document-editor/table"
 import { DocumentToolButton } from "./document-editor/tool-button"
 import { MAX_SPREADSHEET_CELLS, spreadsheetFragment } from "./document-editor/clipboard"
+import { documentRemarkPlugins } from "./document-editor/remark"
 import { shownToSource, sourceMapping, sourceToShown, type SourceMapping, type SourceNode, type SourceSpan } from "./document-editor/source-map"
 
 /** Returns a fresh editable insertion block. */
@@ -226,7 +226,7 @@ const plugins = [
   ParagraphPlugin.withComponent(DocumentParagraph), IndentPlugin, documentList, LinkPlugin.withComponent(DocumentLink),
   H1Plugin.withComponent(DocumentTitle), H2Plugin, H3Plugin, H4Plugin, H5Plugin, H6Plugin, BlockquotePlugin, BoldPlugin, ItalicPlugin, StrikethroughPlugin, CodePlugin.withComponent(DocumentInlineCode),
   createPlatePlugin({ key: "img", node: { isElement: true, isVoid: true, component: DocumentImage } }),
-  toPlatePlugin(MarkdownPlugin).configure({ options: { remarkPlugins: [remarkGfm] } }),
+  toPlatePlugin(MarkdownPlugin).configure({ options: { remarkPlugins: documentRemarkPlugins } }),
   ...documentTablePlugins,
 ]
 
