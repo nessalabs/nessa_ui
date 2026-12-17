@@ -529,7 +529,7 @@ function VirtualTable<T>({
             <div
               key={column.key}
               data-slot="virtual-table-head"
-              className={cn(tableHeadClassName, "flex items-center truncate", column.className)}
+              className={cn(tableHeadClassName, "content-center truncate", column.className)}
             >
               {column.header}
             </div>
