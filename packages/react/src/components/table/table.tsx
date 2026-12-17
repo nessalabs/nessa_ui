@@ -1,11 +1,11 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react"
+import * as React from "react";
+import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 
-import { observeSize } from "@/lib/size-observer"
-import { VirtualList } from "../virtual-list"
-import { cn } from "@/lib/utils"
+import { observeSize } from "@/lib/size-observer";
+import { VirtualList } from "../virtual-list";
+import { cn } from "@/lib/utils";
 
 /**
  * The scroll chrome a Nessa scroll region wears: a thin, track-less bar with
@@ -14,18 +14,18 @@ import { cn } from "@/lib/utils"
  * building its own scrolling surface can match it.
  */
 const tableScrollbarClassName =
-  "[scrollbar-width:thin] [scrollbar-color:var(--color-border)_transparent] [&::-webkit-scrollbar]:size-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-corner]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-thumb]:bg-clip-padding [&::-webkit-scrollbar-thumb]:border-2 [&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb:hover]:bg-muted-foreground"
+  "[scrollbar-width:thin] [scrollbar-color:var(--color-border)_transparent] [&::-webkit-scrollbar]:size-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-corner]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-thumb]:bg-clip-padding [&::-webkit-scrollbar-thumb]:border-2 [&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb:hover]:bg-muted-foreground";
 
 /** A row's rule, hover wash and selected wash, shared by `TableRow` and `VirtualTable` rows. */
 const tableRowClassName =
-  "border-b border-hairline transition-colors [transition-duration:var(--nessa-motion-duration-fast)] [transition-timing-function:var(--nessa-motion-easing-standard)] hover:bg-muted/50 data-[state=selected]:bg-muted motion-reduce:transition-none"
+  "border-b border-hairline transition-colors [transition-duration:var(--nessa-motion-duration-fast)] [transition-timing-function:var(--nessa-motion-easing-standard)] hover:bg-muted/50 data-[state=selected]:bg-muted motion-reduce:transition-none";
 
 /** A column header's type and inset, shared by `TableHead` and `VirtualTable` headers. */
 const tableHeadClassName =
-  "h-9 whitespace-nowrap px-3 text-left align-middle nessa-text-1 font-semibold text-muted-foreground"
+  "h-9 whitespace-nowrap px-3 text-left align-middle nessa-text-1 font-semibold text-muted-foreground";
 
 /** A cell's one-line inset, shared by `TableCell` and `VirtualTable` cells. */
-const tableCellInsetClassName = "whitespace-nowrap px-3"
+const tableCellInsetClassName = "whitespace-nowrap px-3";
 
 /**
  * The flat bordered panel a data table sits on: hairline border, card
@@ -42,7 +42,7 @@ function TableShell({ className, ...props }: React.ComponentProps<"div">) {
       )}
       {...props}
     />
-  )
+  );
 }
 
 export interface TableProps extends React.ComponentProps<"table"> {
@@ -54,7 +54,7 @@ export interface TableProps extends React.ComponentProps<"table"> {
    * header. Leave the container's top padding at zero: a sticky inset
    * resolves against the padding box.
    */
-  containerClassName?: string
+  containerClassName?: string;
   /**
    * Names the scroll container for assistive tech. Applied only while the
    * table overflows and the container is therefore focusable; without it the
@@ -62,7 +62,7 @@ export interface TableProps extends React.ComponentProps<"table"> {
    * from becoming a set of identically-named landmarks. Supply it whenever
    * the table can overflow.
    */
-  containerLabel?: string
+  containerLabel?: string;
   /**
    * Fades the side of the scroll container that has columns scrolled past
    * it, so a table that scrolls says so even where the platform's overlay
@@ -70,17 +70,19 @@ export interface TableProps extends React.ComponentProps<"table"> {
    * container carries `data-hidden-left` and `data-hidden-right`, by
    * physical side in either writing direction.
    */
-  edgeFade?: boolean
+  edgeFade?: boolean;
 }
 
 /** The fade for each combination of hidden sides, keyed `left-right`. */
 const edgeFadeClassName = {
   "true-true":
     "[mask-image:linear-gradient(to_right,transparent,black_2.5rem,black_calc(100%-2.5rem),transparent)]",
-  "true-false": "[mask-image:linear-gradient(to_right,transparent,black_2.5rem)]",
-  "false-true": "[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]",
+  "true-false":
+    "[mask-image:linear-gradient(to_right,transparent,black_2.5rem)]",
+  "false-true":
+    "[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]",
   "false-false": undefined,
-} as const
+} as const;
 
 /**
  * The table element inside a scroll container. Establishes the table's
@@ -101,15 +103,15 @@ function Table({
   edgeFade = false,
   ...props
 }: TableProps) {
-  const containerRef = React.useRef<HTMLDivElement>(null)
-  const [overflows, setOverflows] = React.useState(false)
-  const [hidden, setHidden] = React.useState({ left: false, right: false })
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = React.useState(false);
+  const [hidden, setHidden] = React.useState({ left: false, right: false });
 
   // Only an overflowing region needs a tab stop; adding one to every table
   // would put a focus stop on nothing.
   React.useEffect(() => {
-    const element = containerRef.current
-    if (!element) return
+    const element = containerRef.current;
+    if (!element) return;
     // Both axes: a host that caps the height with `containerClassName`
     // scrolls vertically even when every column fits, and that region needs
     // the same keyboard reachability.
@@ -117,37 +119,40 @@ function Table({
       setOverflows(
         element.scrollWidth > element.clientWidth + 1 ||
           element.scrollHeight > element.clientHeight + 1,
-      )
-      if (!edgeFade) return
+      );
+      if (!edgeFade) return;
       // Physical sides, as the fade draws them. Right to left, scrollLeft
       // runs from 0 at the right edge down to minus the overflow.
-      const overflow = element.scrollWidth - element.clientWidth
+      const overflow = element.scrollWidth - element.clientWidth;
       const fromLeft =
         getComputedStyle(element).direction === "rtl"
           ? overflow + element.scrollLeft
-          : element.scrollLeft
-      const left = fromLeft > 1
-      const right = overflow - fromLeft > 1
+          : element.scrollLeft;
+      const left = fromLeft > 1;
+      const right = overflow - fromLeft > 1;
       setHidden((current) =>
-        current.left === left && current.right === right ? current : { left, right },
-      )
-    }
+        current.left === left && current.right === right
+          ? current
+          : { left, right },
+      );
+    };
     // Measured once first, so the initial layout is handled before any
     // report arrives. Rows arriving, a cell's text wrapping and a web font
     // landing all change the overflow, and the table can grow inside a
     // container that holds its size, so the table's box is followed too.
-    measure()
+    measure();
     // Scrolling changes only which side is hidden, so only a fading table
     // follows it.
-    if (edgeFade) element.addEventListener("scroll", measure, { passive: true })
+    if (edgeFade)
+      element.addEventListener("scroll", measure, { passive: true });
     const stopObserving = observeSize(element, measure, {
       boxes: (container) => [container.firstElementChild],
-    })
+    });
     return () => {
-      element.removeEventListener("scroll", measure)
-      stopObserving()
-    }
-  }, [edgeFade])
+      element.removeEventListener("scroll", measure);
+      stopObserving();
+    };
+  }, [edgeFade]);
 
   return (
     <div
@@ -190,7 +195,10 @@ function Table({
       >
         <table
           data-slot="table"
-          className={cn("w-full caption-bottom font-sans nessa-text-2", className)}
+          className={cn(
+            "w-full caption-bottom font-sans nessa-text-2",
+            className,
+          )}
           {...props}
         />
       </div>
@@ -205,7 +213,7 @@ function Table({
         className="pointer-events-none absolute inset-0 z-20 hidden outline-2 [outline-style:solid] -outline-offset-2 outline-ring peer-focus-visible:block"
       />
     </div>
-  )
+  );
 }
 
 export interface TableHeaderProps extends React.ComponentProps<"thead"> {
@@ -239,14 +247,18 @@ export interface TableHeaderProps extends React.ComponentProps<"thead"> {
    * same descendant form here: `className="[&_th]:bg-popover"` — a bare
    * `bg-*` would land on the `thead` and the opaque cells would cover it.
    */
-  sticky?: boolean
+  sticky?: boolean;
 }
 
 /**
  * The column-header row group of a `Table`, optionally pinned to the top of
  * a capped-height scroll container.
  */
-function TableHeader({ className, sticky = false, ...props }: TableHeaderProps) {
+function TableHeader({
+  className,
+  sticky = false,
+  ...props
+}: TableHeaderProps) {
   return (
     <thead
       data-slot="table-header"
@@ -259,7 +271,7 @@ function TableHeader({ className, sticky = false, ...props }: TableHeaderProps) 
       )}
       {...props}
     />
-  )
+  );
 }
 
 /**
@@ -273,7 +285,7 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
       className={cn("[&_tr:last-child]:border-0", className)}
       {...props}
     />
-  )
+  );
 }
 
 /** A summary row group rendered on the muted wash beneath the data rows. */
@@ -287,7 +299,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
       )}
       {...props}
     />
-  )
+  );
 }
 
 /**
@@ -298,13 +310,10 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   return (
     <tr
       data-slot="table-row"
-      className={cn(
-        tableRowClassName,
-        className,
-      )}
+      className={cn(tableRowClassName, className)}
       {...props}
     />
-  )
+  );
 }
 
 /**
@@ -316,13 +325,10 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   return (
     <th
       data-slot="table-head"
-      className={cn(
-        tableHeadClassName,
-        className,
-      )}
+      className={cn(tableHeadClassName, className)}
       {...props}
     />
-  )
+  );
 }
 
 /** One data cell. Numeric or temporal cells add `font-mono` themselves. */
@@ -333,7 +339,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
       className={cn(tableCellInsetClassName, "py-2.5 align-middle", className)}
       {...props}
     />
-  )
+  );
 }
 
 /** The table's caption, rendered under the rows in muted type. */
@@ -347,7 +353,7 @@ function TableCaption({
       className={cn("my-3 px-3 nessa-text-2 text-muted-foreground", className)}
       {...props}
     />
-  )
+  );
 }
 
 export interface TableEmptyProps extends React.ComponentProps<"td"> {
@@ -357,7 +363,7 @@ export interface TableEmptyProps extends React.ComponentProps<"td"> {
    * visible set rather than hardcoding, or table navigation reports a
    * column count that does not match the header row.
    */
-  colSpan: number
+  colSpan: number;
 }
 
 /**
@@ -370,7 +376,12 @@ export interface TableEmptyProps extends React.ComponentProps<"td"> {
  * host's result summary. Keep one status region — that summary, whether it
  * is `TablePagination`'s or the host's own — for "what the filter did".
  */
-function TableEmpty({ colSpan, className, children, ...props }: TableEmptyProps) {
+function TableEmpty({
+  colSpan,
+  className,
+  children,
+  ...props
+}: TableEmptyProps) {
   return (
     <tr data-slot="table-empty">
       <td
@@ -383,19 +394,18 @@ function TableEmpty({ colSpan, className, children, ...props }: TableEmptyProps)
         </div>
       </td>
     </tr>
-  )
+  );
 }
 
 /** A column's sort direction, matching the `aria-sort` token set. */
-export type TableSortDirection = "ascending" | "descending"
+export type TableSortDirection = "ascending" | "descending";
 
-export interface TableSortButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface TableSortButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   /**
    * The column's current sort direction; omit while unsorted. Mirror the
    * value onto the surrounding `TableHead`'s `aria-sort`.
    */
-  direction?: TableSortDirection
+  direction?: TableSortDirection;
 }
 
 /**
@@ -419,7 +429,7 @@ function TableSortButton({
       ? ArrowUp
       : direction === "descending"
         ? ArrowDown
-        : ChevronsUpDown
+        : ChevronsUpDown;
   return (
     <button
       type="button"
@@ -437,44 +447,45 @@ function TableSortButton({
           contrast floor. */}
       <DirectionIcon aria-hidden="true" className="size-3 shrink-0" />
     </button>
-  )
+  );
 }
-
 
 /** One column of a `VirtualTable`. */
 export interface VirtualTableColumn {
   /** Stable key, passed back to `cell`. */
-  key: string
+  key: string;
   /** What the column header shows. A text header is also read before each of its cells. */
-  header: React.ReactNode
+  header: React.ReactNode;
   /** Narrowest the column gets, as a CSS length. Defaults to the table's `minColumnWidth`. */
-  minWidth?: string
+  minWidth?: string;
   /** Its share of the width above the minimums. Defaults to 1. */
-  grow?: number
+  grow?: number;
   /** Extends every cell of the column, its header included — `font-mono` or `text-right` for numbers. */
-  className?: string
+  className?: string;
 }
 
 /** Properties accepted by the VirtualTable. */
-export interface VirtualTableProps<T>
-  extends Omit<React.ComponentProps<"div">, "children"> {
-  columns: readonly VirtualTableColumn[]
-  rows: readonly T[]
-  getKey: (row: T, index: number) => React.Key
+export interface VirtualTableProps<T> extends Omit<
+  React.ComponentProps<"div">,
+  "children"
+> {
+  columns: readonly VirtualTableColumn[];
+  rows: readonly T[];
+  getKey: (row: T, index: number) => React.Key;
   /** What one cell shows. Keep it to one line: every row is `rowHeight` tall. */
-  cell: (row: T, column: VirtualTableColumn, index: number) => React.ReactNode
+  cell: (row: T, column: VirtualTableColumn, index: number) => React.ReactNode;
   /** Row height in CSS pixels. Defaults to 40, the height of a `TableRow`. */
-  rowHeight?: number
+  rowHeight?: number;
   /** Height of the rows' scroll port in CSS pixels. Defaults to 400. */
-  height?: number
+  height?: number;
   /**
    * Narrowest a column gets when it names no `minWidth`, as a CSS length.
    * Columns share the width above their minimums by `grow`; past their sum
    * the table scrolls sideways, header and rows together. Defaults to `8rem`.
    */
-  minColumnWidth?: string
-  /** Names the rows' list for assistive technology. */
-  label?: string
+  minColumnWidth?: string;
+  /** Names the table for assistive technology. */
+  label?: string;
 }
 
 /**
@@ -482,8 +493,8 @@ export interface VirtualTableProps<T>
  * are in the page, through `VirtualList`. Its header, rows and cells wear the
  * same classes as `TableHead`, `TableRow` and `TableCell`, so one set of rows
  * reads the same at fifty rows or a million. Every row has one fixed height,
- * so cells hold one line each. Rows are announced as a list, each cell after
- * its column's name.
+ * so cells hold one line each. It is announced as a table: headers are column
+ * headers, whatever they hold, and each row gives its place among all rows.
  */
 function VirtualTable<T>({
   columns,
@@ -498,13 +509,16 @@ function VirtualTable<T>({
   style,
   ...props
 }: VirtualTableProps<T>) {
-  const widths = columns.map((column) => column.minWidth ?? minColumnWidth)
+  const widths = columns.map((column) => column.minWidth ?? minColumnWidth);
   const template = columns
     .map((column, index) => `minmax(${widths[index]}, ${column.grow ?? 1}fr)`)
-    .join(" ")
+    .join(" ");
   return (
     <div
       data-slot="virtual-table"
+      role="table"
+      aria-label={label}
+      aria-rowcount={rows.length + 1}
       className={cn(
         "w-full min-w-0 overflow-x-auto font-sans nessa-text-2",
         tableScrollbarClassName,
@@ -522,14 +536,23 @@ function VirtualTable<T>({
       <div className="w-[max(100%,var(--virtual-table-width))]">
         <div
           data-slot="virtual-table-header"
-          aria-hidden="true"
-          className="grid grid-cols-(--virtual-table-columns) items-center border-b border-hairline"
+          role="row"
+          aria-rowindex={1}
+          className={cn(
+            "grid grid-cols-(--virtual-table-columns) items-center overflow-hidden border-b border-hairline [scrollbar-gutter:stable]",
+            tableScrollbarClassName,
+          )}
         >
           {columns.map((column) => (
             <div
               key={column.key}
+              role="columnheader"
               data-slot="virtual-table-head"
-              className={cn(tableHeadClassName, "content-center truncate", column.className)}
+              className={cn(
+                tableHeadClassName,
+                "content-center truncate",
+                column.className,
+              )}
             >
               {column.header}
             </div>
@@ -540,26 +563,36 @@ function VirtualTable<T>({
           getKey={getKey}
           rowHeight={rowHeight}
           height={height}
-          aria-label={label}
-          className={cn("outline-none", tableScrollbarClassName)}
+          role="rowgroup"
+          itemAsChild
+          className={cn(
+            "overflow-x-hidden [scrollbar-gutter:stable] outline-none focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            tableScrollbarClassName,
+          )}
         >
           {(row, index) => (
             <div
               data-slot="virtual-table-row"
+              role="row"
+              aria-rowindex={index + 2}
+              aria-setsize={undefined}
+              aria-posinset={undefined}
               className={cn(
                 tableRowClassName,
-                "grid h-full grid-cols-(--virtual-table-columns) items-center",
+                "grid grid-cols-(--virtual-table-columns) items-center",
               )}
             >
               {columns.map((column) => (
                 <div
                   key={column.key}
+                  role="cell"
                   data-slot="virtual-table-cell"
-                  className={cn(tableCellInsetClassName, "truncate", column.className)}
+                  className={cn(
+                    tableCellInsetClassName,
+                    "truncate",
+                    column.className,
+                  )}
                 >
-                  {typeof column.header === "string" ? (
-                    <span className="sr-only">{`${column.header}: `}</span>
-                  ) : null}
                   {cell(row, column, index)}
                 </div>
               ))}
@@ -568,7 +601,7 @@ function VirtualTable<T>({
         </VirtualList>
       </div>
     </div>
-  )
+  );
 }
 
 export {
@@ -585,4 +618,4 @@ export {
   TableSortButton,
   VirtualTable,
   tableScrollbarClassName,
-}
+};

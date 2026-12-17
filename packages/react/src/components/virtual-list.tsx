@@ -26,7 +26,7 @@ export interface VirtualListProps<T> extends Omit<React.HTMLAttributes<HTMLEleme
   debug?: boolean
 }
 
-/** Renders a fixed-height, vertically windowed list with stable keys and list position semantics. Offscreen content is unmounted; keep durable row state in the host. */
+/** Renders a fixed-height, vertically windowed list with stable keys and list position semantics. A host that draws another structure, such as a table's rows, passes its own `role` and, with `itemAsChild`, its rows' roles. Offscreen content is unmounted; keep durable row state in the host. */
 export function VirtualList<T>({ items, getKey, children, rowHeight = 40, height = 400, overscan = 5, virtualize = true, debug = false, as: Component = "div", itemAsChild = false, className, style, onScroll, ref: forwardedRef, ...props }: VirtualListProps<T>) {
   if (!Number.isFinite(rowHeight) || rowHeight <= 0 || !Number.isFinite(height) || height <= 0 || !Number.isInteger(overscan) || overscan < 0) {
     throw new RangeError("VirtualList requires positive finite dimensions and a nonnegative integer overscan.")
@@ -77,7 +77,7 @@ export function VirtualList<T>({ items, getKey, children, rowHeight = 40, height
   const Item = Component === "ul" ? "li" : "div"
   const Row = itemAsChild ? Slot.Root : Item
   return (
-    <Component {...props} ref={(element: HTMLDivElement | HTMLUListElement | null) => { ref.current = element }} data-slot="virtual-list" role="list" tabIndex={0} className={cn("relative m-0 list-none overflow-auto p-0", className)} style={{ height, ...style }} onScroll={(event) => {
+    <Component role="list" {...props} ref={(element: HTMLDivElement | HTMLUListElement | null) => { ref.current = element }} data-slot="virtual-list" tabIndex={0} className={cn("relative m-0 list-none overflow-auto p-0", className)} style={{ height, ...style }} onScroll={(event) => {
       const next = event.currentTarget.scrollTop
       if (trace.current) {
         trace.current.events.push({ ev: "scroll", top: next, start: committedRange.current.start, end: committedRange.current.end, time: performance.now() })
