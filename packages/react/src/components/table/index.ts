@@ -14,12 +14,15 @@ export {
   TableRow,
   TableShell,
   TableSortButton,
+  VirtualTable,
   tableScrollbarClassName,
   type TableEmptyProps,
   type TableHeaderProps,
   type TableProps,
   type TableSortButtonProps,
   type TableSortDirection,
+  type VirtualTableColumn,
+  type VirtualTableProps,
 } from "./table"
 export {
   TableFilterPanel,

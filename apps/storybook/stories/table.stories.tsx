@@ -23,6 +23,7 @@ import {
   TableSortButton,
   TableToolbar,
   TableViewOptions,
+  VirtualTable,
   type TableSortDirection,
 } from "@nessalabs/ui"
 import { ChevronRight, FilterX } from "lucide-react"
@@ -1180,6 +1181,89 @@ export const CappedHeight: Story = {
     ])
     await expect(ringStyle.outlineWidth).toBe("2px")
     await expect(ringStyle.outlineOffset).toBe("-2px")
+  },
+}
+
+const manyRows = Array.from({ length: 10_000 }, (_, index) => ({
+  id: index + 1,
+  title: `Trace ${index + 1}`,
+  agent: ["Codex", "Claude", "OpenCode"][index % 3]!,
+  duration: `${(index % 90) + 10}s`,
+}))
+
+const manyColumns = [
+  { key: "id", header: "Id", className: "font-mono tabular-nums" },
+  { key: "title", header: "Trace" },
+  { key: "agent", header: "Agent" },
+  {
+    key: "duration",
+    header: <span>Duration</span>,
+    className: "font-mono tabular-nums",
+  },
+] as const
+
+export const VirtualRows: Story = {
+  parameters: storyDocumentation(
+    "`VirtualTable` draws only the rows in view, for row counts a `Table` cannot draw at once, in the same look: muted sentence-case headers on a hairline, a hairline between rows, the hover wash. Every row is one fixed height, so each cell holds one line. The play test proves ten thousand rows put only a window of rows in the page, and that scrolling to the end draws the last one.",
+  ),
+  render: () => (
+    <TableShell className="w-2xl max-w-full">
+      <VirtualTable
+        columns={manyColumns}
+        rows={manyRows}
+        getKey={(row) => row.id}
+        cell={(row, column) => row[column.key as keyof typeof row]}
+        height={240}
+        label="Ten thousand traces"
+      />
+    </TableShell>
+  ),
+  play: async ({ canvasElement }) => {
+    const table = await within(canvasElement).findByRole("table", {
+      name: "Ten thousand traces",
+    })
+    const headers = within(table).getAllByRole("columnheader")
+    await expect(headers.map((header) => header.textContent)).toEqual([
+      "Id",
+      "Trace",
+      "Agent",
+      "Duration",
+    ])
+    await expect(table).toHaveAttribute("aria-rowcount", "10001")
+    const body = within(table).getByRole("rowgroup")
+    const drawn = () => body.querySelectorAll('[data-slot="virtual-table-row"]').length
+    await expect(drawn()).toBeGreaterThan(0)
+    await expect(drawn()).toBeLessThan(40)
+    const firstRow = within(body).getAllByRole("row")[0]!
+    await expect(firstRow).toHaveAttribute("aria-rowindex", "2")
+    await expect(firstRow).not.toHaveAttribute("aria-posinset")
+    // The rows' scrollbar takes no width from the columns that the header does not also give up.
+    const lastCell = within(firstRow).getAllByRole("cell").at(-1)!
+    await expect(Math.round(lastCell.getBoundingClientRect().right)).toBe(
+      Math.round(headers.at(-1)!.getBoundingClientRect().right),
+    )
+    // The focus ring is a later sibling over the rows, so a row's wash cannot cover it.
+    const ring = canvasElement.querySelector<HTMLElement>(
+      '[data-slot="virtual-table-focus-ring"]',
+    ) as HTMLElement
+    await expect(getComputedStyle(ring).display).toBe("none")
+    body.focus({ focusVisible: true } as FocusOptions)
+    await waitFor(() => expect(getComputedStyle(ring).display).toBe("block"))
+    await expect(ring.getBoundingClientRect().height).toBe(body.getBoundingClientRect().height)
+    // Narrower than the columns' minimums, the table scrolls sideways and the
+    // last column still ends before the rows' scrollbar, so none of it is cut off.
+    table.style.width = "12rem"
+    table.scrollLeft = table.scrollWidth
+    await waitFor(() =>
+      expect(Math.round(lastCell.getBoundingClientRect().right)).toBeLessThanOrEqual(
+        Math.round(body.getBoundingClientRect().left + body.clientWidth),
+      ),
+    )
+    table.style.width = ""
+    body.scrollTop = body.scrollHeight
+    body.dispatchEvent(new Event("scroll"))
+    await waitFor(() => expect(body).toHaveTextContent("Trace 10000"))
+    await expect(drawn()).toBeLessThan(40)
   },
 }
 
