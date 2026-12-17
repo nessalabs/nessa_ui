@@ -1,8 +1,7 @@
+export { DiffCounts, type DiffCountsProps } from "./diff-counts"
 export {
-  DiffCounts,
   DiffFile,
   DiffFileHeader,
-  type DiffCountsProps,
   type DiffFileHeaderProps,
   type DiffFileProps,
   type DiffFileText,
