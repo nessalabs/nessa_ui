@@ -517,6 +517,17 @@ function VirtualTable<T>({
   const template = columns
     .map((column, index) => `minmax(${widths[index]}, ${column.grow ?? 1}fr)`)
     .join(" ")
+  const body = React.useRef<HTMLElement>(null)
+  const [gutter, setGutter] = React.useState(0)
+  React.useLayoutEffect(() => {
+    const element = body.current
+    if (!element) return
+    const measure = () => setGutter(element.offsetWidth - element.clientWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
   return (
     <div
       data-slot="virtual-table"
@@ -531,7 +542,7 @@ function VirtualTable<T>({
       style={
         {
           "--virtual-table-columns": template,
-          "--virtual-table-width": `calc(${widths.join(" + ")})`,
+          "--virtual-table-width": `calc(${widths.join(" + ")} + ${gutter}px)`,
           ...style,
         } as React.CSSProperties
       }
@@ -560,6 +571,7 @@ function VirtualTable<T>({
         </div>
         <div className="relative">
           <VirtualList
+            ref={body}
             items={rows}
             getKey={getKey}
             rowHeight={rowHeight}

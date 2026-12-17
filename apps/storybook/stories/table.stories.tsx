@@ -1250,6 +1250,16 @@ export const VirtualRows: Story = {
     body.focus({ focusVisible: true } as FocusOptions)
     await waitFor(() => expect(getComputedStyle(ring).display).toBe("block"))
     await expect(ring.getBoundingClientRect().height).toBe(body.getBoundingClientRect().height)
+    // Narrower than the columns' minimums, the table scrolls sideways and the
+    // last column still ends before the rows' scrollbar, so none of it is cut off.
+    table.style.width = "12rem"
+    table.scrollLeft = table.scrollWidth
+    await waitFor(() =>
+      expect(Math.round(lastCell.getBoundingClientRect().right)).toBeLessThanOrEqual(
+        Math.round(body.getBoundingClientRect().left + body.clientWidth),
+      ),
+    )
+    table.style.width = ""
     body.scrollTop = body.scrollHeight
     body.dispatchEvent(new Event("scroll"))
     await waitFor(() => expect(body).toHaveTextContent("Trace 10000"))
