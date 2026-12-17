@@ -31,8 +31,9 @@ export interface SparklinePlace {
   y: number
   /**
    * The band of the box nearest this point: from halfway to the previous
-   * point (or the box's left edge) to halfway to the next (or the right
-   * edge). Bands tile the box, so hit areas built on them leave no gaps.
+   * point along x (or the box's left edge) to halfway to the next (or the
+   * right edge), whatever order the points were given in. Bands tile the box,
+   * so hit areas built on them leave no gaps; points sharing an x share a band.
    */
   left: number
   right: number
@@ -299,11 +300,12 @@ function placesOf(
   scale: ChartScale,
   width: number,
 ): SparklinePlace[] {
-  const xs = plotted.map((point) => scale.x(point.x))
+  const xs = [...new Set(plotted.map((point) => scale.x(point.x)))].sort((a, b) => a - b)
   return plotted.map((point, index) => {
-    const x = xs[index]!
-    const before = xs[index - 1]
-    const after = xs[index + 1]
+    const x = scale.x(point.x)
+    const at = xs.indexOf(x)
+    const before = xs[at - 1]
+    const after = xs[at + 1]
     return {
       index,
       point,

@@ -18,7 +18,8 @@ export type MeterTone = "neutral" | "good" | "bad"
  * under reduced motion; `motion-reduce:transition-none` says the same thing
  * where a scope has overridden the token.
  *
- * `neutral` fills in the foreground ink. `good` and `bad` use
+ * `neutral` fills in the foreground ink, or in `--nessa-meter-color` where a host
+ * sets it on an ancestor (a chart theme tinting its meters). `good` and `bad` use
  * `--nessa-market-gain` and `--nessa-market-loss`, the same pair `Delta` and
  * `StatusLabel` write in. That pair is borrowed: it is the only
  * favourable/unfavourable pair Nessa contrast-checks as text on every surface,
@@ -32,7 +33,7 @@ const meterFillVariants = cva(
   {
     variants: {
       tone: {
-        neutral: "bg-foreground",
+        neutral: "bg-(--nessa-meter-color,var(--color-foreground))",
         good: "bg-(--nessa-market-gain)",
         bad: "bg-(--nessa-market-loss)",
       } satisfies Record<MeterTone, string>,
@@ -71,7 +72,7 @@ interface MeterBaseProps
    */
   valueText?: string
   /**
-   * The fill's colour: `neutral` (the default) in the foreground ink, `good`
+   * The fill's colour: `neutral` (the default) in the foreground ink (or `--nessa-meter-color`), `good`
    * and `bad` in the favourable and unfavourable inks. The caller decides
    * which applies; the meter does not judge its own value.
    */

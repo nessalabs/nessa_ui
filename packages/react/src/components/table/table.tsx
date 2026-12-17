@@ -16,6 +16,17 @@ import { cn } from "@/lib/utils"
 const tableScrollbarClassName =
   "[scrollbar-width:thin] [scrollbar-color:var(--color-border)_transparent] [&::-webkit-scrollbar]:size-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-corner]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-thumb]:bg-clip-padding [&::-webkit-scrollbar-thumb]:border-2 [&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb:hover]:bg-muted-foreground"
 
+/** A row's rule, hover wash and selected wash, shared by `TableRow` and `VirtualTable` rows. */
+const tableRowClassName =
+  "border-b border-hairline transition-colors [transition-duration:var(--nessa-motion-duration-fast)] [transition-timing-function:var(--nessa-motion-easing-standard)] hover:bg-muted/50 data-[state=selected]:bg-muted motion-reduce:transition-none"
+
+/** A column header's type and inset, shared by `TableHead` and `VirtualTable` headers. */
+const tableHeadClassName =
+  "h-9 whitespace-nowrap px-3 text-left align-middle nessa-text-1 font-semibold text-muted-foreground"
+
+/** A cell's one-line inset, shared by `TableCell` and `VirtualTable` cells. */
+const tableCellInsetClassName = "whitespace-nowrap px-3"
+
 /**
  * The flat bordered panel a data table sits on: hairline border, card
  * surface, clipped corners, no elevation. Stack a `Table` and, optionally,
@@ -288,7 +299,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b border-hairline transition-colors [transition-duration:var(--nessa-motion-duration-fast)] [transition-timing-function:var(--nessa-motion-easing-standard)] hover:bg-muted/50 data-[state=selected]:bg-muted motion-reduce:transition-none",
+        tableRowClassName,
         className,
       )}
       {...props}
@@ -306,7 +317,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "h-9 whitespace-nowrap px-3 text-left align-middle nessa-text-1 font-semibold text-muted-foreground",
+        tableHeadClassName,
         className,
       )}
       {...props}
@@ -319,7 +330,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
   return (
     <td
       data-slot="table-cell"
-      className={cn("whitespace-nowrap px-3 py-2.5 align-middle", className)}
+      className={cn(tableCellInsetClassName, "py-2.5 align-middle", className)}
       {...props}
     />
   )
@@ -434,8 +445,12 @@ function TableSortButton({
 export interface VirtualTableColumn {
   /** Stable key, passed back to `cell`. */
   key: string
-  /** What the column header shows. */
+  /** What the column header shows. A text header is also read before each of its cells. */
   header: React.ReactNode
+  /** Narrowest the column gets, as a CSS length. Defaults to the table's `minColumnWidth`. */
+  minWidth?: string
+  /** Its share of the width above the minimums. Defaults to 1. */
+  grow?: number
   /** Extends every cell of the column, its header included — `font-mono` or `text-right` for numbers. */
   className?: string
 }
@@ -453,9 +468,9 @@ export interface VirtualTableProps<T>
   /** Height of the rows' scroll port in CSS pixels. Defaults to 400. */
   height?: number
   /**
-   * Narrowest a column gets, as a CSS length. Columns share the width above
-   * it; past that the table scrolls sideways, header and rows together.
-   * Defaults to `8rem`.
+   * Narrowest a column gets when it names no `minWidth`, as a CSS length.
+   * Columns share the width above their minimums by `grow`; past their sum
+   * the table scrolls sideways, header and rows together. Defaults to `8rem`.
    */
   minColumnWidth?: string
   /** Names the rows' list for assistive technology. */
@@ -464,11 +479,11 @@ export interface VirtualTableProps<T>
 
 /**
  * A table for row counts a `Table` cannot draw at once: only the rows in view
- * are in the page, through `VirtualList`. It wears the `Table` look — small
- * muted sentence-case headers on a hairline, a hairline between rows, a muted
- * hover wash — so one set of rows reads the same at fifty rows or a million.
- * Every row has one fixed height, so cells hold one line each. Rows are
- * announced as a list, each in column order.
+ * are in the page, through `VirtualList`. Its header, rows and cells wear the
+ * same classes as `TableHead`, `TableRow` and `TableCell`, so one set of rows
+ * reads the same at fifty rows or a million. Every row has one fixed height,
+ * so cells hold one line each. Rows are announced as a list, each cell after
+ * its column's name.
  */
 function VirtualTable<T>({
   columns,
@@ -483,7 +498,10 @@ function VirtualTable<T>({
   style,
   ...props
 }: VirtualTableProps<T>) {
-  const template = `repeat(${columns.length}, minmax(${minColumnWidth}, 1fr))`
+  const widths = columns.map((column) => column.minWidth ?? minColumnWidth)
+  const template = columns
+    .map((column, index) => `minmax(${widths[index]}, ${column.grow ?? 1}fr)`)
+    .join(" ")
   return (
     <div
       data-slot="virtual-table"
@@ -492,25 +510,26 @@ function VirtualTable<T>({
         tableScrollbarClassName,
         className,
       )}
-      style={{ "--virtual-table-columns": template, ...style } as React.CSSProperties}
+      style={
+        {
+          "--virtual-table-columns": template,
+          "--virtual-table-width": `calc(${widths.join(" + ")})`,
+          ...style,
+        } as React.CSSProperties
+      }
       {...props}
     >
-      <div
-        className="min-w-full"
-        style={{ width: `max(100%, calc(${columns.length} * ${minColumnWidth}))` }}
-      >
+      <div className="w-[max(100%,var(--virtual-table-width))]">
         <div
           data-slot="virtual-table-header"
           aria-hidden="true"
-          className="grid h-9 grid-cols-(--virtual-table-columns) items-center shadow-[inset_0_-1px_0_var(--color-border)]"
+          className="grid grid-cols-(--virtual-table-columns) items-center border-b border-hairline"
         >
           {columns.map((column) => (
             <div
               key={column.key}
-              className={cn(
-                "truncate px-3 text-left nessa-text-1 font-semibold text-muted-foreground",
-                column.className,
-              )}
+              data-slot="virtual-table-head"
+              className={cn(tableHeadClassName, "flex items-center truncate", column.className)}
             >
               {column.header}
             </div>
@@ -527,14 +546,20 @@ function VirtualTable<T>({
           {(row, index) => (
             <div
               data-slot="virtual-table-row"
-              className="grid h-full grid-cols-(--virtual-table-columns) items-center border-b border-hairline transition-colors [transition-duration:var(--nessa-motion-duration-fast)] [transition-timing-function:var(--nessa-motion-easing-standard)] hover:bg-muted/50 motion-reduce:transition-none"
+              className={cn(
+                tableRowClassName,
+                "grid h-full grid-cols-(--virtual-table-columns) items-center",
+              )}
             >
               {columns.map((column) => (
                 <div
                   key={column.key}
                   data-slot="virtual-table-cell"
-                  className={cn("truncate px-3", column.className)}
+                  className={cn(tableCellInsetClassName, "truncate", column.className)}
                 >
+                  {typeof column.header === "string" ? (
+                    <span className="sr-only">{`${column.header}: `}</span>
+                  ) : null}
                   {cell(row, column, index)}
                 </div>
               ))}
