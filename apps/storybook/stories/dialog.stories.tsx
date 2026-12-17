@@ -324,6 +324,45 @@ export const TallBody: Story = {
   },
 }
 
+export const TitleOnlyConfirm: Story = {
+  parameters: storyDocumentation(
+    "A confirm that needs only its question: a title and footer actions, no body. The play test proves no empty body is drawn, so the actions sit one header gap under the title instead of under a blank band.",
+  ),
+  render: () => (
+    <Dialog
+      trigger={<Button variant="outline">Delete Design</Button>}
+      title="Delete Design?"
+      size="sm"
+      footer={
+        <>
+          <DialogClose asChild>
+            <Button variant="outline">Cancel</Button>
+          </DialogClose>
+          <DialogClose asChild>
+            <Button>Delete</Button>
+          </DialogClose>
+        </>
+      }
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const page = within(canvasElement.ownerDocument.body)
+    await userEvent.click(canvas.getByRole("button", { name: "Delete Design" }))
+    const dialog = await page.findByRole("dialog", { name: "Delete Design?" })
+    await expect(dialog.querySelector("[data-slot=dialog-body]")).toBeNull()
+    const header = dialog.querySelector<HTMLElement>("[data-slot=dialog-header]")!
+    const footer = dialog.querySelector<HTMLElement>("[data-slot=dialog-footer]")!
+    const gap = footer.getBoundingClientRect().top - header.getBoundingClientRect().bottom
+    await expect(Math.abs(gap)).toBeLessThan(1)
+
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }))
+    await waitFor(async () => {
+      await expect(dialog.isConnected).toBe(false)
+    })
+  },
+}
+
 export const FullWithAside: Story = {
   parameters: storyDocumentation(
     "`full` with an `aside` is a workspace of its own: the panel fills the window less its margin, and a column down its start edge holds the title, the description and a list, beside the body and footer. Its edges are the faint `--hairline`, not `--border`. The play test opens it at rest and proves the panel fills the viewport less its margin, the title sits in the aside, and the body and footer sit beside it.",

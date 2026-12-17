@@ -41,7 +41,8 @@ export interface DialogProps
   description?: React.ReactNode
   /**
    * The dialog's body. It scrolls on its own when the dialog would be taller
-   * than the viewport, while the title and footer stay put.
+   * than the viewport, while the title and footer stay put. Left out, there is
+   * no body, so a title-only confirm puts its actions right under the title.
    */
   children?: React.ReactNode
   /**
@@ -182,6 +183,7 @@ function Dialog({
   const asideScrolls = useOverflows(asideNode)
   const hasDescription = hasContent(description)
   const hasFooter = hasContent(footer)
+  const hasBody = hasContent(children)
   const hasAside = hasContent(aside)
   const full = size === "full"
   // In the aside when there is one, else across the top.
@@ -322,24 +324,26 @@ function Dialog({
                   data-slot="dialog-main"
                   className={cn("flex min-h-0 min-w-0 flex-col", hasAside && "flex-1 pt-3", full && "flex-1")}
                 >
-                  <div
-                    ref={setBodyNode}
-                    data-slot="dialog-body"
-                    data-scrolls={bodyScrolls || undefined}
-                    // In the tab order only while it scrolls, so a keyboard can
-                    // read past the fold of a body that holds no control.
-                    tabIndex={bodyScrolls ? 0 : undefined}
-                    className={cn(
-                      "min-h-0 flex-1 overflow-y-auto px-5 py-2 outline-none",
-                      // Inset: the surface clips nothing, but an outset outline
-                      // would cross the header and footer it sits between.
-                      "focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                      !hasFooter && "pb-5",
-                      hasAside && "sm:px-8",
-                    )}
-                  >
-                    {children}
-                  </div>
+                  {hasBody ? (
+                    <div
+                      ref={setBodyNode}
+                      data-slot="dialog-body"
+                      data-scrolls={bodyScrolls || undefined}
+                      // In the tab order only while it scrolls, so a keyboard can
+                      // read past the fold of a body that holds no control.
+                      tabIndex={bodyScrolls ? 0 : undefined}
+                      className={cn(
+                        "min-h-0 flex-1 overflow-y-auto px-5 py-2 outline-none",
+                        // Inset: the surface clips nothing, but an outset outline
+                        // would cross the header and footer it sits between.
+                        "focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                        !hasFooter && "pb-5",
+                        hasAside && "sm:px-8",
+                      )}
+                    >
+                      {children}
+                    </div>
+                  ) : null}
                   {hasFooter ? (
                     <div
                       data-slot="dialog-footer"
