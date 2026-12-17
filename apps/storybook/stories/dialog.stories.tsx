@@ -326,13 +326,14 @@ export const TallBody: Story = {
 
 export const TitleOnlyConfirm: Story = {
   parameters: storyDocumentation(
-    "A confirm that needs only its question: a title and footer actions, no body. The play test proves no empty body is drawn, so the actions sit one header gap under the title instead of under a blank band.",
+    "A confirm that needs only its question: a title and footer actions, no body. Its children are a list mapped from no items, which counts as no body. The play test proves no empty body is drawn, so the actions sit one header gap under the title instead of under a blank band.",
   ),
   render: () => (
     <Dialog
       trigger={<Button variant="outline">Delete Design</Button>}
       title="Delete Design?"
       size="sm"
+      children={[].map((line: string) => <p key={line}>{line}</p>)}
       footer={
         <>
           <DialogClose asChild>

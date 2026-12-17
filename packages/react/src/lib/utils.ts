@@ -32,10 +32,12 @@ export function cn(...inputs: ClassValue[]) {
 
 /**
  * Whether an optional slot was given anything to show. `null`, `false`,
- * `undefined` and `""` all mean no — the forms `cond && node` and
- * `value ?? null` produce — so a component never draws an empty frame, or
+ * `true`, `undefined` and `""` all mean no — the forms `cond && node` and
+ * `value ?? null` produce — and so does a list holding only those, such as
+ * `items.map(...)` over no items. A component never draws an empty frame, or
  * points an ARIA reference at an empty element, for a slot left empty.
  */
 export function hasContent(node: unknown): boolean {
-  return node !== undefined && node !== null && node !== false && node !== ""
+  if (Array.isArray(node)) return node.some(hasContent)
+  return node !== undefined && node !== null && typeof node !== "boolean" && node !== ""
 }
