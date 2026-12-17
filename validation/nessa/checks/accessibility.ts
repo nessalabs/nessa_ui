@@ -103,11 +103,11 @@ export function resolveTokenValue(tokens: Readonly<Record<string, string>>, toke
 }
 
 export function discoverFocusClasses(source: string): string[] {
-  return source.match(/(?:dark:)?(?:focus-visible|aria-invalid):(?:(?:ring|border)-|-?outline-(?!\d|offset-))[^\s"'`]+/g) ?? []
+  return source.match(/(?:dark:)?(?:aria-invalid:focus-visible|focus-visible|aria-invalid):(?:(?:ring|border)-|-?outline-(?!\d|offset-))[^\s"'`]+/g) ?? []
 }
 
 export function focusClassesFromAst(ast: import("typescript").SourceFile): string[] {
-  return classTokens(ast).filter((token) => /^(?:dark:)?(?:focus-visible|aria-invalid):-?(?:ring|border|outline)-.+$/.test(token))
+  return classTokens(ast).filter((token) => /^(?:dark:)?(?:aria-invalid:focus-visible|focus-visible|aria-invalid):-?(?:ring|border|outline)-.+$/.test(token))
 }
 
 /**

@@ -154,6 +154,14 @@ export const focusTreatments: readonly FocusTreatment[] = Object.freeze([
   {
     component: "input",
     layer: "ring",
+    state: "focus-visible:valid",
+    className: "focus-visible:ring-ring",
+    light: { token: "--ring", opacity: 1 },
+    dark: { token: "--ring", opacity: 1 },
+  },
+  {
+    component: "input",
+    layer: "ring",
     state: "focus-visible:invalid",
     className: "aria-invalid:ring-(--nessa-invalid-ring)",
     light: { token: "--destructive", opacity: 0.2 },
@@ -793,6 +801,10 @@ export const focusGeometryClasses = Object.freeze([
   { component: "button", className: "focus-visible:outline-(length:--nessa-focus-outline-width)", count: 4 },
   { component: "button", className: "focus-visible:outline-offset-1", count: 4 },
   { component: "badge", className: "focus-visible:ring-[3px]" },
+  // A focused input's border doubles to 2px (border plus a 1px ring), so focus
+  // reads by width as well as colour; an invalid one draws a 2px ring.
+  { component: "input", className: "focus-visible:ring-1" },
+  { component: "input", className: "aria-invalid:focus-visible:ring-2" },
   { component: "questionnaire", className: "focus-visible:outline-2", count: 1 },
   { component: "questionnaire", className: "focus-visible:outline-offset-2", count: 1 },
   // The tab's outline draws inset: a horizontal strip scrolls, which clips

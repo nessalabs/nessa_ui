@@ -27,6 +27,7 @@ test("focus inventory discovers ring, border, and outline color layers independe
   assert.ok(focusTreatments.some((entry) => entry.layer === "outline"))
   assert.deepEqual(discoverFocusClasses("focus-visible:ring-[#fff] aria-invalid:border-[transparent]"), ["focus-visible:ring-[#fff]", "aria-invalid:border-[transparent]"])
   assert.deepEqual(discoverFocusClasses("focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"), ["focus-visible:outline-ring"])
+  assert.deepEqual(discoverFocusClasses("aria-invalid:focus-visible:ring-2 aria-invalid:border-destructive"), ["aria-invalid:focus-visible:ring-2", "aria-invalid:border-destructive"])
 })
 
 test("semantic focus discovery ignores comments/prose and cannot satisfy a removed runtime class", () => {
