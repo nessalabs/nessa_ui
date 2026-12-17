@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, waitFor, within } from "storybook/test"
-import { Sparkline, type ChartPoint } from "@nessalabs/ui"
+import * as React from "react"
+import { ChartTooltip, Sparkline, type ChartPoint } from "@nessalabs/ui"
 
 import {
   WidenableFrame,
@@ -18,7 +19,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A small chart sized by its container — give it a height with a class, or size its parent. The **step** variant holds each value until the next. Given `better`, it derives the best value so far itself: it keeps the running maximum when `better` is `up` and the running minimum when it is `down`, so the line only ever moves in the direction of improvement and steps exactly where a point set a new record. Without `better` it derives nothing and steps through the points **exactly as given**, in order — for a host whose series already is the best so far, owned elsewhere, which may fall back when a best is withdrawn; a record is then simply a point where the value changes. The **line** variant joins every point. Optional dots mark the record-setting points (`markers=\"records\"`) or every point with the records drawn stronger (`markers=\"all\"`), plus where the line ends; `reference` draws a dashed horizontal line at a value the fitted range always includes (a pinned `yDomain` does not), and `yDomain` pins the range so a column of sparklines shares one scale. The line takes the current text colour, so a text utility tints it. It is not interactive. The host names it with `aria-label`; without a name it is treated as decoration and hidden from assistive technology.",
+          "A small chart sized by its container — give it a height with a class, or size its parent. The **step** variant holds each value until the next. Given `better`, it derives the best value so far itself: it keeps the running maximum when `better` is `up` and the running minimum when it is `down`, so the line only ever moves in the direction of improvement and steps exactly where a point set a new record. Without `better` it derives nothing and steps through the points **exactly as given**, in order — for a host whose series already is the best so far, owned elsewhere, which may fall back when a best is withdrawn; a record is then simply a point where the value changes. The **line** variant joins every point. Optional dots mark the record-setting points (`markers=\"records\"`) or every point with the records drawn stronger (`markers=\"all\"`), plus where the line ends; `reference` draws a dashed horizontal line at a value the fitted range always includes (a pinned `yDomain` does not), and `yDomain` pins the range so a column of sparklines shares one scale. The line takes the current text colour, so a text utility tints it. It is not interactive on its own: `renderPoint` hangs host content (a hover target, a tooltip) on each drawn point. The host names it with `aria-label`; without a name it is treated as decoration and hidden from assistive technology.",
       },
     },
   },
@@ -176,6 +177,62 @@ export const Line: Story = {
     const segments = line.getAttribute("d")!.match(/L/g) ?? []
     await expect(segments).toHaveLength(TRAFFIC.length - 1)
     await expect(canvasElement.querySelector('[data-slot="sparkline-marker"]')).toBeNull()
+  },
+}
+
+function HoveredPoints({ points }: { points: readonly ChartPoint[] }) {
+  const [hovered, setHovered] = React.useState<number | null>(null)
+  return (
+    <div className="relative h-16 w-80 font-sans text-foreground">
+      <Sparkline
+        points={points}
+        variant="line"
+        markers="all"
+        aria-label="Requests per minute"
+        renderPoint={(place) => (
+          <>
+            <button
+              type="button"
+              aria-label={`Minute ${place.point.x}: ${place.point.y} requests`}
+              className="absolute inset-y-0 bg-transparent"
+              style={{ left: place.left, width: place.right - place.left }}
+              onPointerEnter={() => setHovered(place.index)}
+              onPointerLeave={() => setHovered(null)}
+              onFocus={() => setHovered(place.index)}
+              onBlur={() => setHovered(null)}
+            />
+            {hovered === place.index ? (
+              <ChartTooltip anchor={{ x: place.x, y: place.y }}>
+                {place.point.y} requests
+              </ChartTooltip>
+            ) : null}
+          </>
+        )}
+      />
+    </div>
+  )
+}
+
+export const HoverDetail: Story = {
+  parameters: storyDocumentation(
+    "`renderPoint` hangs host content on each drawn point, placed by the sparkline's own geometry: here a hit band per point (`left` to `right`, which tile the box) and a `ChartTooltip` anchored at the point. The sparkline itself stays a picture; the host owns what the points do. The play test proves the bands tile the box and that hovering a band shows that point's value.",
+  ),
+  args: { points: TRAFFIC },
+  render: (args) => <HoveredPoints points={args.points} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const bands = await canvas.findAllByRole("button", { name: /^Minute / })
+    await expect(bands).toHaveLength(TRAFFIC.length)
+    const box = canvasElement.querySelector('[data-slot="sparkline"]')!.getBoundingClientRect()
+    const first = bands[0]!.getBoundingClientRect()
+    const last = bands.at(-1)!.getBoundingClientRect()
+    await expect(Math.round(first.left)).toBe(Math.round(box.left))
+    await expect(Math.round(last.right)).toBe(Math.round(box.right))
+    bands[2]!.focus()
+    await waitFor(() =>
+      expect(canvasElement).toHaveTextContent(`${TRAFFIC[2]!.y} requests`),
+    )
+    bands[2]!.blur()
   },
 }
 

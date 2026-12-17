@@ -3225,7 +3225,7 @@
       "name": "table",
       "type": "registry:ui",
       "title": "Table",
-      "description": "A composable data-table kit: flat-panel table primitives with a click-to-toggle sortable header button, a filter toolbar with search, faceted selects, a disclosed advanced-filter panel and a column-visibility menu, and a windowed pagination bar.",
+      "description": "A composable data-table kit: flat-panel table primitives with a click-to-toggle sortable header button, a filter toolbar with search, faceted selects, a disclosed advanced-filter panel and a column-visibility menu, a windowed pagination bar, and a virtual table that draws only the rows in view, in the same look, for row counts too large to draw at once.",
       "dependencies": [
         "class-variance-authority",
         "lucide-react"
@@ -3237,7 +3237,8 @@
         "nessalabs/nessa_ui/nessa-base",
         "nessalabs/nessa_ui/pagination",
         "nessalabs/nessa_ui/size-observer",
-        "nessalabs/nessa_ui/utils"
+        "nessalabs/nessa_ui/utils",
+        "nessalabs/nessa_ui/virtual-list"
       ],
       "files": [
         {

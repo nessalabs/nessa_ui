@@ -109,6 +109,28 @@ export const EdgeValues: Story = {
   },
 }
 
+export const HostTint: Story = {
+  parameters: storyDocumentation(
+    "A host tints neutral meters by setting `--nessa-meter-color` on an ancestor — a chart theme painting its meters in a series colour — without reaching into the meter. `good` and `bad` keep their own inks. The play test proves the neutral fill takes the host's colour and the good fill does not.",
+  ),
+  render: () => (
+    <div
+      className="flex flex-col gap-3"
+      style={{ "--nessa-meter-color": "var(--nessa-chart-series-1-strong)" } as React.CSSProperties}
+    >
+      <Meter value={0.6} label="Tinted" />
+      <Meter value={0.6} label="Good" tone="good" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const tinted = meterParts(canvasElement, "Tinted").fill
+    const good = meterParts(canvasElement, "Good").fill
+    const series = paintedToken("--nessa-chart-series-1-strong")
+    await expect(paintedColor(getComputedStyle(tinted).backgroundColor)).toEqual(series)
+    await expect(paintedColor(getComputedStyle(good).backgroundColor)).not.toEqual(series)
+  },
+}
+
 export const ValueText: Story = {
   parameters: storyDocumentation(
     "When a percentage is not how the host would say it, `valueText` is what assistive technology announces instead — here the count the bar stands for.",

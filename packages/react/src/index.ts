@@ -948,6 +948,9 @@ export {
   type TableSortDirection,
   type TableViewColumn,
   type TableViewOptionsProps,
+  VirtualTable,
+  type VirtualTableColumn,
+  type VirtualTableProps,
 } from "./components/table"
 export {
   TaskList,
@@ -1215,6 +1218,7 @@ export {
 export {
   Sparkline,
   type SparklineMarkers,
+  type SparklinePlace,
   type SparklineProps,
 } from "./components/sparkline"
 export {
