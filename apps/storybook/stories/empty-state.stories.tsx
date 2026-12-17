@@ -213,5 +213,8 @@ export const Failure: Story = {
     const art = failure.querySelector('[data-slot="failure-art"]')!.getBoundingClientRect()
     const box = failure.getBoundingClientRect()
     await expect(Math.abs(art.left + art.width / 2 - (box.left + box.width / 2))).toBeLessThan(1)
+    const words = title.firstElementChild!.getBoundingClientRect()
+    await expect(Math.abs(words.left + words.width / 2 - (box.left + box.width / 2))).toBeLessThan(1)
+    await expect(title.getBoundingClientRect().height).toBeLessThan(25)
   },
 }

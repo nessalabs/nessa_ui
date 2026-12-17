@@ -199,9 +199,11 @@ function FailureState({ title, description, copy, action, className, ...props }:
       media={<FailureArt seed={title} />}
       title={
         copy ? (
-          <span className="inline-flex items-center gap-1">
+          <span className="relative">
             {title}
-            {copy}
+            <span className="absolute start-full top-1/2 ms-1 flex -translate-y-1/2 items-center">
+              {copy}
+            </span>
           </span>
         ) : (
           title
