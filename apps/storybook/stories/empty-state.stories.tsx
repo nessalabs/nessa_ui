@@ -170,6 +170,17 @@ export const Failure: Story = {
           }
         />
       </div>
+      <div className="w-52 overflow-hidden rounded-xl border border-border">
+        <FailureState
+          data-testid="failure-state-narrow"
+          title="Couldn’t load this part at all"
+          copy={
+            <Button size="icon-sm" variant="plain" aria-label="Copy narrow error">
+              ⧉
+            </Button>
+          }
+        />
+      </div>
       <div className="w-72 rounded-xl border border-border">
         <EmptyState
           data-testid="seeded"
@@ -216,5 +227,11 @@ export const Failure: Story = {
     const words = title.firstElementChild!.getBoundingClientRect()
     await expect(Math.abs(words.left + words.width / 2 - (box.left + box.width / 2))).toBeLessThan(1)
     await expect(title.getBoundingClientRect().height).toBeLessThan(25)
+    const narrow = canvas.getByTestId("failure-state-narrow").getBoundingClientRect()
+    const narrowCopy = canvas
+      .getByRole("button", { name: "Copy narrow error" })
+      .getBoundingClientRect()
+    await expect(narrowCopy.right).toBeLessThanOrEqual(narrow.right)
+    await expect(narrowCopy.left).toBeGreaterThanOrEqual(narrow.left)
   },
 }
