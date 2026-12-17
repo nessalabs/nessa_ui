@@ -8,6 +8,8 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  FailureArt,
+  failureArtScenes,
 } from "@nessalabs/ui"
 
 import { finishStoryTransitions } from "./finish-story-transitions"
@@ -126,5 +128,64 @@ export const Compact: Story = {
     await expect(description.getBoundingClientRect().right).toBeLessThanOrEqual(
       card.getBoundingClientRect().right,
     )
+  },
+}
+
+export const Failure: Story = {
+  parameters: storyDocumentation(
+    "A failure screen: FailureArt in the media slot above a short title, one sentence and the way forward. One panel per scene. The play test asserts the picture comes first, is hidden from assistive technology, that each scene draws, and that the same seed always picks the same scene.",
+  ),
+  render: () => (
+    <div className="grid grid-cols-2 gap-4">
+      {failureArtScenes.map((scene) => (
+        <div key={scene} className="w-72 rounded-xl border border-border">
+          <EmptyState
+            data-testid={scene}
+            media={<FailureArt scene={scene} />}
+            title="This page didn't load"
+            description="Check the address or your connection."
+            action={
+              <Button size="sm" variant="outline">
+                Try again
+              </Button>
+            }
+          />
+        </div>
+      ))}
+      <div className="w-72 rounded-xl border border-border">
+        <EmptyState
+          data-testid="seeded"
+          media={<FailureArt seed="This page didn't load" />}
+          title="Seeded"
+        />
+      </div>
+      <div className="w-72 rounded-xl border border-border">
+        <EmptyState
+          data-testid="seeded-again"
+          media={<FailureArt seed="This page didn't load" />}
+          title="Seeded again"
+        />
+      </div>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    for (const scene of failureArtScenes) {
+      const state = canvas.getByTestId(scene)
+      await expect(state.firstElementChild).toHaveAttribute(
+        "data-slot",
+        "empty-state-media",
+      )
+      const art = state.querySelector('[data-slot="failure-art"]')!
+      await expect(art).toHaveAttribute("aria-hidden", "true")
+      await expect(art).toHaveAttribute("data-scene", scene)
+      await expect(art.querySelectorAll("polygon").length).toBeGreaterThan(3)
+    }
+    const scene = (id: string) =>
+      canvas
+        .getByTestId(id)
+        .querySelector('[data-slot="failure-art"]')!
+        .getAttribute("data-scene")
+    await expect(scene("seeded")).toBe(scene("seeded-again"))
   },
 }

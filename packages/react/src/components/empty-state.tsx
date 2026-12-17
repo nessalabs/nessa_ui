@@ -55,6 +55,8 @@ export interface EmptyStateProps
   description?: React.ReactNode
   /** The way forward, usually one `Button`. */
   action?: React.ReactNode
+  /** A picture above the title, such as `FailureArt`; decoration only. */
+  media?: React.ReactNode
 }
 
 /**
@@ -70,6 +72,7 @@ function EmptyState({
   title,
   description,
   action,
+  media,
   variant,
   className,
   ...props
@@ -81,6 +84,11 @@ function EmptyState({
       className={cn(emptyStateVariants({ variant }), className)}
       {...props}
     >
+      {media ? (
+        <div data-slot="empty-state-media" className={variant === "compact" ? "mb-1" : "mb-3"}>
+          {media}
+        </div>
+      ) : null}
       <div
         data-slot="empty-state-title"
         className={emptyStateTitleVariants({ variant })}

@@ -268,11 +268,6 @@ function Dialog({
             className={cn(
               "flex max-h-full w-full flex-col rounded-xl font-sans outline-none",
               sizeClassName[size],
-              // The panel takes focus on open, so a keyboard open carries an
-              // indicator. The opener's modality decides, since a container
-              // focused by script matches `:focus-visible` after a click too.
-              focusReturn.keyboardOpened &&
-                "focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
               className,
             )}
             {...props}

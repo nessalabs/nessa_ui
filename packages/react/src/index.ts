@@ -56,6 +56,13 @@ export {
   type CheckboxProps,
 } from "./components/checkbox"
 export { EmptyState, type EmptyStateProps } from "./components/empty-state"
+export {
+  FailureArt,
+  failureArtScene,
+  failureArtScenes,
+  type FailureArtProps,
+  type FailureArtScene,
+} from "./components/failure-art"
 export { Switch, type SwitchProps } from "./components/switch"
 export { Kbd, type KbdProps } from "./components/kbd"
 export {
