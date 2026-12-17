@@ -269,7 +269,7 @@ function Dialog({
               "flex max-h-full w-full flex-col rounded-xl font-sans outline-none",
               sizeClassName[size],
               focusReturn.keyboardOpened &&
-                "focus-visible:[outline-style:solid] focus-visible:outline-1 focus-visible:outline-ring/50",
+                "focus-visible:[outline-style:solid] focus-visible:outline-1 focus-visible:outline-ring",
               className,
             )}
             {...props}
