@@ -363,6 +363,43 @@ export const TitleOnlyConfirm: Story = {
   },
 }
 
+export const FullWithoutBody: Story = {
+  parameters: storyDocumentation(
+    "A full-window dialog whose body is empty for now keeps its actions on the bottom edge, so they do not jump to the top while content comes and goes. The play test proves no body is drawn and the footer ends where the main column ends.",
+  ),
+  render: () => (
+    <Dialog
+      trigger={<Button variant="outline">Open empty</Button>}
+      title="Nothing here yet"
+      size="full"
+      footer={
+        <DialogClose asChild>
+          <Button>Done</Button>
+        </DialogClose>
+      }
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const page = within(canvasElement.ownerDocument.body)
+    await userEvent.click(canvas.getByRole("button", { name: "Open empty" }))
+    const dialog = await page.findByRole("dialog", { name: "Nothing here yet" })
+    await expect(dialog.querySelector("[data-slot=dialog-body]")).toBeNull()
+    const main = dialog.querySelector<HTMLElement>("[data-slot=dialog-main]")!
+    const footer = dialog.querySelector<HTMLElement>("[data-slot=dialog-footer]")!
+    await waitFor(async () => {
+      const gap = main.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom
+      await expect(Math.abs(gap)).toBeLessThan(1)
+    })
+    await expect(footer.getBoundingClientRect().top - dialog.getBoundingClientRect().top).toBeGreaterThan(200)
+
+    await userEvent.click(page.getByRole("button", { name: "Done" }))
+    await waitFor(async () => {
+      await expect(dialog.isConnected).toBe(false)
+    })
+  },
+}
+
 export const FullWithAside: Story = {
   parameters: storyDocumentation(
     "`full` with an `aside` is a workspace of its own: the panel fills the window less its margin, and a column down its start edge holds the title, the description and a list, beside the body and footer. Its edges are the faint `--hairline`, not `--border`. The play test opens it at rest and proves the panel fills the viewport less its margin, the title sits in the aside, and the body and footer sit beside it.",

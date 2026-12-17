@@ -42,7 +42,8 @@ export interface DialogProps
   /**
    * The dialog's body. It scrolls on its own when the dialog would be taller
    * than the viewport, while the title and footer stay put. Left out, there is
-   * no body, so a title-only confirm puts its actions right under the title.
+   * no body, so a title-only confirm puts its actions right under the title;
+   * a stretched dialog still keeps them on its bottom edge.
    */
   children?: React.ReactNode
   /**
@@ -350,6 +351,7 @@ function Dialog({
                       className={cn(
                         "flex shrink-0 flex-wrap items-center justify-end gap-2 px-5 pt-3 pb-5",
                         hasAside && "border-t border-hairline pt-3 pb-3.5 sm:px-8",
+                        !hasBody && "mt-auto",
                       )}
                     >
                       {footer}
