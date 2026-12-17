@@ -270,4 +270,18 @@ export const amendments: readonly Amendment[] = Object.freeze([
     supersedes: null,
     pullRequest: null,
   },
+  {
+    id: "AMEND-019",
+    kind: "transition",
+    contractId: "A11Y-002",
+    baseRevision: "9aa725aa831277d1eb696863bd934fdc300e7dc6",
+    targets: ["validation/exceptions.ts"],
+    beforeFingerprint: "ee2dce255347826516fd4cc33ba39d19e47fb527ef53cbe30dd04e41c4767160",
+    afterFingerprint: "f2b5306694400c7689ee38d213781e76c935e3a08b19a7853675b6cec3d60e45",
+    rationale: "A focused input no longer draws the translucent 3px ring outside its border; instead its border turns the ring colour and doubles to 2px with a full-strength 1px ring, so focus reads by width as well as colour. The ring was the only part of the input's focus treatment that missed 3:1 in Light, which is why three exceptions carried it. With the ring gone the exceptions name nothing and are removed. An invalid input keeps a distinct focus indicator: a 2px ring in the invalid colour on keyboard focus.",
+    compatibility: "Removes three exceptions and adds none; no requirement is weakened. Rendered output changes only for focused inputs, which lose the outer glow and keep the coloured border.",
+    migration: "None for consumers.",
+    supersedes: null,
+    pullRequest: null,
+  },
 ])

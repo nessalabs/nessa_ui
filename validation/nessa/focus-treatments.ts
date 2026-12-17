@@ -155,9 +155,9 @@ export const focusTreatments: readonly FocusTreatment[] = Object.freeze([
     component: "input",
     layer: "ring",
     state: "focus-visible:valid",
-    className: "focus-visible:ring-ring/40",
-    light: { token: "--ring", opacity: 0.4 },
-    dark: { token: "--ring", opacity: 0.4 },
+    className: "focus-visible:ring-ring",
+    light: { token: "--ring", opacity: 1 },
+    dark: { token: "--ring", opacity: 1 },
   },
   {
     component: "input",
@@ -600,8 +600,8 @@ export const focusTreatments: readonly FocusTreatment[] = Object.freeze([
     light: { token: "--ring", opacity: 1 },
     dark: { token: "--ring", opacity: 1 },
   },
-  // The dialog panel takes focus when it opens, as the drawer's does; it is
-  // centered with a margin around it, so its outline draws outset. The body
+  // The dialog panel takes focus when it opens, as the drawer's does; after a
+  // keyboard open it draws a hairline on its own edge. The body
   // takes focus while it scrolls, so a keyboard can scroll text, and draws
   // inset between the header and footer; an aside's content does the same
   // under the aside's title.
@@ -801,7 +801,10 @@ export const focusGeometryClasses = Object.freeze([
   { component: "button", className: "focus-visible:outline-(length:--nessa-focus-outline-width)", count: 4 },
   { component: "button", className: "focus-visible:outline-offset-1", count: 4 },
   { component: "badge", className: "focus-visible:ring-[3px]" },
-  { component: "input", className: "focus-visible:ring-[3px]" },
+  // A focused input's border doubles to 2px (border plus a 1px ring), so focus
+  // reads by width as well as colour; an invalid one draws a 2px ring.
+  { component: "input", className: "focus-visible:ring-1" },
+  { component: "input", className: "aria-invalid:focus-visible:ring-2" },
   { component: "questionnaire", className: "focus-visible:outline-2", count: 1 },
   { component: "questionnaire", className: "focus-visible:outline-offset-2", count: 1 },
   // The tab's outline draws inset: a horizontal strip scrolls, which clips
@@ -940,8 +943,8 @@ export const focusGeometryClasses = Object.freeze([
   { component: "pagination", className: "focus-visible:-outline-offset-2", count: 1 },
   { component: "drawer", className: "focus-visible:outline-2", count: 1 },
   { component: "drawer", className: "focus-visible:-outline-offset-2", count: 1 },
-  { component: "dialog", className: "focus-visible:outline-2", count: 3 },
-  { component: "dialog", className: "focus-visible:outline-offset-2", count: 1 },
+  { component: "dialog", className: "focus-visible:outline-1", count: 1 },
+  { component: "dialog", className: "focus-visible:outline-2", count: 2 },
   { component: "dialog", className: "focus-visible:-outline-offset-2", count: 2 },
   { component: "focus-view/focus-view", className: "focus-visible:outline-2", count: 2 },
   { component: "focus-view/focus-view", className: "focus-visible:outline-offset-2", count: 1 },
