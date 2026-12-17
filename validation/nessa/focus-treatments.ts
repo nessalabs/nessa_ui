@@ -5,7 +5,7 @@ const sidebarFocusComponents = Object.freeze([
   // The row control and a collapsible row's separate disclosure.
   { component: "sidebar/sidebar-menu", count: 2 },
   { component: "sidebar/sidebar-trigger", count: 1 },
-] as const);
+] as const)
 
 const composerFocusComponents = Object.freeze([
   // Status receives keyboard focus when the Retry control disappears.
@@ -60,7 +60,7 @@ const composerFocusComponents = Object.freeze([
   // dot are decoration inside that control, not targets of their own.
   { component: "message-actions/contact-choices", count: 1 },
   { component: "message-actions/message-digest", count: 1 },
-] as const);
+] as const)
 
 type FocusComponent =
   | "button"
@@ -112,18 +112,18 @@ type FocusComponent =
   | "workflow-canvas/workflow-canvas-node"
   | "app-shell/app-shell-dock"
   | (typeof composerFocusComponents)[number]["component"]
-  | (typeof sidebarFocusComponents)[number]["component"];
+  | (typeof sidebarFocusComponents)[number]["component"]
 
 export interface FocusTreatment {
-  component: FocusComponent;
-  layer: "ring" | "border" | "outline";
-  state: string;
-  className: string;
-  darkClassName?: string;
-  count?: number;
-  surfaces?: readonly string[];
-  light: { token: string; opacity: number };
-  dark: { token: string; opacity: number };
+  component: FocusComponent
+  layer: "ring" | "border" | "outline"
+  state: string
+  className: string
+  darkClassName?: string
+  count?: number
+  surfaces?: readonly string[]
+  light: { token: string; opacity: number }
+  dark: { token: string; opacity: number }
 }
 
 export const focusTreatments: readonly FocusTreatment[] = Object.freeze([
@@ -201,50 +201,19 @@ export const focusTreatments: readonly FocusTreatment[] = Object.freeze([
     light: { token: "--ring", opacity: 1 },
     dark: { token: "--ring", opacity: 1 },
   },
-  {
-    component: "button",
-    layer: "border",
-    state: "focus-visible:border",
-    className: "focus-visible:border-ring",
+  { component: "button", layer: "border", state: "focus-visible:border", className: "focus-visible:border-ring", light: { token: "--ring", opacity: 1 }, dark: { token: "--ring", opacity: 1 } },
+  { component: "badge", layer: "border", state: "focus-visible:border", className: "focus-visible:border-ring", light: { token: "--ring", opacity: 1 }, dark: { token: "--ring", opacity: 1 } },
+  { component: "input", layer: "border", state: "focus-visible:border", className: "focus-visible:border-ring", light: { token: "--ring", opacity: 1 }, dark: { token: "--ring", opacity: 1 } },
+  { component: "input", layer: "border", state: "aria-invalid:border", className: "aria-invalid:border-destructive", light: { token: "--destructive", opacity: 1 }, dark: { token: "--destructive", opacity: 1 } },
+  ...composerFocusComponents.map(({ component, count }) => ({
+    component,
+    layer: "outline",
+    state: "focus-visible",
+    className: "focus-visible:outline-ring",
+    count,
     light: { token: "--ring", opacity: 1 },
     dark: { token: "--ring", opacity: 1 },
-  },
-  {
-    component: "badge",
-    layer: "border",
-    state: "focus-visible:border",
-    className: "focus-visible:border-ring",
-    light: { token: "--ring", opacity: 1 },
-    dark: { token: "--ring", opacity: 1 },
-  },
-  {
-    component: "input",
-    layer: "border",
-    state: "focus-visible:border",
-    className: "focus-visible:border-ring",
-    light: { token: "--ring", opacity: 1 },
-    dark: { token: "--ring", opacity: 1 },
-  },
-  {
-    component: "input",
-    layer: "border",
-    state: "aria-invalid:border",
-    className: "aria-invalid:border-destructive",
-    light: { token: "--destructive", opacity: 1 },
-    dark: { token: "--destructive", opacity: 1 },
-  },
-  ...composerFocusComponents.map(
-    ({ component, count }) =>
-      ({
-        component,
-        layer: "outline",
-        state: "focus-visible",
-        className: "focus-visible:outline-ring",
-        count,
-        light: { token: "--ring", opacity: 1 },
-        dark: { token: "--ring", opacity: 1 },
-      }) as const,
-  ),
+  } as const)),
   // The conversation row and the empty state that takes focus when the last
   // row goes. The search field is an Input and draws its own ring; the row
   // actions are ContextMenu items.
@@ -523,7 +492,7 @@ export const focusTreatments: readonly FocusTreatment[] = Object.freeze([
     layer: "outline",
     state: "focus-visible",
     className: "focus-visible:outline-ring",
-    count: 3,
+    count: 2,
     light: { token: "--ring", opacity: 1 },
     dark: { token: "--ring", opacity: 1 },
   },
@@ -714,20 +683,17 @@ export const focusTreatments: readonly FocusTreatment[] = Object.freeze([
     light: { token: "--ring", opacity: 1 },
     dark: { token: "--ring", opacity: 1 },
   },
-  ...sidebarFocusComponents.map(
-    ({ component, count }) =>
-      ({
-        component,
-        layer: "outline",
-        state: "focus-visible",
-        className: "focus-visible:outline-sidebar-ring",
-        count,
-        surfaces: ["--sidebar"],
-        light: { token: "--sidebar-ring", opacity: 1 },
-        dark: { token: "--sidebar-ring", opacity: 1 },
-      }) as const,
-  ),
-]);
+  ...sidebarFocusComponents.map(({ component, count }) => ({
+    component,
+    layer: "outline",
+    state: "focus-visible",
+    className: "focus-visible:outline-sidebar-ring",
+    count,
+    surfaces: ["--sidebar"],
+    light: { token: "--sidebar-ring", opacity: 1 },
+    dark: { token: "--sidebar-ring", opacity: 1 },
+  } as const)),
+])
 
 /**
  * What each editable surface does about focus, and why. A11Y-005 says the
@@ -738,107 +704,91 @@ export const focusTreatments: readonly FocusTreatment[] = Object.freeze([
  * other; `none` means it deliberately draws nothing.
  */
 export interface EditableFocusDeclaration {
-  component: string;
-  element: "textarea" | "contenteditable";
+  component: string
+  element: "textarea" | "contenteditable"
   /**
    * The element's `data-slot`, for a component whose editables of one kind do
    * not all want the same answer. Omitted, the record covers every element of
    * that kind in the component; a slot-specific record wins over it.
    */
-  slot?: string;
-  indicator: "none" | "own";
-  reason: string;
+  slot?: string
+  indicator: "none" | "own"
+  reason: string
 }
 
-export const editableFocusDeclarations: readonly EditableFocusDeclaration[] =
-  Object.freeze([
-    {
-      component: "document-editor",
-      element: "contenteditable",
-      indicator: "none",
-      reason:
-        "Plate owns the writing surface and caret. Diagram, image, and list controls explicitly opt out of editing.",
-    },
-    {
-      component: "document-editor/table",
-      element: "contenteditable",
-      indicator: "none",
-      reason:
-        "Table chrome opts out of editing. The underlying buttons display their browser focus indicator.",
-    },
-    {
-      component: "document-review/index",
-      element: "textarea",
-      indicator: "none",
-      reason:
-        "The comment field keeps its browser-supplied focus outline; the composite does not draw a second ring.",
-    },
-    {
-      component: "chat-composer-markdown-editor",
-      element: "contenteditable",
-      indicator: "none",
-      reason:
-        "The composer or message bubble is the field; TipTap owns the editable caret, while chip node views explicitly opt out of editing.",
-    },
-    {
-      component: "code-editor",
-      element: "contenteditable",
-      slot: "code-editor-header",
-      indicator: "none",
-      reason:
-        "The language header explicitly sets contentEditable=false inside structured editors. Its language button owns keyboard focus, not the header container.",
-    },
-    {
-      component: "code-editor",
-      element: "textarea",
-      slot: "code-editor-input",
-      indicator: "own",
-      reason:
-        "The standalone code textarea is the field and draws an inset focus-visible ring; custom child editors retain their own focus contract.",
-    },
-    {
-      component: "terminal/terminal",
-      element: "textarea",
-      slot: "terminal-input",
-      indicator: "none",
-      reason:
-        "The terminal is the field: its input is an invisible sink for keys and an input method's composed text, and the focused grid's solid, blinking cursor shows where keys go.",
-    },
-    {
-      component: "chat-composer",
-      element: "textarea",
-      indicator: "none",
-      reason:
-        "The pill is the field; an outline on its interior reads as a permanent inner border, and the caret carries focus.",
-    },
-    {
-      component: "chat-composer-editor",
-      element: "contenteditable",
-      indicator: "none",
-      reason:
-        "Same surface as ChatComposer's textarea, in its rich form: the composer around it is the field.",
-    },
-    {
-      component: "chat-bubbles",
-      element: "textarea",
-      indicator: "none",
-      reason:
-        "Editing happens inside the bubble, which keeps its own shape while the text becomes editable; the bubble is the field.",
-    },
-    {
-      component: "message-actions/message-approval",
-      element: "textarea",
-      indicator: "none",
-      reason:
-        "The draft field is the card's interior. Its read-only form has no caret and does draw an outline, which the treatment inventory records.",
-    },
-  ] as const);
+export const editableFocusDeclarations: readonly EditableFocusDeclaration[] = Object.freeze([
+  {
+    component: "document-editor",
+    element: "contenteditable",
+    indicator: "none",
+    reason: "Plate owns the writing surface and caret. Diagram, image, and list controls explicitly opt out of editing.",
+  },
+  {
+    component: "document-editor/table",
+    element: "contenteditable",
+    indicator: "none",
+    reason: "Table chrome opts out of editing. The underlying buttons display their browser focus indicator.",
+  },
+  {
+    component: "document-review/index",
+    element: "textarea",
+    indicator: "none",
+    reason: "The comment field keeps its browser-supplied focus outline; the composite does not draw a second ring.",
+  },
+  {
+    component: "chat-composer-markdown-editor",
+    element: "contenteditable",
+    indicator: "none",
+    reason: "The composer or message bubble is the field; TipTap owns the editable caret, while chip node views explicitly opt out of editing.",
+  },
+  {
+    component: "code-editor",
+    element: "contenteditable",
+    slot: "code-editor-header",
+    indicator: "none",
+    reason: "The language header explicitly sets contentEditable=false inside structured editors. Its language button owns keyboard focus, not the header container.",
+  },
+  {
+    component: "code-editor",
+    element: "textarea",
+    slot: "code-editor-input",
+    indicator: "own",
+    reason: "The standalone code textarea is the field and draws an inset focus-visible ring; custom child editors retain their own focus contract.",
+  },
+  {
+    component: "terminal/terminal",
+    element: "textarea",
+    slot: "terminal-input",
+    indicator: "none",
+    reason: "The terminal is the field: its input is an invisible sink for keys and an input method's composed text, and the focused grid's solid, blinking cursor shows where keys go.",
+  },
+  {
+    component: "chat-composer",
+    element: "textarea",
+    indicator: "none",
+    reason: "The pill is the field; an outline on its interior reads as a permanent inner border, and the caret carries focus.",
+  },
+  {
+    component: "chat-composer-editor",
+    element: "contenteditable",
+    indicator: "none",
+    reason: "Same surface as ChatComposer's textarea, in its rich form: the composer around it is the field.",
+  },
+  {
+    component: "chat-bubbles",
+    element: "textarea",
+    indicator: "none",
+    reason: "Editing happens inside the bubble, which keeps its own shape while the text becomes editable; the bubble is the field.",
+  },
+  {
+    component: "message-actions/message-approval",
+    element: "textarea",
+    indicator: "none",
+    reason: "The draft field is the card's interior. Its read-only form has no caret and does draw an outline, which the treatment inventory records.",
+  },
+] as const)
 
-export const focusSurfaces = Object.freeze([
-  "--background",
-  "--card",
-  "--popover",
-] as const);
+export const focusSurfaces = Object.freeze(["--background", "--card", "--popover"] as const)
 
 // Width is geometry, not color. It is inventoried exactly here and remains
 // review-owned by A11Y-003 while ring/border colors are measured by A11Y-002.
@@ -848,148 +798,58 @@ export const focusGeometryClasses = Object.freeze([
   // outset by 1px so it clears the pill's fill.
   { component: "button", className: "focus-visible:ring-0", count: 4 },
   { component: "button", className: "focus-visible:outline-solid", count: 4 },
-  {
-    component: "button",
-    className: "focus-visible:outline-(length:--nessa-focus-outline-width)",
-    count: 4,
-  },
-  {
-    component: "button",
-    className: "focus-visible:outline-offset-1",
-    count: 4,
-  },
+  { component: "button", className: "focus-visible:outline-(length:--nessa-focus-outline-width)", count: 4 },
+  { component: "button", className: "focus-visible:outline-offset-1", count: 4 },
   { component: "badge", className: "focus-visible:ring-[3px]" },
   { component: "input", className: "focus-visible:ring-[3px]" },
-  {
-    component: "questionnaire",
-    className: "focus-visible:outline-2",
-    count: 1,
-  },
-  {
-    component: "questionnaire",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
+  { component: "questionnaire", className: "focus-visible:outline-2", count: 1 },
+  { component: "questionnaire", className: "focus-visible:outline-offset-2", count: 1 },
   // The tab's outline draws inset: a horizontal strip scrolls, which clips
   // both axes, so an outset ring would be cut off at top and bottom. The
   // panel is not in that strip and keeps the standard outset offset.
   { component: "tabs", className: "focus-visible:outline-2", count: 2 },
   { component: "tabs", className: "focus-visible:-outline-offset-2", count: 1 },
   { component: "tabs", className: "focus-visible:outline-offset-2", count: 1 },
-  ...composerFocusComponents.flatMap(
-    ({ component, count }) =>
-      [
-        { component, className: "focus-visible:outline-2", count },
-        { component, className: "focus-visible:outline-offset-2", count },
-      ] as const,
-  ),
-  ...sidebarFocusComponents.flatMap(
-    ({ component, count }) =>
-      [
-        { component, className: "focus-visible:outline-2", count },
-        { component, className: "focus-visible:outline-offset-2", count },
-      ] as const,
-  ),
+  ...composerFocusComponents.flatMap(({ component, count }) => [
+    { component, className: "focus-visible:outline-2", count },
+    { component, className: "focus-visible:outline-offset-2", count },
+  ] as const),
+  ...sidebarFocusComponents.flatMap(({ component, count }) => [
+    { component, className: "focus-visible:outline-2", count },
+    { component, className: "focus-visible:outline-offset-2", count },
+  ] as const),
   // The row and its actions share one outset outline; the tray's inner layer
   // pads the actions so it clears the tray's clipping edge. A row slid open is clipped at its own
   // edges, so there its outline draws inset instead.
-  {
-    component: "conversation-history",
-    className: "focus-visible:outline-2",
-    count: 2,
-  },
-  {
-    component: "conversation-history",
-    className: "focus-visible:outline-offset-2",
-    count: 2,
-  },
+  { component: "conversation-history", className: "focus-visible:outline-2", count: 2 },
+  { component: "conversation-history", className: "focus-visible:outline-offset-2", count: 2 },
   // The line keeps the outset offset; a row draws inset, because an open
   // call's card clips at the row's edges.
   { component: "tool-trace", className: "focus-visible:outline-2", count: 3 },
-  {
-    component: "tool-trace",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
-  {
-    component: "tool-trace",
-    className: "focus-visible:-outline-offset-2",
-    count: 2,
-  },
-  {
-    component: "access-request",
-    className: "focus-visible:outline-2",
-    count: 1,
-  },
-  {
-    component: "access-request",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
+  { component: "tool-trace", className: "focus-visible:outline-offset-2", count: 1 },
+  { component: "tool-trace", className: "focus-visible:-outline-offset-2", count: 2 },
+  { component: "access-request", className: "focus-visible:outline-2", count: 1 },
+  { component: "access-request", className: "focus-visible:outline-offset-2", count: 1 },
   { component: "undo-card", className: "focus-visible:outline-2", count: 1 },
-  {
-    component: "undo-card",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
+  { component: "undo-card", className: "focus-visible:outline-offset-2", count: 1 },
   // The scrollable list region draws its outline inset so the card's
   // overflow clipping cannot swallow it; the row action and toggle buttons
   // sit inside padded rows and keep the standard outset offset.
   { component: "chat-tabs", className: "focus-visible:outline-2", count: 4 },
-  {
-    component: "chat-tabs",
-    className: "focus-visible:-outline-offset-2",
-    count: 4,
-  },
-  {
-    component: "file-diff-list",
-    className: "focus-visible:outline-2",
-    count: 4,
-  },
-  {
-    component: "file-diff-list",
-    className: "focus-visible:outline-offset-2",
-    count: 2,
-  },
-  {
-    component: "file-diff-list",
-    className: "focus-visible:-outline-offset-2",
-    count: 2,
-  },
-  {
-    component: "file-preview/file-preview-root",
-    className: "focus-visible:outline-2",
-    count: 1,
-  },
-  {
-    component: "file-preview/file-preview-root",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
-  {
-    component: "file-preview/file-preview-fallback",
-    className: "focus-visible:outline-2",
-    count: 1,
-  },
-  {
-    component: "file-preview/file-preview-fallback",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
+  { component: "chat-tabs", className: "focus-visible:-outline-offset-2", count: 4 },
+  { component: "file-diff-list", className: "focus-visible:outline-2", count: 4 },
+  { component: "file-diff-list", className: "focus-visible:outline-offset-2", count: 2 },
+  { component: "file-diff-list", className: "focus-visible:-outline-offset-2", count: 2 },
+  { component: "file-preview/file-preview-root", className: "focus-visible:outline-2", count: 1 },
+  { component: "file-preview/file-preview-root", className: "focus-visible:outline-offset-2", count: 1 },
+  { component: "file-preview/file-preview-fallback", className: "focus-visible:outline-2", count: 1 },
+  { component: "file-preview/file-preview-fallback", className: "focus-visible:outline-offset-2", count: 1 },
   // The pager buttons and the scrollable excerpt region sit at the card
   // edge, so their outlines draw inset like file-diff-list's list region;
   // chip and links keep the outset offset.
   { component: "reference", className: "focus-visible:outline-2", count: 6 },
-  {
-    component: "reference",
-    className: "focus-visible:outline-offset-2",
-    count: 3,
-  },
-  {
-    component: "reference",
-    className: "focus-visible:-outline-offset-2",
-    count: 3,
-  },
+  { component: "reference", className: "focus-visible:outline-offset-2", count: 3 },
+  { component: "reference", className: "focus-visible:-outline-offset-2", count: 3 },
   // The composer's own input is deliberately absent from this inventory: it
   // draws no ring at all. The composer opens already focused, so a ring
   // would fire every time the pill morphs, and a text field marks itself
@@ -997,350 +857,106 @@ export const focusGeometryClasses = Object.freeze([
   // Every selection-tooltip outline draws inset: the shelf is a clipping
   // scroll region, and an outset outline on its items or on the shelf itself
   // would be swallowed at the overflow edge.
-  {
-    component: "selection-tooltip",
-    className: "focus-visible:outline-2",
-    count: 5,
-  },
-  {
-    component: "selection-tooltip",
-    className: "focus-visible:-outline-offset-2",
-    count: 5,
-  },
+  { component: "selection-tooltip", className: "focus-visible:outline-2", count: 5 },
+  { component: "selection-tooltip", className: "focus-visible:-outline-offset-2", count: 5 },
   // The fold toggles routinely sit inside clipping scroll regions (the
   // tool-approval payload, say), so their lone outline draws inset.
   { component: "json-tree", className: "focus-visible:outline-2", count: 1 },
-  {
-    component: "json-tree",
-    className: "focus-visible:-outline-offset-2",
-    count: 1,
-  },
+  { component: "json-tree", className: "focus-visible:-outline-offset-2", count: 1 },
   // The command payload is a scroll region at the card edge, so its outline
   // draws inset like the other clipping scroll surfaces; the scope-menu
   // items sit on the padded popover and keep the standard outset offset.
-  {
-    component: "tool-approval",
-    className: "focus-visible:outline-2",
-    count: 2,
-  },
-  {
-    component: "tool-approval",
-    className: "focus-visible:-outline-offset-2",
-    count: 1,
-  },
-  {
-    component: "tool-approval",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
+  { component: "tool-approval", className: "focus-visible:outline-2", count: 2 },
+  { component: "tool-approval", className: "focus-visible:-outline-offset-2", count: 1 },
+  { component: "tool-approval", className: "focus-visible:outline-offset-2", count: 1 },
   // The draft sits flush against the card's padding, so its outline draws
   // inset for the same reason the tool-approval payload's does.
-  {
-    component: "message-actions/message-approval",
-    className: "focus-visible:outline-2",
-    count: 1,
-  },
-  {
-    component: "message-actions/message-approval",
-    className: "focus-visible:-outline-offset-2",
-    count: 1,
-  },
+  { component: "message-actions/message-approval", className: "focus-visible:outline-2", count: 1 },
+  { component: "message-actions/message-approval", className: "focus-visible:-outline-offset-2", count: 1 },
   // Every event-calendar outline draws inset: the day and week surfaces sit
   // inside the scrolling time grid and month cells clip their overflow, so
   // an outset outline would be swallowed at the region edges.
-  {
-    component: "event-calendar",
-    className: "focus-visible:outline-2",
-    count: 5,
-  },
-  {
-    component: "event-calendar",
-    className: "focus-visible:-outline-offset-2",
-    count: 5,
-  },
+  { component: "event-calendar", className: "focus-visible:outline-2", count: 5 },
+  { component: "event-calendar", className: "focus-visible:-outline-offset-2", count: 5 },
   // Every gantt-chart outline draws inset: the bars, collapse toggles, and
   // the scroll region itself all sit inside the scrolling timeline, so an
   // outset outline would be swallowed at the region edges.
-  {
-    component: "gantt-chart/gantt-chart-grid",
-    className: "focus-visible:outline-2",
-    count: 8,
-  },
-  {
-    component: "gantt-chart/gantt-chart-grid",
-    className: "focus-visible:-outline-offset-2",
-    count: 8,
-  },
+  { component: "gantt-chart/gantt-chart-grid", className: "focus-visible:outline-2", count: 8 },
+  { component: "gantt-chart/gantt-chart-grid", className: "focus-visible:-outline-offset-2", count: 8 },
   // The radar's axis label draws inset for the same reason: it sits against
   // the plot edge, where an outset outline would be clipped by the gutter.
-  {
-    component: "radar-chart/radar-chart",
-    className: "focus-visible:outline-2",
-    count: 1,
-  },
-  {
-    component: "radar-chart/radar-chart",
-    className: "focus-visible:-outline-offset-2",
-    count: 1,
-  },
-  {
-    component: "gantt-chart/gantt-chart-grid",
-    className: "focus-visible:ring-2",
-    count: 1,
-  },
-  {
-    component: "gantt-chart/gantt-chart-grid",
-    className: "focus-visible:ring-offset-0",
-    count: 1,
-  },
-  {
-    component: "price-chart/price-chart",
-    className: "focus-visible:outline-2",
-    count: 2,
-  },
-  {
-    component: "price-chart/price-chart",
-    className: "focus-visible:-outline-offset-2",
-    count: 2,
-  },
-  {
-    component: "conversation-rail",
-    className: "focus-visible:outline-2",
-    count: 1,
-  },
-  {
-    component: "conversation-rail",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
+  { component: "radar-chart/radar-chart", className: "focus-visible:outline-2", count: 1 },
+  { component: "radar-chart/radar-chart", className: "focus-visible:-outline-offset-2", count: 1 },
+  { component: "gantt-chart/gantt-chart-grid", className: "focus-visible:ring-2", count: 1 },
+  { component: "gantt-chart/gantt-chart-grid", className: "focus-visible:ring-offset-0", count: 1 },
+  { component: "price-chart/price-chart", className: "focus-visible:outline-2", count: 2 },
+  { component: "price-chart/price-chart", className: "focus-visible:-outline-offset-2", count: 2 },
+  { component: "conversation-rail", className: "focus-visible:outline-2", count: 1 },
+  { component: "conversation-rail", className: "focus-visible:outline-offset-2", count: 1 },
   // The page-outline rows sit inside their own scrolling region, so the
   // outline draws inset — an outset ring would be swallowed at its edges.
   { component: "page-outline", className: "focus-visible:outline-2", count: 1 },
-  {
-    component: "page-outline",
-    className: "focus-visible:-outline-offset-2",
-    count: 1,
-  },
-  {
-    component: "kanban/kanban-card",
-    className: "focus-visible:outline-2",
-    count: 1,
-  },
-  {
-    component: "kanban/kanban-column",
-    className: "focus-visible:outline-2",
-    count: 1,
-  },
-  {
-    component: "kanban/kanban-column",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
-  {
-    component: "kanban/kanban-card",
-    className: "focus-visible:-outline-offset-2",
-    count: 1,
-  },
+  { component: "page-outline", className: "focus-visible:-outline-offset-2", count: 1 },
+  { component: "kanban/kanban-card", className: "focus-visible:outline-2", count: 1 },
+  { component: "kanban/kanban-column", className: "focus-visible:outline-2", count: 1 },
+  { component: "kanban/kanban-column", className: "focus-visible:outline-offset-2", count: 1 },
+  { component: "kanban/kanban-card", className: "focus-visible:-outline-offset-2", count: 1 },
   // The pane sits inside the deck's clipping scroller, so its outline draws
   // inset — an outset ring on the edge pane would be cut off.
-  {
-    component: "window-deck/window-deck-pane",
-    className: "focus-visible:outline-2",
-    count: 1,
-  },
-  {
-    component: "window-deck/window-deck-pane",
-    className: "focus-visible:-outline-offset-2",
-    count: 1,
-  },
-  {
-    component: "workflow-canvas/workflow-canvas",
-    className: "focus-visible:outline-2",
-    count: 1,
-  },
-  {
-    component: "workflow-canvas/workflow-canvas",
-    className: "focus-visible:-outline-offset-2",
-    count: 1,
-  },
-  {
-    component: "workflow-canvas/workflow-canvas-node",
-    className: "focus-visible:outline-2",
-    count: 3,
-  },
-  {
-    component: "workflow-canvas/workflow-canvas-node",
-    className: "focus-visible:outline-offset-2",
-    count: 3,
-  },
+  { component: "window-deck/window-deck-pane", className: "focus-visible:outline-2", count: 1 },
+  { component: "window-deck/window-deck-pane", className: "focus-visible:-outline-offset-2", count: 1 },
+  { component: "workflow-canvas/workflow-canvas", className: "focus-visible:outline-2", count: 1 },
+  { component: "workflow-canvas/workflow-canvas", className: "focus-visible:-outline-offset-2", count: 1 },
+  { component: "workflow-canvas/workflow-canvas-node", className: "focus-visible:outline-2", count: 3 },
+  { component: "workflow-canvas/workflow-canvas-node", className: "focus-visible:outline-offset-2", count: 3 },
   // The sort button sits in a padded header cell and keeps the outset
-  // offset; the scroll container, and `VirtualTable`'s rows port, are
-  // focusable so their off-screen rows and columns stay reachable, and draw
-  // inset because the shell clips their corners.
-  { component: "table/table", className: "focus-visible:outline-2", count: 3 },
-  {
-    component: "table/table",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
-  {
-    component: "table/table",
-    className: "focus-visible:-outline-offset-2",
-    count: 2,
-  },
-  {
-    component: "table/table-toolbar",
-    className: "focus-visible:outline-2",
-    count: 1,
-  },
-  {
-    component: "table/table-toolbar",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
+  // offset; the scroll container is focusable so its off-screen rows and
+  // columns stay reachable, and draws inset because the shell clips its
+  // corners.
+  { component: "table/table", className: "focus-visible:outline-2", count: 2 },
+  { component: "table/table", className: "focus-visible:outline-offset-2", count: 1 },
+  { component: "table/table", className: "focus-visible:-outline-offset-2", count: 1 },
+  { component: "table/table-toolbar", className: "focus-visible:outline-2", count: 1 },
+  { component: "table/table-toolbar", className: "focus-visible:outline-offset-2", count: 1 },
   { component: "checkbox", className: "focus-visible:outline-2", count: 1 },
-  {
-    component: "checkbox",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
+  { component: "checkbox", className: "focus-visible:outline-offset-2", count: 1 },
   { component: "switch", className: "focus-visible:outline-2", count: 1 },
-  {
-    component: "switch",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
-  {
-    component: "group-header",
-    className: "focus-visible:outline-solid",
-    count: 1,
-  },
-  {
-    component: "group-header",
-    className: "focus-visible:outline-(length:--nessa-focus-outline-width)",
-    count: 1,
-  },
-  {
-    component: "group-header",
-    className: "focus-visible:outline-offset-1",
-    count: 1,
-  },
+  { component: "switch", className: "focus-visible:outline-offset-2", count: 1 },
+  { component: "group-header", className: "focus-visible:outline-solid", count: 1 },
+  { component: "group-header", className: "focus-visible:outline-(length:--nessa-focus-outline-width)", count: 1 },
+  { component: "group-header", className: "focus-visible:outline-offset-1", count: 1 },
   { component: "choices", className: "focus-visible:outline-solid", count: 1 },
-  {
-    component: "choices",
-    className: "focus-visible:outline-(length:--nessa-focus-outline-width)",
-    count: 1,
-  },
-  {
-    component: "choices",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
+  { component: "choices", className: "focus-visible:outline-(length:--nessa-focus-outline-width)", count: 1 },
+  { component: "choices", className: "focus-visible:outline-offset-2", count: 1 },
   // Menu items draw inset: the content surface clips its overflow, so an
   // outset outline would land on (or past) the padding edge.
-  {
-    component: "dropdown-menu",
-    className: "focus-visible:outline-2",
-    count: 4,
-  },
-  {
-    component: "dropdown-menu",
-    className: "focus-visible:-outline-offset-2",
-    count: 4,
-  },
+  { component: "dropdown-menu", className: "focus-visible:outline-2", count: 4 },
+  { component: "dropdown-menu", className: "focus-visible:-outline-offset-2", count: 4 },
   { component: "context-menu", className: "focus-visible:outline-2", count: 4 },
-  {
-    component: "context-menu",
-    className: "focus-visible:-outline-offset-2",
-    count: 4,
-  },
+  { component: "context-menu", className: "focus-visible:-outline-offset-2", count: 4 },
   // Page buttons routinely sit inside a clipping table shell, so their lone
   // outline draws inset.
   { component: "pagination", className: "focus-visible:outline-2", count: 1 },
-  {
-    component: "pagination",
-    className: "focus-visible:-outline-offset-2",
-    count: 1,
-  },
+  { component: "pagination", className: "focus-visible:-outline-offset-2", count: 1 },
   { component: "drawer", className: "focus-visible:outline-2", count: 1 },
-  {
-    component: "drawer",
-    className: "focus-visible:-outline-offset-2",
-    count: 1,
-  },
+  { component: "drawer", className: "focus-visible:-outline-offset-2", count: 1 },
   { component: "dialog", className: "focus-visible:outline-2", count: 3 },
-  {
-    component: "dialog",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
-  {
-    component: "dialog",
-    className: "focus-visible:-outline-offset-2",
-    count: 2,
-  },
-  {
-    component: "focus-view/focus-view",
-    className: "focus-visible:outline-2",
-    count: 2,
-  },
-  {
-    component: "focus-view/focus-view",
-    className: "focus-visible:outline-offset-2",
-    count: 1,
-  },
-  {
-    component: "focus-view/focus-view",
-    className: "focus-visible:-outline-offset-2",
-    count: 1,
-  },
-  {
-    component: "diff-file/diff-file",
-    className: "focus-visible:outline-2",
-    count: 2,
-  },
-  {
-    component: "change-review/change-overview",
-    className: "focus-visible:outline-2",
-    count: 1,
-  },
-  {
-    component: "change-review/change-guide-view",
-    className: "focus-visible:outline-2",
-    count: 3,
-  },
-  {
-    component: "change-review/changes-view",
-    className: "focus-visible:outline-2",
-    count: 1,
-  },
-  {
-    component: "change-review/change-overview",
-    className: "focus-visible:-outline-offset-2",
-    count: 1,
-  },
+  { component: "dialog", className: "focus-visible:outline-offset-2", count: 1 },
+  { component: "dialog", className: "focus-visible:-outline-offset-2", count: 2 },
+  { component: "focus-view/focus-view", className: "focus-visible:outline-2", count: 2 },
+  { component: "focus-view/focus-view", className: "focus-visible:outline-offset-2", count: 1 },
+  { component: "focus-view/focus-view", className: "focus-visible:-outline-offset-2", count: 1 },
+  { component: "diff-file/diff-file", className: "focus-visible:outline-2", count: 2 },
+  { component: "change-review/change-overview", className: "focus-visible:outline-2", count: 1 },
+  { component: "change-review/change-guide-view", className: "focus-visible:outline-2", count: 3 },
+  { component: "change-review/changes-view", className: "focus-visible:outline-2", count: 1 },
+  { component: "change-review/change-overview", className: "focus-visible:-outline-offset-2", count: 1 },
   { component: "drawer", className: "focus-visible:ring-2", count: 1 },
   { component: "drawer", className: "focus-visible:ring-offset-0", count: 1 },
-  {
-    component: "split-view/split-view-separator",
-    className: "focus-visible:ring-2",
-    count: 1,
-  },
-  {
-    component: "split-view/split-view-separator",
-    className: "focus-visible:ring-offset-0",
-    count: 1,
-  },
-  {
-    component: "app-shell/app-shell-dock",
-    className: "focus-visible:ring-2",
-    count: 1,
-  },
-  {
-    component: "app-shell/app-shell-dock",
-    className: "focus-visible:ring-offset-0",
-    count: 1,
-  },
+  { component: "split-view/split-view-separator", className: "focus-visible:ring-2", count: 1 },
+  { component: "split-view/split-view-separator", className: "focus-visible:ring-offset-0", count: 1 },
+  { component: "app-shell/app-shell-dock", className: "focus-visible:ring-2", count: 1 },
+  { component: "app-shell/app-shell-dock", className: "focus-visible:ring-offset-0", count: 1 },
   { component: "code-editor", className: "focus-visible:ring-2", count: 1 },
   { component: "code-editor", className: "focus-visible:ring-inset", count: 1 },
-] as const);
+] as const)

@@ -5,12 +5,23 @@ import { Slot } from "radix-ui"
 import { flushSync } from "react-dom"
 import { cn } from "@/lib/utils"
 
+/** Roles a virtual list and its rows announce. "list" is a list of list items, each with its place in the set; any other shape names the container's and each row's role and the attributes each row adds, such as a table's row group and its rows. */
+export type VirtualListSemantics =
+  | "list"
+  | {
+      readonly container: string
+      readonly item: string
+      readonly itemAttributes?: (index: number) => Readonly<Record<string, string | number>>
+    }
+
 export interface VirtualListProps<T> extends Omit<React.HTMLAttributes<HTMLElement>, "children"> {
   ref?: React.Ref<HTMLElement>
   /** Native list semantics when composing li-based row primitives. Defaults to div. */
   as?: "div" | "ul"
   /** Merge row positioning and semantics into a single child that forwards DOM props. */
   itemAsChild?: boolean
+  /** The roles the list and its rows announce. Defaults to "list". */
+  semantics?: VirtualListSemantics
   items: readonly T[]
   getKey: (item: T, index: number) => React.Key
   children: (item: T, index: number) => React.ReactNode
@@ -26,8 +37,8 @@ export interface VirtualListProps<T> extends Omit<React.HTMLAttributes<HTMLEleme
   debug?: boolean
 }
 
-/** Renders a fixed-height, vertically windowed list with stable keys and list position semantics. A host that draws another structure, such as a table's rows, passes its own `role` and, with `itemAsChild`, its rows' roles. Offscreen content is unmounted; keep durable row state in the host. */
-export function VirtualList<T>({ items, getKey, children, rowHeight = 40, height = 400, overscan = 5, virtualize = true, debug = false, as: Component = "div", itemAsChild = false, className, style, onScroll, ref: forwardedRef, ...props }: VirtualListProps<T>) {
+/** Renders a fixed-height, vertically windowed list with stable keys and list position semantics. Offscreen content is unmounted; keep durable row state in the host. */
+export function VirtualList<T>({ items, getKey, children, rowHeight = 40, height = 400, overscan = 5, virtualize = true, debug = false, as: Component = "div", itemAsChild = false, semantics = "list", className, style, onScroll, ref: forwardedRef, ...props }: VirtualListProps<T>) {
   if (!Number.isFinite(rowHeight) || rowHeight <= 0 || !Number.isFinite(height) || height <= 0 || !Number.isInteger(overscan) || overscan < 0) {
     throw new RangeError("VirtualList requires positive finite dimensions and a nonnegative integer overscan.")
   }
@@ -76,8 +87,13 @@ export function VirtualList<T>({ items, getKey, children, rowHeight = 40, height
   indices.sort((a, b) => a - b)
   const Item = Component === "ul" ? "li" : "div"
   const Row = itemAsChild ? Slot.Root : Item
+  const containerRole = semantics === "list" ? "list" : semantics.container
+  const rowSemantics = (index: number) =>
+    semantics === "list"
+      ? { role: "listitem", "aria-setsize": items.length, "aria-posinset": index + 1 }
+      : { role: semantics.item, ...semantics.itemAttributes?.(index) }
   return (
-    <Component role="list" {...props} ref={(element: HTMLDivElement | HTMLUListElement | null) => { ref.current = element }} data-slot="virtual-list" tabIndex={0} className={cn("relative m-0 list-none overflow-auto p-0", className)} style={{ height, ...style }} onScroll={(event) => {
+    <Component {...props} ref={(element: HTMLDivElement | HTMLUListElement | null) => { ref.current = element }} data-slot="virtual-list" role={containerRole} tabIndex={0} className={cn("relative m-0 list-none overflow-auto p-0", className)} style={{ height, ...style }} onScroll={(event) => {
       const next = event.currentTarget.scrollTop
       if (trace.current) {
         trace.current.events.push({ ev: "scroll", top: next, start: committedRange.current.start, end: committedRange.current.end, time: performance.now() })
@@ -90,7 +106,7 @@ export function VirtualList<T>({ items, getKey, children, rowHeight = 40, height
     }}>
       <Item role="presentation" aria-hidden="true" className="pointer-events-none" style={{ height: items.length * rowHeight }} />
         {indices.map((index) => (
-          <Row key={getKey(items[index]!, index)} role="listitem" aria-setsize={items.length} aria-posinset={index + 1} data-row-index={index}
+          <Row key={getKey(items[index]!, index)} {...rowSemantics(index)} data-row-index={index}
             onFocusCapture={() => setFocusedKey(getKey(items[index]!, index))}
             onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedKey(null) }}
             className="absolute inset-x-0" style={{ top: index * rowHeight, height: rowHeight }}>
