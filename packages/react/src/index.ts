@@ -58,6 +58,8 @@ export {
 export { EmptyState, type EmptyStateProps } from "./components/empty-state"
 export {
   FailureArt,
+  FailureState,
+  type FailureStateProps,
   failureArtScene,
   failureArtScenes,
   type FailureArtProps,

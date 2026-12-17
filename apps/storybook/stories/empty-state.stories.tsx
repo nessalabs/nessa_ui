@@ -9,6 +9,7 @@ import {
   CardTitle,
   EmptyState,
   FailureArt,
+  FailureState,
   failureArtScenes,
 } from "@nessalabs/ui"
 
@@ -153,6 +154,23 @@ export const Failure: Story = {
         </div>
       ))}
       <div className="w-72 rounded-xl border border-border">
+        <FailureState
+          data-testid="failure-state"
+          title="This page didn’t load"
+          description="Check the address or your connection."
+          copy={
+            <Button size="icon-sm" variant="plain" aria-label="Copy error details">
+              ⧉
+            </Button>
+          }
+          action={
+            <Button size="sm" variant="outline">
+              Try again
+            </Button>
+          }
+        />
+      </div>
+      <div className="w-72 rounded-xl border border-border">
         <EmptyState
           data-testid="seeded"
           media={<FailureArt seed="This page didn't load" />}
@@ -187,5 +205,13 @@ export const Failure: Story = {
         .querySelector('[data-slot="failure-art"]')!
         .getAttribute("data-scene")
     await expect(scene("seeded")).toBe(scene("seeded-again"))
+    const failure = canvas.getByTestId("failure-state")
+    const title = failure.querySelector('[data-slot="empty-state-title"]')!
+    await expect(
+      within(title as HTMLElement).getByRole("button", { name: "Copy error details" }),
+    ).toBeVisible()
+    const art = failure.querySelector('[data-slot="failure-art"]')!.getBoundingClientRect()
+    const box = failure.getBoundingClientRect()
+    await expect(Math.abs(art.left + art.width / 2 - (box.left + box.width / 2))).toBeLessThan(1)
   },
 }

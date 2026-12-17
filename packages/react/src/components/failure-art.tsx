@@ -2,6 +2,8 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
+import { EmptyState } from "./empty-state"
+
 /** One block of a scene, on the isometric grid: its corner, size and height. */
 interface Block {
   i: number
@@ -104,20 +106,39 @@ function FailureArt({ scene, seed = "", className, ...props }: FailureArtProps) 
   const chosen = scene ?? failureArtScene(seed)
   const blocks = [...SCENES[chosen]].sort((a, b) => a.i + a.j + a.k - (b.i + b.j + b.k))
   const loose = blocks.find((block) => block.tone === "loose")
+  const shadow = loose
+    ? {
+        cx: ORIGIN.x + (loose.i - loose.j) * UNIT,
+        cy: ORIGIN.y + ((loose.i + loose.j + (loose.size ?? 1)) * UNIT) / 2 + 2,
+      }
+    : null
+  const points = blocks.flatMap((block) => {
+    const { top, right, left } = faces(block)
+    return [...top, ...right, ...left].map((pair) => pair.split(",").map(Number))
+  })
+  if (shadow) points.push([shadow.cx - UNIT, shadow.cy + UNIT * 0.4], [shadow.cx + UNIT, shadow.cy])
+  const xs = points.map(([x]) => x)
+  const ys = points.map(([, y]) => y)
+  const pad = 4
+  const minX = Math.min(...xs) - pad
+  const minY = Math.min(...ys) - pad
+  const width = Math.max(...xs) + pad - minX
+  const height = Math.max(...ys) + pad - minY
   return (
     <svg
       data-slot="failure-art"
       data-scene={chosen}
-      viewBox="0 0 160 120"
+      viewBox={`${minX.toFixed(1)} ${minY.toFixed(1)} ${width.toFixed(1)} ${height.toFixed(1)}`}
+      preserveAspectRatio="xMidYMid meet"
       aria-hidden="true"
       focusable="false"
-      className={cn("h-24 w-32 text-muted-foreground", className)}
+      className={cn("block h-24 w-32 text-muted-foreground", className)}
       {...props}
     >
-      {loose ? (
+      {shadow ? (
         <ellipse
-          cx={ORIGIN.x + (loose.i - loose.j) * UNIT}
-          cy={ORIGIN.y + ((loose.i + loose.j + (loose.size ?? 1)) * UNIT) / 2 + 2}
+          cx={shadow.cx}
+          cy={shadow.cy}
           rx={UNIT * 0.9}
           ry={UNIT * 0.35}
           fill="currentColor"
@@ -153,4 +174,44 @@ function FailureArt({ scene, seed = "", className, ...props }: FailureArtProps) 
   )
 }
 
-export { FailureArt }
+export interface FailureStateProps
+  extends Omit<React.ComponentProps<"div">, "title" | "children"> {
+  /** What failed, in a few words: "This page didn’t load". It also picks the art. */
+  title: string
+  /** One short line on what to do, if anything. */
+  description?: React.ReactNode
+  /** A control beside the title that copies the full error, such as a copy icon button. */
+  copy?: React.ReactNode
+  /** The ways forward, usually one `Button`. */
+  action?: React.ReactNode
+}
+
+/**
+ * The one failure screen: FailureArt over a short title, an optional line and
+ * the ways forward, centred where the content would be. The raw error never
+ * shows in the text; the caller puts it behind `copy`, beside the title.
+ */
+function FailureState({ title, description, copy, action, className, ...props }: FailureStateProps) {
+  return (
+    <EmptyState
+      data-failure-state=""
+      className={className}
+      media={<FailureArt seed={title} />}
+      title={
+        copy ? (
+          <span className="inline-flex items-center gap-1">
+            {title}
+            {copy}
+          </span>
+        ) : (
+          title
+        )
+      }
+      description={description}
+      action={action}
+      {...props}
+    />
+  )
+}
+
+export { FailureArt, FailureState }

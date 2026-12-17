@@ -887,7 +887,10 @@
       "name": "failure-art",
       "type": "registry:ui",
       "title": "Failure art",
-      "description": "A small isometric picture for a failure screen, one block out of place, picked by a stable seed and drawn in the theme's colours.",
+      "description": "The failure screen: a small isometric picture with one block out of place over a short title, a line, a copy slot and the ways forward.",
+      "dependencies": [
+        "class-variance-authority"
+      ],
       "registryDependencies": [
         "nessalabs/nessa_ui/nessa-base",
         "nessalabs/nessa_ui/utils"
@@ -897,6 +900,11 @@
           "path": "packages/react/src/components/failure-art.tsx",
           "type": "registry:ui",
           "target": "components/ui/failure-art.tsx"
+        },
+        {
+          "path": "packages/react/src/components/empty-state.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/empty-state.tsx"
         }
       ]
     },
