@@ -4,6 +4,7 @@ import * as React from "react"
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react"
 
 import { observeSize } from "@/lib/size-observer"
+import { VirtualList } from "../virtual-list"
 import { cn } from "@/lib/utils"
 
 /**
@@ -428,6 +429,123 @@ function TableSortButton({
   )
 }
 
+
+/** One column of a `VirtualTable`. */
+export interface VirtualTableColumn {
+  /** Stable key, passed back to `cell`. */
+  key: string
+  /** What the column header shows. */
+  header: React.ReactNode
+  /** Extends every cell of the column, its header included — `font-mono` or `text-right` for numbers. */
+  className?: string
+}
+
+/** Properties accepted by the VirtualTable. */
+export interface VirtualTableProps<T>
+  extends Omit<React.ComponentProps<"div">, "children"> {
+  columns: readonly VirtualTableColumn[]
+  rows: readonly T[]
+  getKey: (row: T, index: number) => React.Key
+  /** What one cell shows. Keep it to one line: every row is `rowHeight` tall. */
+  cell: (row: T, column: VirtualTableColumn, index: number) => React.ReactNode
+  /** Row height in CSS pixels. Defaults to 40, the height of a `TableRow`. */
+  rowHeight?: number
+  /** Height of the rows' scroll port in CSS pixels. Defaults to 400. */
+  height?: number
+  /**
+   * Narrowest a column gets, as a CSS length. Columns share the width above
+   * it; past that the table scrolls sideways, header and rows together.
+   * Defaults to `8rem`.
+   */
+  minColumnWidth?: string
+  /** Names the rows' list for assistive technology. */
+  label?: string
+}
+
+/**
+ * A table for row counts a `Table` cannot draw at once: only the rows in view
+ * are in the page, through `VirtualList`. It wears the `Table` look — small
+ * muted sentence-case headers on a hairline, a hairline between rows, a muted
+ * hover wash — so one set of rows reads the same at fifty rows or a million.
+ * Every row has one fixed height, so cells hold one line each. Rows are
+ * announced as a list, each in column order.
+ */
+function VirtualTable<T>({
+  columns,
+  rows,
+  getKey,
+  cell,
+  rowHeight = 40,
+  height = 400,
+  minColumnWidth = "8rem",
+  label,
+  className,
+  style,
+  ...props
+}: VirtualTableProps<T>) {
+  const template = `repeat(${columns.length}, minmax(${minColumnWidth}, 1fr))`
+  return (
+    <div
+      data-slot="virtual-table"
+      className={cn(
+        "w-full min-w-0 overflow-x-auto font-sans nessa-text-2",
+        tableScrollbarClassName,
+        className,
+      )}
+      style={{ "--virtual-table-columns": template, ...style } as React.CSSProperties}
+      {...props}
+    >
+      <div
+        className="min-w-full"
+        style={{ width: `max(100%, calc(${columns.length} * ${minColumnWidth}))` }}
+      >
+        <div
+          data-slot="virtual-table-header"
+          aria-hidden="true"
+          className="grid h-9 grid-cols-(--virtual-table-columns) items-center shadow-[inset_0_-1px_0_var(--color-border)]"
+        >
+          {columns.map((column) => (
+            <div
+              key={column.key}
+              className={cn(
+                "truncate px-3 text-left nessa-text-1 font-semibold text-muted-foreground",
+                column.className,
+              )}
+            >
+              {column.header}
+            </div>
+          ))}
+        </div>
+        <VirtualList
+          items={rows}
+          getKey={getKey}
+          rowHeight={rowHeight}
+          height={height}
+          aria-label={label}
+          className={cn("outline-none", tableScrollbarClassName)}
+        >
+          {(row, index) => (
+            <div
+              data-slot="virtual-table-row"
+              className="grid h-full grid-cols-(--virtual-table-columns) items-center border-b border-hairline transition-colors [transition-duration:var(--nessa-motion-duration-fast)] [transition-timing-function:var(--nessa-motion-easing-standard)] hover:bg-muted/50 motion-reduce:transition-none"
+            >
+              {columns.map((column) => (
+                <div
+                  key={column.key}
+                  data-slot="virtual-table-cell"
+                  className={cn("truncate px-3", column.className)}
+                >
+                  {cell(row, column, index)}
+                </div>
+              ))}
+            </div>
+          )}
+        </VirtualList>
+      </div>
+    </div>
+  )
+}
+
 export {
   Table,
   TableBody,
@@ -440,5 +558,6 @@ export {
   TableRow,
   TableShell,
   TableSortButton,
+  VirtualTable,
   tableScrollbarClassName,
 }

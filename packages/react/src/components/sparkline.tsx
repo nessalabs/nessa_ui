@@ -18,6 +18,26 @@ import { useComposedRefs } from "@/lib/compose"
 import { useMeasuredSize } from "@/lib/size-observer"
 import { cn } from "@/lib/utils"
 
+/**
+ * Where one point of a sparkline sits in its box, in CSS pixels from the
+ * box's top-left corner, for a host that hangs something on it.
+ */
+export interface SparklinePlace {
+  /** The point's position among the points drawn, after non-finite ones are skipped. */
+  index: number
+  /** The point itself, in data units. */
+  point: ChartPoint
+  x: number
+  y: number
+  /**
+   * The band of the box nearest this point: from halfway to the previous
+   * point (or the box's left edge) to halfway to the next (or the right
+   * edge). Bands tile the box, so hit areas built on them leave no gaps.
+   */
+  left: number
+  right: number
+}
+
 /** Which points a sparkline draws a dot for. */
 export type SparklineMarkers = "none" | "records" | "all"
 
@@ -79,6 +99,16 @@ export interface SparklineProps
    * decoration and hidden from assistive technology.
    */
   "aria-label"?: string
+  /**
+   * Hangs host content on each drawn point — a hover target, a tooltip, a
+   * button that opens the point — placed by the sparkline's own geometry, so
+   * it stays on the point whatever the box size, scale or inset. Each result
+   * is drawn in an overlay the size of the box, positioned by the host from
+   * the place it is given (use `left` and `right` for a hit band). With it
+   * the named sparkline is a group, not a picture, so what the host hangs on
+   * the points stays reachable. Without it the sparkline is not interactive.
+   */
+  renderPoint?: (place: SparklinePlace) => React.ReactNode
 }
 
 /** Room kept between the plot and its box, so strokes and dots are never cut. */
@@ -97,7 +127,8 @@ const DOT_RADIUS = { point: 1.5, record: 2.5, end: 3.5 } as const
  * point. Optional dots mark the records (or every point), a dashed line
  * marks a reference value, and the line takes the current text colour, so a
  * host tints it with a text utility. A single reading is held level across the box. It is not
- * interactive, and renders nothing until measured.
+ * interactive unless the host hangs content on its points with
+ * `renderPoint`, and renders nothing until measured.
  */
 function Sparkline({
   points,
@@ -107,6 +138,7 @@ function Sparkline({
   reference,
   area = true,
   yDomain,
+  renderPoint,
   className,
   ref: forwardedRef,
   ...props
@@ -170,6 +202,7 @@ function Sparkline({
         })),
       end: { cx: scale.x(end.x), cy: scale.y(end.y) },
       reference: hasReference ? scale.y(reference) : null,
+      places: placesOf(plotted, scale, box.width),
     }
   }, [box, points, better, variant, markers, reference, yDomain])
 
@@ -179,8 +212,8 @@ function Sparkline({
       data-slot="sparkline"
       data-variant={variant}
       data-better={better}
-      role={named ? "img" : undefined}
-      aria-hidden={named ? undefined : true}
+      role={named ? (renderPoint ? "group" : "img") : undefined}
+      aria-hidden={named || renderPoint ? undefined : true}
       className={cn(
         "relative h-full min-h-0 w-full min-w-0 text-foreground",
         className,
@@ -250,8 +283,36 @@ function Sparkline({
           ) : null}
         </svg>
       ) : null}
+      {shape && renderPoint ? (
+        <div data-slot="sparkline-points" className="absolute inset-0">
+          {shape.places.map((place) => (
+            <React.Fragment key={place.index}>{renderPoint(place)}</React.Fragment>
+          ))}
+        </div>
+      ) : null}
     </div>
   )
+}
+
+function placesOf(
+  plotted: readonly ChartPoint[],
+  scale: ChartScale,
+  width: number,
+): SparklinePlace[] {
+  const xs = plotted.map((point) => scale.x(point.x))
+  return plotted.map((point, index) => {
+    const x = xs[index]!
+    const before = xs[index - 1]
+    const after = xs[index + 1]
+    return {
+      index,
+      point,
+      x,
+      y: scale.y(point.y),
+      left: before === undefined ? 0 : (before + x) / 2,
+      right: after === undefined ? width : (x + after) / 2,
+    }
+  })
 }
 
 export { Sparkline }
