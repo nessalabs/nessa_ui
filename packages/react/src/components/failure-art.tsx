@@ -201,7 +201,7 @@ function FailureState({ title, description, copy, action, className, ...props }:
         copy ? (
           <span className="relative inline-block max-w-full px-8">
             {title}
-            <span className="absolute end-0 top-1/2 flex -translate-y-1/2 items-center">
+            <span className="absolute end-0 top-[0.5lh] flex -translate-y-1/2 items-center">
               {copy}
             </span>
           </span>

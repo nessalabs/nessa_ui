@@ -123,5 +123,12 @@ export const Failure: Story = {
       .getBoundingClientRect()
     await expect(narrowCopy.right).toBeLessThanOrEqual(narrow.right)
     await expect(narrowCopy.left).toBeGreaterThanOrEqual(narrow.left)
+    const narrowTitle = canvas
+      .getByTestId("failure-state-narrow")
+      .querySelector('[data-slot="empty-state-title"]')!
+      .firstElementChild!.getBoundingClientRect()
+    const lineHeight = parseFloat(getComputedStyle(canvas.getByTestId("failure-state-narrow").querySelector('[data-slot="empty-state-title"]')!).lineHeight)
+    await expect(narrowTitle.height).toBeGreaterThan(lineHeight * 1.5)
+    await expect(Math.abs(narrowCopy.top + narrowCopy.height / 2 - (narrowTitle.top + lineHeight / 2))).toBeLessThan(1.5)
   },
 }
