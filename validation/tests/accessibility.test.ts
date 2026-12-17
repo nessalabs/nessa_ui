@@ -39,11 +39,11 @@ test("semantic focus discovery sees negative-prefixed geometry utilities", () =>
   assert.deepEqual(focusClassesFromAst(ast), ["focus-visible:outline-2", "focus-visible:-outline-offset-2", "focus-visible:outline-ring"])
 })
 
-test("the reviewed focus exception set is exact, unique, and remains 18 tuples", () => {
+test("the reviewed focus exception set is exact, unique, and remains 15 tuples", () => {
   const focus = exceptions.filter((entry) => entry.kind === "focus-contrast")
   const keys = focus.map((entry) => [entry.component, entry.state, entry.mode, entry.token, entry.opacity, entry.surface].join("|"))
-  assert.equal(focus.length, 18)
-  assert.equal(new Set(keys).size, 18)
+  assert.equal(focus.length, 15)
+  assert.equal(new Set(keys).size, 15)
   assert.ok(focus.every((entry) => entry.requiredRatio === 3 && entry.rationale && entry.removalCondition))
   const first = focus[0]!
   assert.equal(focusExceptionFingerprintMatches(first, first.expectedTokenValue, first.expectedSurfaceValue), true)
