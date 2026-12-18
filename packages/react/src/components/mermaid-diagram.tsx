@@ -314,6 +314,29 @@ export interface MermaidDiagramProps
  * diagrams, the copy control copies the Mermaid source, and MessageMarkdown
  * composes this automatically for ```mermaid fences.
  */
+// Mermaid's stock xychart paints a fixed grey plot with blue bars in every
+// theme. Charts in chat follow the page's ink instead, in shades of grey.
+function neutralChart(dark: boolean) {
+  const ink = dark ? "#ebe8e3" : "#1c1b19"
+  const muted = dark ? "#8b8d93" : "#6f6c66"
+  const line = dark ? "#3a3b3f" : "#d9d6d0"
+  return {
+    backgroundColor: "transparent",
+    titleColor: ink,
+    xAxisLabelColor: muted,
+    xAxisTitleColor: muted,
+    xAxisLineColor: line,
+    xAxisTickColor: line,
+    yAxisLabelColor: muted,
+    yAxisTitleColor: muted,
+    yAxisLineColor: line,
+    yAxisTickColor: line,
+    plotColorPalette: dark
+      ? "#ebe8e3, #8b8d93, #5c5e64, #c9c5bd"
+      : "#1c1b19, #6f6c66, #a19d95, #4a4843",
+  }
+}
+
 function MermaidDiagram({
   chart,
   mode,
@@ -408,7 +431,9 @@ function MermaidDiagram({
               actorBkg: "#171c33", actorBorder: "#73a8fc", actorTextColor: "#ededf2", actorLineColor: "#73737c",
               signalColor: "#a3a3ab", signalTextColor: "#e1e1e5", labelBoxBkgColor: "#171c33",
               labelBoxBorderColor: "#73a8fc", labelTextColor: "#ededf2", sequenceNumberColor: "#0d0d0d",
-            } : isDark ? { edgeLabelBackground: "#1f1f1f" } : undefined,
+            } : isDark
+              ? { edgeLabelBackground: "#1f1f1f", xyChart: neutralChart(true) }
+              : { xyChart: neutralChart(false) },
           })
           return mermaid.render(`nessa-mermaid-${++renderSequence}`, chart)
         }, RENDER_TIMEOUT, () => !cancelled)
