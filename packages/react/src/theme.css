@@ -176,6 +176,13 @@
   --nessa-activity-ring-cap-shadow: oklch(0 0 0 / 0.38);
   --nessa-diff-addition: oklch(0.5 0.137 150);
   --nessa-diff-deletion: oklch(0.55 0.19 27);
+  /* Highlighter pens: bright enough to read as ink at a third strength behind text. */
+  --nessa-highlight-yellow: oklch(0.9 0.17 100);
+  --nessa-highlight-green: oklch(0.84 0.16 150);
+  --nessa-highlight-pink: oklch(0.8 0.14 355);
+  --nessa-highlight-orange: oklch(0.82 0.15 65);
+  --nessa-highlight-blue: oklch(0.8 0.11 235);
+  --nessa-highlight-purple: oklch(0.76 0.13 300);
   --nessa-invalid-ring: color-mix(in oklab, var(--destructive) 20%, transparent);
   --nessa-diff-dark-addition: oklch(0.6222 0.1661 146.22);
   /* Market direction — a second colour axis beside the categorical series
@@ -348,6 +355,12 @@
   --nessa-activity-ring-cap-shadow: oklch(0 0 0 / 0.55);
   --nessa-diff-addition: oklch(0.77 0.17 152);
   --nessa-diff-deletion: oklch(0.7 0.19 25);
+  --nessa-highlight-yellow: oklch(0.86 0.16 100);
+  --nessa-highlight-green: oklch(0.78 0.15 150);
+  --nessa-highlight-pink: oklch(0.74 0.14 355);
+  --nessa-highlight-orange: oklch(0.76 0.15 65);
+  --nessa-highlight-blue: oklch(0.72 0.12 235);
+  --nessa-highlight-purple: oklch(0.7 0.14 300);
   /* 65%, not 40%: the invalid ring is a required non-text boundary, and the
      dark destructive at 40% composites to 1.96:1 against the surfaces it is
      drawn on. */
