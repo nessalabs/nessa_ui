@@ -537,6 +537,8 @@ function forgetDrawnCode(surface: HTMLDivElement | null) {
  * CodeBlockProvider, then defaults, so hosts theme every code surface from
  * one place.
  */
+const plainLineInset = "[data-line] { padding-inline: 16px; }"
+
 function CodeBlock({
   code,
   language,
@@ -577,6 +579,7 @@ function CodeBlock({
       overflow: resolved.wrap ? ("wrap" as const) : ("scroll" as const),
       themeType: resolved.mode,
       ...(resolved.theme !== undefined && { theme: resolved.theme }),
+      ...(!resolved.lineNumbers && { unsafeCSS: plainLineInset }),
     }),
     [filename, resolved.lineNumbers, resolved.mode, resolved.theme, resolved.wrap],
   )
@@ -606,7 +609,7 @@ function CodeBlock({
       ref={attach}
       data-slot="code-block"
       className={cn(
-        "group/copy relative min-w-0 max-w-full overflow-hidden rounded-xl nessa-text-3 leading-6",
+        "group/copy relative min-w-0 max-w-full overflow-hidden rounded-xl border border-border nessa-text-3 leading-6 [&_diffs-container]:[--diffs-gap-block:14px]",
         className,
       )}
       {...props}

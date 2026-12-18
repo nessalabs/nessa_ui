@@ -4,6 +4,7 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
+import { guessCodeLanguage } from "@/lib/code-language"
 import { CodeBlock } from "./code-block"
 import {
   MarkdownSiteLink,
@@ -480,7 +481,14 @@ function drawFence(pre: ReplyElement, key: string, context: DrawContext) {
       </React.Suspense>
     )
   }
-  return <CodeBlock key={key} code={source} language={language} className="my-3" />
+  return (
+    <CodeBlock
+      key={key}
+      code={source}
+      language={language ?? guessCodeLanguage(source)}
+      className="my-3"
+    />
+  )
 }
 
 /**
