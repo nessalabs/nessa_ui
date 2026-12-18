@@ -314,6 +314,65 @@ export interface MermaidDiagramProps
  * diagrams, the copy control copies the Mermaid source, and MessageMarkdown
  * composes this automatically for ```mermaid fences.
  */
+// Mermaid's stock xychart paints a fixed grey plot with blue bars in every
+// theme. Charts in chat follow the ink of the surface they sit on instead:
+// the host's resolved text color and background, mixed into shades. Mermaid
+// needs concrete colors, so each shade is painted once on a canvas and read
+// back; without a canvas the fixed shades below stand in.
+const PLOT_SHADES = [1, 0.55, 0.78, 0.64, 0.9, 0.7]
+
+function surfaceBackground(host: HTMLElement | null) {
+  for (let node = host; node; node = node.parentElement) {
+    const color = getComputedStyle(node).backgroundColor
+    if (color && color !== "transparent" && !/rgba\(.*,\s*0\)$/.test(color)) {
+      return color
+    }
+  }
+  return null
+}
+
+function chartColors(host: HTMLElement | null, dark: boolean) {
+  const fallback = dark
+    ? { ink: "#ebe8e3", muted: "#8b8d93", line: "#3a3b3f",
+        plots: ["#ebe8e3", "#8b8d93", "#c9c5bd", "#a8a7a6", "#dcd9d3", "#b6b4b0"] }
+    : { ink: "#1c1b19", muted: "#6f6c66", line: "#d9d6d0",
+        plots: ["#1c1b19", "#6f6c66", "#4a4843", "#5d5a55", "#33312e", "#565350"] }
+  if (!host || typeof document === "undefined") return fallback
+  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })
+  const ink = getComputedStyle(host).color
+  const background = surfaceBackground(host)
+  if (!context || !ink || !background) return fallback
+  context.canvas.width = 1
+  context.canvas.height = 1
+  const mix = (alpha: number) => {
+    context.globalAlpha = 1
+    context.fillStyle = background
+    context.fillRect(0, 0, 1, 1)
+    context.globalAlpha = alpha
+    context.fillStyle = ink
+    context.fillRect(0, 0, 1, 1)
+    const [r, g, b] = context.getImageData(0, 0, 1, 1).data
+    return `#${[r, g, b].map((value) => value.toString(16).padStart(2, "0")).join("")}`
+  }
+  return { ink: mix(1), muted: mix(0.6), line: mix(0.18), plots: PLOT_SHADES.map(mix) }
+}
+
+function neutralChart(colors: ReturnType<typeof chartColors>) {
+  return {
+    backgroundColor: "transparent",
+    titleColor: colors.ink,
+    xAxisLabelColor: colors.muted,
+    xAxisTitleColor: colors.muted,
+    xAxisLineColor: colors.line,
+    xAxisTickColor: colors.line,
+    yAxisLabelColor: colors.muted,
+    yAxisTitleColor: colors.muted,
+    yAxisLineColor: colors.line,
+    yAxisTickColor: colors.line,
+    plotColorPalette: colors.plots.join(", "),
+  }
+}
+
 function MermaidDiagram({
   chart,
   mode,
@@ -356,6 +415,7 @@ function MermaidDiagram({
   // keep-last-render-on-screen behavior for changing charts. Latched in an
   // effect so a discarded render can't flip it.
   const everStreamed = React.useRef(false)
+  const hostRef = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
     if (streaming) everStreamed.current = true
   }, [streaming])
@@ -408,7 +468,11 @@ function MermaidDiagram({
               actorBkg: "#171c33", actorBorder: "#73a8fc", actorTextColor: "#ededf2", actorLineColor: "#73737c",
               signalColor: "#a3a3ab", signalTextColor: "#e1e1e5", labelBoxBkgColor: "#171c33",
               labelBoxBorderColor: "#73a8fc", labelTextColor: "#ededf2", sequenceNumberColor: "#0d0d0d",
-            } : isDark ? { edgeLabelBackground: "#1f1f1f" } : undefined,
+            } : appearance === "document"
+              ? undefined
+              : isDark
+                ? { edgeLabelBackground: "#1f1f1f", xyChart: neutralChart(chartColors(hostRef.current, true)) }
+                : { xyChart: neutralChart(chartColors(hostRef.current, false)) },
           })
           return mermaid.render(`nessa-mermaid-${++renderSequence}`, chart)
         }, RENDER_TIMEOUT, () => !cancelled)
@@ -472,6 +536,7 @@ function MermaidDiagram({
 
   return (
     <div
+      ref={hostRef}
       data-slot="mermaid-diagram"
       className={cn(
         "group/copy relative min-w-0 max-w-full overflow-x-auto",
