@@ -148,7 +148,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Plan: Story = {
   parameters: storyDocumentation(
-    "The plan pill opens the agent's steps. Escape, the close button, a second click on the pill or a click outside the tray closes it, and focus goes back to the pill.",
+    "The plan pill opens the agent's steps, centred over the pill and kept inside the tray. Escape, the close button, a second click on the pill or a click outside the tray closes it, and focus goes back to the pill.",
   ),
   render: () => (
     <Frame>
@@ -176,6 +176,17 @@ export const Plan: Story = {
       expect(panel).toBeVisible();
     });
     await expect(pill).toHaveAttribute("aria-expanded", "true");
+    const pillBox = pill.getBoundingClientRect();
+    const panelBox = panel.getBoundingClientRect();
+    const trayBox = panel.parentElement!.getBoundingClientRect();
+    const centred = Math.max(
+      trayBox.left,
+      Math.min(
+        trayBox.right - panelBox.width,
+        pillBox.left + pillBox.width / 2 - panelBox.width / 2,
+      ),
+    );
+    await expect(Math.abs(panelBox.left - centred)).toBeLessThanOrEqual(1);
     await expect(within(panel).getByText("3 of 5")).toBeVisible();
     await expect(
       within(panel).getByText(/Nothing was safe to close/),
