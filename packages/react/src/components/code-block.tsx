@@ -610,7 +610,7 @@ function CodeBlock({
       ref={attach}
       data-slot="code-block"
       className={cn(
-        "group/copy relative min-w-0 max-w-full overflow-hidden rounded-xl border border-border nessa-text-3 leading-6 [&_diffs-container]:[--diffs-gap-block:14px]",
+        "group/copy relative min-w-0 max-w-full overflow-hidden rounded-xl border border-border nessa-text-3 leading-6 [&_diffs-container]:[--diffs-gap-block:calc(var(--spacing,0.25rem)*3.5)]",
         className,
       )}
       {...props}
