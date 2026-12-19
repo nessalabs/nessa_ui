@@ -933,8 +933,9 @@ export interface TrayPanelProps extends Omit<React.ComponentProps<"div">, "title
 
 /**
  * The panel a pill opens, just above the tray's row: a title, a count, a
- * close button and whatever the item shows. It grows out of its pill and
- * leaves faster than it came. The panel's height is its content's, up to
+ * close button and whatever the item shows. It is centred over its pill and
+ * kept inside the tray; it grows out of the pill and leaves faster than it
+ * came. The panel's height is its content's, up to
  * what the content allows; a long body scrolls inside itself.
  */
 function TrayPanel({
@@ -947,8 +948,9 @@ function TrayPanel({
   ref: forwardedRef,
   ...props
 }: TrayPanelProps) {
-  const { open, setOpen, baseId, rootRef } = useTray("TrayPanel")
+  const { open, setOpen, baseId, rootRef, stacked } = useTray("TrayPanel")
   const shown = open === value
+  const inStack = stacked.has(value)
   const [leaving, setLeaving] = React.useState(false)
   const [wasShown, setWasShown] = React.useState(shown)
   const ref = React.useRef<HTMLDivElement>(null)
@@ -965,11 +967,30 @@ function TrayPanel({
     const root = rootRef.current
     const pill = root && anchorOf(root.ownerDocument, baseId, value)
     if (!panel || !root || !pill) return
-    const rootBox = root.getBoundingClientRect()
-    const pillBox = pill.getBoundingClientRect()
-    const x = pillBox.left - rootBox.left + pillBox.width / 2
-    panel.style.setProperty("--tray-panel-origin", `${Math.round(x)}px`)
-  }, [shown, baseId, value, rootRef])
+    const place = () => {
+      const pillBox = pill.getBoundingClientRect()
+      const x =
+        pillBox.left - root.getBoundingClientRect().left - root.clientLeft + pillBox.width / 2
+      const width = panel.offsetWidth
+      const left = Math.max(0, Math.min(root.clientWidth - width, x - width / 2))
+      panel.style.setProperty("--tray-panel-left", `${Math.round(left)}px`)
+      panel.style.setProperty("--tray-panel-origin", `${Math.round(x - left)}px`)
+    }
+    place()
+    root.addEventListener("scroll", place, true)
+    const view = root.ownerDocument.defaultView
+    const watch = view?.ResizeObserver ? new view.ResizeObserver(place) : null
+    watch?.observe(root)
+    watch?.observe(pill)
+    watch?.observe(panel)
+    const moves = view?.MutationObserver ? new view.MutationObserver(place) : null
+    moves?.observe(root, { childList: true, subtree: true, characterData: true })
+    return () => {
+      root.removeEventListener("scroll", place, true)
+      watch?.disconnect()
+      moves?.disconnect()
+    }
+  }, [shown, leaving, inStack, baseId, value, rootRef])
 
   useExitDone(ref, !shown && leaving, () => setLeaving(false), fadeTransition)
 
@@ -985,7 +1006,7 @@ function TrayPanel({
       data-state={shown ? "open" : "closing"}
       inert={!shown}
       className={cn(
-        "absolute bottom-full left-0 z-20 mb-2 flex max-h-[min(26rem,60vh)] w-[min(27.5rem,100%)] origin-[var(--tray-panel-origin,1.5rem)_100%] flex-col rounded-xl border border-hairline bg-popover text-popover-foreground shadow-xl transition-[opacity,scale] ease-(--nessa-motion-easing-standard)",
+        "absolute bottom-full left-[var(--tray-panel-left,0px)] z-20 mb-2 flex max-h-[min(26rem,60vh)] w-[min(27.5rem,100%)] origin-[var(--tray-panel-origin,1.5rem)_100%] flex-col rounded-xl border border-hairline bg-popover text-popover-foreground shadow-xl transition-[opacity,scale] ease-(--nessa-motion-easing-standard)",
         shown
           ? "duration-(--nessa-motion-duration-normal) starting:scale-96 starting:opacity-0"
           : "pointer-events-none scale-98 opacity-0 duration-(--nessa-motion-duration-fast)",
