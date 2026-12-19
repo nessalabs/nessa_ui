@@ -529,6 +529,9 @@ function forgetDrawnCode(surface: HTMLDivElement | null) {
   }
 }
 
+const plainLineInset =
+  "[data-line] { padding-inline: calc(var(--spacing, 0.25rem) * 4); }"
+
 /**
  * A syntax-highlighted code block backed by Pierre's rendering engine
  * (Shiki-based highlighting with dark and light themes). Standalone it
@@ -537,8 +540,6 @@ function forgetDrawnCode(surface: HTMLDivElement | null) {
  * CodeBlockProvider, then defaults, so hosts theme every code surface from
  * one place.
  */
-const plainLineInset = "[data-line] { padding-inline: 16px; }"
-
 function CodeBlock({
   code,
   language,
