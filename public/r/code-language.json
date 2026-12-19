@@ -1,0 +1,15 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "code-language",
+  "title": "Code language guess",
+  "description": "Guesses the language of an unlabelled code fence (JSON, HTML, Python, TypeScript, shell, YAML) so it can be coloured; the guess is for colour only.",
+  "files": [
+    {
+      "path": "packages/react/src/lib/code-language.ts",
+      "content": "const shellCommands =\n  /^(\\$ |#!\\/|(sudo |npm|npx|pnpm|yarn|bun|git|cd|ls|cat|curl|wget|cargo|rustup|node|deno|python3?|pip3?|uv|bash|sh|zsh|make|docker|kubectl|gh|brew|apt(-get)?|export|echo|mkdir|rm|cp|mv|chmod|grep|sed|awk|tar|ssh)\\b)/\n\nexport function guessCodeLanguage(code: string): string | undefined {\n  const text = code.trim()\n  if (text === \"\") return undefined\n  if (/^[[{]/.test(text)) {\n    try {\n      JSON.parse(text)\n      return \"json\"\n    } catch {}\n  }\n  const lines = text.split(\"\\n\").filter((line) => line.trim() !== \"\")\n  const keyed = lines.filter((line) => /^\\s*\"[^\"\\n]+\"\\s*:/.test(line)).length\n  if (keyed > 0 && keyed * 2 >= lines.length) return \"json\"\n  if (/^\\s*<(!doctype|html|head|body|div|span|svg|template|section)\\b/i.test(text))\n    return \"html\"\n  if (/^(def|class|async def) \\w+.*:\\s*$/m.test(text) || /^from [\\w.]+ import /m.test(text))\n    return \"python\"\n  if (\n    /^(import .+ from |export |interface |type \\w+ =)/m.test(text) ||\n    /\\b(const|let) \\w+(: [\\w<>[\\]| ]+)? = /.test(text) ||\n    /=> \\{/.test(text)\n  )\n    return \"typescript\"\n  if (/^(import \\w+|print\\()/m.test(text)) return \"python\"\n  if (lines.every((line) => shellCommands.test(line.trim()) || /^\\s*(#|\\\\|-)/.test(line)))\n    return \"bash\"\n  if (/^[\\w-]+:( |$)/m.test(text) && lines.every((line) => /^(\\s*[\\w-]+:|\\s*- |\\s*#)/.test(line)))\n    return \"yaml\"\n  return undefined\n}\n",
+      "type": "registry:lib",
+      "target": "lib/code-language.ts"
+    }
+  ],
+  "type": "registry:lib"
+}
