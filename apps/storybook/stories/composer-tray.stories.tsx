@@ -665,6 +665,20 @@ export const Scrolling: Story = {
     const row = canvasElement.querySelector("[data-slot=composer-tray-items]")!;
     await waitFor(() => expect(row).toHaveAttribute("data-overflowing"));
     await expect(canvasElement.querySelector("[data-stack-pill]")).toBeNull();
+    // An open panel follows its pill as the row scrolls under it.
+    const pill = within(canvasElement).getByRole("button", { name: /^Plan/ });
+    await userEvent.click(pill);
+    const panel = await within(canvasElement).findByRole("dialog", { name: "Plan" });
+    await waitForSettled(canvasElement, () => {
+      expect(panel).toBeVisible();
+    });
+    row.scrollLeft = 40;
+    await waitFor(() => expect(row.scrollLeft).toBeGreaterThan(0));
+    await waitFor(() => expect(offCentre(panel, pill)).toBeLessThanOrEqual(1));
+    await userEvent.keyboard("{Escape}");
+    await waitForSettled(canvasElement, () => {
+      expect(within(canvasElement).queryByRole("dialog")).toBeNull();
+    });
   },
 };
 
