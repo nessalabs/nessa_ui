@@ -948,8 +948,9 @@ function TrayPanel({
   ref: forwardedRef,
   ...props
 }: TrayPanelProps) {
-  const { open, setOpen, baseId, rootRef } = useTray("TrayPanel")
+  const { open, setOpen, baseId, rootRef, stacked } = useTray("TrayPanel")
   const shown = open === value
+  const inStack = stacked.has(value)
   const [leaving, setLeaving] = React.useState(false)
   const [wasShown, setWasShown] = React.useState(shown)
   const ref = React.useRef<HTMLDivElement>(null)
@@ -976,14 +977,20 @@ function TrayPanel({
       panel.style.setProperty("--tray-panel-origin", `${Math.round(x - left)}px`)
     }
     place()
+    root.addEventListener("scroll", place, true)
     const view = root.ownerDocument.defaultView
-    if (!view?.ResizeObserver) return
-    const watch = new view.ResizeObserver(place)
-    watch.observe(root)
-    watch.observe(pill)
-    watch.observe(panel)
-    return () => watch.disconnect()
-  }, [shown, baseId, value, rootRef])
+    const watch = view?.ResizeObserver ? new view.ResizeObserver(place) : null
+    watch?.observe(root)
+    watch?.observe(pill)
+    watch?.observe(panel)
+    const moves = view?.MutationObserver ? new view.MutationObserver(place) : null
+    moves?.observe(root, { childList: true, subtree: true, characterData: true })
+    return () => {
+      root.removeEventListener("scroll", place, true)
+      watch?.disconnect()
+      moves?.disconnect()
+    }
+  }, [shown, leaving, inStack, baseId, value, rootRef])
 
   useExitDone(ref, !shown && leaving, () => setLeaving(false), fadeTransition)
 
