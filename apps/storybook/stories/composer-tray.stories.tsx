@@ -146,6 +146,22 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+function offCentre(panel: HTMLElement, pill: HTMLElement) {
+  const tray = panel.offsetParent as HTMLElement;
+  const pillBox = pill.getBoundingClientRect();
+  const pillMiddle =
+    pillBox.left - tray.getBoundingClientRect().left - tray.clientLeft + pillBox.width / 2;
+  const centred = Math.max(
+    0,
+    Math.min(tray.clientWidth - panel.offsetWidth, pillMiddle - panel.offsetWidth / 2),
+  );
+  const origin = parseFloat(panel.style.getPropertyValue("--tray-panel-origin"));
+  return Math.max(
+    Math.abs(panel.offsetLeft - centred),
+    Math.abs(panel.offsetLeft + origin - pillMiddle),
+  );
+}
+
 export const Plan: Story = {
   parameters: storyDocumentation(
     "The plan pill opens the agent's steps, centred over the pill and kept inside the tray. Escape, the close button, a second click on the pill or a click outside the tray closes it, and focus goes back to the pill.",
@@ -176,15 +192,7 @@ export const Plan: Story = {
       expect(panel).toBeVisible();
     });
     await expect(pill).toHaveAttribute("aria-expanded", "true");
-    const tray = panel.offsetParent as HTMLElement;
-    const pillBox = pill.getBoundingClientRect();
-    const pillMiddle =
-      pillBox.left - tray.getBoundingClientRect().left - tray.clientLeft + pillBox.width / 2;
-    const centred = Math.max(
-      0,
-      Math.min(tray.clientWidth - panel.offsetWidth, pillMiddle - panel.offsetWidth / 2),
-    );
-    await expect(Math.abs(panel.offsetLeft - centred)).toBeLessThanOrEqual(1);
+    await expect(offCentre(panel, pill)).toBeLessThanOrEqual(1);
     await expect(within(panel).getByText("3 of 5")).toBeVisible();
     await expect(
       within(panel).getByText(/Nothing was safe to close/),
@@ -732,6 +740,9 @@ export const Remove: Story = {
     await expect(
       canvasElement.querySelector("[data-slot=composer-tray]"),
     ).toHaveAttribute("data-host-ref");
+    const firstPlan = canvas.getByRole("button", { name: /^Plan/ });
+    await userEvent.click(firstPlan);
+    const panel = await canvas.findByRole("dialog", { name: "Plan" });
     const outputs = canvas.getByRole("button", { name: /Outputs/ });
     const item = outputs.closest<HTMLElement>("[data-slot=tray-item]")!;
     // The × shows on hover (checked in real-pointer screenshots); a click
@@ -741,6 +752,14 @@ export const Remove: Story = {
       .click();
     await waitForSettled(canvasElement, () => {
       expect(canvas.queryByRole("button", { name: /Outputs/ })).toBeNull();
+    });
+    // The row closed up around the removed pill, and the open panel moved
+    // with its pill though nothing it watches changed size.
+    await expect(panel).toBeVisible();
+    await expect(offCentre(panel, firstPlan)).toBeLessThanOrEqual(1);
+    await userEvent.keyboard("{Escape}");
+    await waitForSettled(canvasElement, () => {
+      expect(canvas.queryByRole("dialog")).toBeNull();
     });
     const plan = canvas.getByRole("button", { name: /^Plan/ });
     plan.focus();
