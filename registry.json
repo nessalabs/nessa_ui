@@ -547,6 +547,19 @@
       ]
     },
     {
+      "name": "code-language",
+      "type": "registry:lib",
+      "title": "Code language guess",
+      "description": "Guesses the language of an unlabelled code fence (JSON, HTML, Python, TypeScript, shell, YAML) so it can be coloured; the guess is for colour only.",
+      "files": [
+        {
+          "path": "packages/react/src/lib/code-language.ts",
+          "type": "registry:lib",
+          "target": "lib/code-language.ts"
+        }
+      ]
+    },
+    {
       "name": "overlay-panel",
       "type": "registry:lib",
       "title": "Overlay panel internals",
@@ -1563,6 +1576,7 @@
         "nessalabs/nessa_ui/nessa-base",
         "nessalabs/nessa_ui/utils",
         "nessalabs/nessa_ui/code-block",
+        "nessalabs/nessa_ui/code-language",
         "nessalabs/nessa_ui/math-block",
         "nessalabs/nessa_ui/message-markdown",
         "nessalabs/nessa_ui/mermaid-diagram"

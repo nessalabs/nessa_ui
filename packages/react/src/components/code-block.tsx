@@ -529,6 +529,9 @@ function forgetDrawnCode(surface: HTMLDivElement | null) {
   }
 }
 
+const plainLineInset =
+  "[data-line] { padding-inline: calc(var(--spacing, 0.25rem) * 4); }"
+
 /**
  * A syntax-highlighted code block backed by Pierre's rendering engine
  * (Shiki-based highlighting with dark and light themes). Standalone it
@@ -577,6 +580,7 @@ function CodeBlock({
       overflow: resolved.wrap ? ("wrap" as const) : ("scroll" as const),
       themeType: resolved.mode,
       ...(resolved.theme !== undefined && { theme: resolved.theme }),
+      ...(!resolved.lineNumbers && { unsafeCSS: plainLineInset }),
     }),
     [filename, resolved.lineNumbers, resolved.mode, resolved.theme, resolved.wrap],
   )
@@ -606,7 +610,7 @@ function CodeBlock({
       ref={attach}
       data-slot="code-block"
       className={cn(
-        "group/copy relative min-w-0 max-w-full overflow-hidden rounded-xl nessa-text-3 leading-6",
+        "group/copy relative min-w-0 max-w-full overflow-hidden rounded-xl border border-border nessa-text-3 leading-6 [&_diffs-container]:[--diffs-gap-block:calc(var(--spacing,0.25rem)*3.5)]",
         className,
       )}
       {...props}
