@@ -176,17 +176,15 @@ export const Plan: Story = {
       expect(panel).toBeVisible();
     });
     await expect(pill).toHaveAttribute("aria-expanded", "true");
+    const tray = panel.offsetParent as HTMLElement;
     const pillBox = pill.getBoundingClientRect();
-    const panelBox = panel.getBoundingClientRect();
-    const trayBox = panel.parentElement!.getBoundingClientRect();
+    const pillMiddle =
+      pillBox.left - tray.getBoundingClientRect().left - tray.clientLeft + pillBox.width / 2;
     const centred = Math.max(
-      trayBox.left,
-      Math.min(
-        trayBox.right - panelBox.width,
-        pillBox.left + pillBox.width / 2 - panelBox.width / 2,
-      ),
+      0,
+      Math.min(tray.clientWidth - panel.offsetWidth, pillMiddle - panel.offsetWidth / 2),
     );
-    await expect(Math.abs(panelBox.left - centred)).toBeLessThanOrEqual(1);
+    await expect(Math.abs(panel.offsetLeft - centred)).toBeLessThanOrEqual(1);
     await expect(within(panel).getByText("3 of 5")).toBeVisible();
     await expect(
       within(panel).getByText(/Nothing was safe to close/),

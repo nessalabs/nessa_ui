@@ -933,8 +933,9 @@ export interface TrayPanelProps extends Omit<React.ComponentProps<"div">, "title
 
 /**
  * The panel a pill opens, just above the tray's row: a title, a count, a
- * close button and whatever the item shows. It is centred over its pill,
- * kept inside the tray, grows out of the pill and leaves faster than it came. The panel's height is its content's, up to
+ * close button and whatever the item shows. It is centred over its pill and
+ * kept inside the tray; it grows out of the pill and leaves faster than it
+ * came. The panel's height is its content's, up to
  * what the content allows; a long body scrolls inside itself.
  */
 function TrayPanel({
@@ -965,13 +966,23 @@ function TrayPanel({
     const root = rootRef.current
     const pill = root && anchorOf(root.ownerDocument, baseId, value)
     if (!panel || !root || !pill) return
-    const rootBox = root.getBoundingClientRect()
-    const pillBox = pill.getBoundingClientRect()
-    const x = pillBox.left - rootBox.left + pillBox.width / 2
-    const width = panel.offsetWidth
-    const left = Math.max(0, Math.min(rootBox.width - width, x - width / 2))
-    panel.style.setProperty("--tray-panel-left", `${Math.round(left)}px`)
-    panel.style.setProperty("--tray-panel-origin", `${Math.round(x - left)}px`)
+    const place = () => {
+      const pillBox = pill.getBoundingClientRect()
+      const x =
+        pillBox.left - root.getBoundingClientRect().left - root.clientLeft + pillBox.width / 2
+      const width = panel.offsetWidth
+      const left = Math.max(0, Math.min(root.clientWidth - width, x - width / 2))
+      panel.style.setProperty("--tray-panel-left", `${Math.round(left)}px`)
+      panel.style.setProperty("--tray-panel-origin", `${Math.round(x - left)}px`)
+    }
+    place()
+    const view = root.ownerDocument.defaultView
+    if (!view?.ResizeObserver) return
+    const watch = new view.ResizeObserver(place)
+    watch.observe(root)
+    watch.observe(pill)
+    watch.observe(panel)
+    return () => watch.disconnect()
   }, [shown, baseId, value, rootRef])
 
   useExitDone(ref, !shown && leaving, () => setLeaving(false), fadeTransition)
