@@ -353,7 +353,7 @@ function Dialog({
                         // would cross the header and footer it sits between.
                         "focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                         !hasFooter && "pb-5",
-                        hasAside && "sm:px-8",
+                        hasAside && !titleHidden && "sm:px-8",
                         titleHidden && "rounded-[inherit] p-0",
                       )}
                     >
