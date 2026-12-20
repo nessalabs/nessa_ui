@@ -93,6 +93,13 @@ export interface DialogProps
    * @defaultValue true
    */
   showCloseButton?: boolean
+  /**
+   * Keeps the title as the dialog's accessible name without drawing it, for
+   * a body that draws its own heading and its own edges, such as a card with
+   * art across its top. The body then has no padding of its own.
+   * @defaultValue false
+   */
+  titleHidden?: boolean
   /** Names the close button for assistive technology. @defaultValue "Close" */
   closeLabel?: string
   /**
@@ -159,6 +166,7 @@ function Dialog({
   aside,
   initialFocus,
   showCloseButton = true,
+  titleHidden = false,
   closeLabel = "Close",
   onReturnFocus,
   container: containerProp,
@@ -192,9 +200,13 @@ function Dialog({
     <div
       data-slot="dialog-header"
       className={cn(
-        "flex shrink-0 flex-col gap-1 px-5 pt-5 pb-3",
-        showCloseButton && !hasAside && "pr-14",
-        hasAside && "px-4 pt-4.5",
+        titleHidden
+          ? "sr-only"
+          : [
+              "flex shrink-0 flex-col gap-1 px-5 pt-5 pb-3",
+              showCloseButton && !hasAside && "pr-14",
+              hasAside && "px-4 pt-4.5",
+            ],
       )}
     >
       <DialogPrimitive.Title
@@ -320,7 +332,12 @@ function Dialog({
                 )}
                 <div
                   data-slot="dialog-main"
-                  className={cn("flex min-h-0 min-w-0 flex-col", hasAside && "flex-1 pt-3", full && "flex-1")}
+                  className={cn(
+                    "flex min-h-0 min-w-0 flex-col",
+                    hasAside && "flex-1 pt-3",
+                    full && "flex-1",
+                    titleHidden && "rounded-[inherit]",
+                  )}
                 >
                   {hasBody ? (
                     <div
@@ -337,6 +354,7 @@ function Dialog({
                         "focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                         !hasFooter && "pb-5",
                         hasAside && "sm:px-8",
+                        titleHidden && "rounded-[inherit] p-0",
                       )}
                     >
                       {children}
