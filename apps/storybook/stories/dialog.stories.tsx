@@ -364,6 +364,48 @@ export const TitleOnlyConfirm: Story = {
   },
 }
 
+export const TitleHidden: Story = {
+  parameters: storyDocumentation(
+    "A body that draws its own heading and edges, such as a card with art across its top, hides the title: it stays the dialog's accessible name but is not drawn, and the body has no padding of its own and takes the panel's corners, so the art reaches the panel's edges. The play test proves the dialog is still named by its title, the header takes no space, and the body starts at the surface's top-left corner.",
+  ),
+  render: () => (
+    <Dialog
+      trigger={<Button variant="outline">Join</Button>}
+      title="Join an organization"
+      titleHidden
+      size="md"
+    >
+      <div className="h-40 bg-muted" data-art />
+      <div className="flex flex-col items-center gap-3 p-8">
+        <h2 className="m-0 nessa-text-5 font-semibold">Join an organization</h2>
+        <Input aria-label="Invite link" placeholder="Invite link or address" />
+      </div>
+    </Dialog>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const page = within(canvasElement.ownerDocument.body)
+    await userEvent.click(canvas.getByRole("button", { name: "Join" }))
+    const dialog = await page.findByRole("dialog", { name: "Join an organization" })
+    const header = dialog.querySelector<HTMLElement>("[data-slot=dialog-header]")!
+    const surface = dialog.querySelector<HTMLElement>("[data-slot=dialog-surface]")!
+    const art = dialog.querySelector<HTMLElement>("[data-art]")!
+    await expect(header.getBoundingClientRect().height).toBeLessThanOrEqual(1)
+    await waitFor(async () => {
+      const outer = surface.getBoundingClientRect()
+      const inner = art.getBoundingClientRect()
+      await expect(Math.abs(inner.top - outer.top)).toBeLessThan(2)
+      await expect(Math.abs(inner.left - outer.left)).toBeLessThan(2)
+      await expect(Math.abs(inner.width - outer.width)).toBeLessThan(3)
+    })
+
+    await userEvent.keyboard("{Escape}")
+    await waitFor(async () => {
+      await expect(dialog.isConnected).toBe(false)
+    })
+  },
+}
+
 export const FullWithoutBody: Story = {
   parameters: storyDocumentation(
     "A full-window dialog whose body is empty for now keeps its actions on the bottom edge, so they do not jump to the top while content comes and goes. The play test proves no body is drawn and the footer ends where the main column ends.",
