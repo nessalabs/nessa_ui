@@ -334,7 +334,8 @@ function Dialog({
                   data-slot="dialog-main"
                   className={cn(
                     "flex min-h-0 min-w-0 flex-col",
-                    hasAside && "flex-1 pt-3",
+                    hasAside && "flex-1",
+                    hasAside && !titleHidden && "pt-3",
                     full && "flex-1",
                     titleHidden && "rounded-[inherit]",
                   )}
