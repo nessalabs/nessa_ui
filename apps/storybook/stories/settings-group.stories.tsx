@@ -184,6 +184,91 @@ export const Flat: Story = {
   },
 }
 
+function textStart(element: HTMLElement): number {
+  return element.getBoundingClientRect().left + parseFloat(getComputedStyle(element).paddingLeft)
+}
+
+export const EdgeTextMeetsRowLabels: Story = {
+  parameters: storyDocumentation(
+    "The title, the reason and the footnote start where the row labels start, on a card and on a flat group. On a card the inset counts the card's 1px border. The play test measures where each one's text begins against the first row's label.",
+  ),
+  render: () => (
+    <div className="flex max-w-xl flex-col gap-6">
+      {(["card", "flat"] as const).map((surface) => (
+        <SettingsGroup
+          key={surface}
+          data-testid={surface}
+          surface={surface}
+          title={surface === "card" ? "Linking on a card" : "Linking on the page"}
+          disabled
+          disabledReason="Turn on linking to change these"
+          footnote="Linked devices sync conversations with this computer."
+        >
+          <SettingsRow label="Allow linking" control={<Switch />} />
+          <SettingsRow label="Require approval" control={<Switch />} />
+        </SettingsGroup>
+      ))}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    for (const surface of ["card", "flat"]) {
+      const group = canvas.getByTestId(surface)
+      const label = group.querySelector<HTMLElement>('[data-slot="settings-row-label"]')!
+      const labelStart = label.getBoundingClientRect().left
+      for (const slot of ["settings-group-title", "settings-group-reason", "settings-group-footnote"]) {
+        const text = group.querySelector<HTMLElement>(`[data-slot="${slot}"]`)!
+        await expect(Math.abs(textStart(text) - labelStart)).toBeLessThan(0.5)
+      }
+    }
+  },
+}
+
+export const Critical: Story = {
+  parameters: storyDocumentation(
+    "`tone=\"critical\"` tints the card and the hairlines between its rows with the destructive colour, for a permission a person should read twice. The rows and their controls are unchanged. A flat group has no card, so it ignores the tone. The play test compares the critical card with a default one beside it, and checks the flat group keeps no fill.",
+  ),
+  render: () => (
+    <div className="flex max-w-xl flex-col gap-6">
+      <SettingsGroup data-testid="default" title="It can">
+        <SettingsRow label="Read this project's chats" control={<Switch defaultChecked />} />
+        <SettingsRow label="Start chats in this project" control={<Switch defaultChecked />} />
+      </SettingsGroup>
+      <SettingsGroup data-testid="critical" tone="critical" title="Only if you trust where it came from">
+        <SettingsRow label="See every issue on the board" control={<Switch />} />
+        <SettingsRow label="Run commands on this computer" control={<Switch />} />
+      </SettingsGroup>
+      <SettingsGroup data-testid="flat" tone="critical" surface="flat" title="Flat">
+        <SettingsRow label="See every issue on the board" control={<Switch />} />
+      </SettingsGroup>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const card = (id: string) =>
+      canvas.getByTestId(id).querySelector<HTMLElement>('[data-slot="settings-group-card"]')!
+    const hairline = (id: string) =>
+      getComputedStyle(
+        canvas.getByTestId(id).querySelectorAll<HTMLElement>('[data-slot="settings-row"]')[1]!,
+      ).borderTopColor
+    await expect(canvas.getByTestId("critical").getAttribute("data-tone")).toBe("critical")
+    await expect(canvas.getByTestId("default").getAttribute("data-tone")).toBeNull()
+    await expect(canvas.getByTestId("flat").getAttribute("data-tone")).toBeNull()
+    await expect(getComputedStyle(card("critical")).borderTopColor).not.toBe(
+      getComputedStyle(card("default")).borderTopColor,
+    )
+    await expect(getComputedStyle(card("critical")).backgroundColor).not.toBe(
+      getComputedStyle(card("default")).backgroundColor,
+    )
+    await expect(hairline("critical")).toBe(getComputedStyle(card("critical")).borderTopColor)
+    await expect(hairline("critical")).not.toBe(hairline("default"))
+    await expect(getComputedStyle(card("flat")).backgroundColor).toBe("rgba(0, 0, 0, 0)")
+    await expect(
+      canvas.getByRole("switch", { name: "Run commands on this computer" }),
+    ).toBeEnabled()
+  },
+}
+
 export const NamedControls: Story = {
   parameters: storyDocumentation(
     "The row's label names whatever control sits at the end, not only a switch. The play test asks for a checkbox and a native select by the row label.",
