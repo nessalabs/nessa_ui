@@ -48,13 +48,13 @@ export interface SettingsGroupProps
 const SettingsGroupDisabledContext = /* @__PURE__ */ React.createContext(false)
 
 /**
- * The inset of the group's title, reason and footnote. On a card it adds the
- * card's 1px border, so the text lines up with the row labels inside it.
+ * The card's border width, held on the section as `--settings-group-border`,
+ * so the card and the text beside it read one value: the title, reason and
+ * footnote are inset by it, and start where the row labels inside the
+ * border start. A host that draws the card's edge another way sets the
+ * variable to `0px` on the section.
  */
-const edgeTextClassName = {
-  card: "px-[calc(--spacing(3.5)+1px)]",
-  flat: "px-3.5",
-} as const
+const edgeTextClassName = "px-[calc(--spacing(3.5)+var(--settings-group-border))]"
 
 /** The inner radius of the group's card, so a tinted row meets its corners. */
 const rowCornerClassName =
@@ -89,14 +89,18 @@ function SettingsGroup({
       data-tone={critical ? "critical" : undefined}
       aria-labelledby={title !== undefined ? titleId : undefined}
       aria-describedby={showsReason ? reasonId : undefined}
-      className={cn("flex flex-col gap-2 font-sans", className)}
+      className={cn(
+        "flex flex-col gap-2 font-sans",
+        surface === "card" ? "[--settings-group-border:1px]" : "[--settings-group-border:0px]",
+        className,
+      )}
       {...props}
     >
       {title !== undefined ? (
         <h2
           id={titleId}
           data-slot="settings-group-title"
-          className={cn("m-0 nessa-text-2 font-medium text-muted-foreground", edgeTextClassName[surface])}
+          className={cn("m-0 nessa-text-2 font-medium text-muted-foreground", edgeTextClassName)}
         >
           {title}
         </h2>
@@ -105,7 +109,7 @@ function SettingsGroup({
         <p
           id={reasonId}
           data-slot="settings-group-reason"
-          className={cn("m-0 nessa-text-2 text-muted-foreground", edgeTextClassName[surface])}
+          className={cn("m-0 nessa-text-2 text-muted-foreground", edgeTextClassName)}
         >
           {disabledReason}
         </p>
@@ -114,7 +118,8 @@ function SettingsGroup({
         data-slot="settings-group-card"
         className={cn(
           "flex flex-col text-card-foreground [&>[data-slot=settings-row]+[data-slot=settings-row]]:border-t [&>[data-slot=settings-row]+[data-slot=settings-row]]:border-hairline",
-          surface === "card" && "rounded-xl border border-hairline bg-card",
+          surface === "card" &&
+            "rounded-xl border-solid border-hairline [border-width:var(--settings-group-border)] bg-card",
           critical &&
             "border-destructive/32 bg-destructive/10 [&>[data-slot=settings-row]+[data-slot=settings-row]]:border-destructive/32",
         )}
@@ -126,7 +131,7 @@ function SettingsGroup({
       {footnote !== undefined ? (
         <p
           data-slot="settings-group-footnote"
-          className={cn("m-0 nessa-text-2 text-muted-foreground", edgeTextClassName[surface])}
+          className={cn("m-0 nessa-text-2 text-muted-foreground", edgeTextClassName)}
         >
           {footnote}
         </p>

@@ -190,16 +190,23 @@ function textStart(element: HTMLElement): number {
 
 export const EdgeTextMeetsRowLabels: Story = {
   parameters: storyDocumentation(
-    "The title, the reason and the footnote start where the row labels start, on a card and on a flat group. On a card the inset counts the card's 1px border. The play test measures where each one's text begins against the first row's label.",
+    "The title, the reason and the footnote start where the row labels start, on a card, on a flat group, and on a card whose host draws its edge itself and sets `--settings-group-border` to `0px`. The inset and the card's border read that one variable. The play test measures where each one's text begins against the first row's label.",
   ),
   render: () => (
     <div className="flex max-w-xl flex-col gap-6">
-      {(["card", "flat"] as const).map((surface) => (
+      {(
+        [
+          ["card", "card", "Linking on a card", undefined],
+          ["flat", "flat", "Linking on the page", undefined],
+          ["hostEdge", "card", "Linking on a host-drawn card", { "--settings-group-border": "0px" }],
+        ] as const
+      ).map(([id, surface, title, style]) => (
         <SettingsGroup
-          key={surface}
-          data-testid={surface}
+          key={id}
+          data-testid={id}
           surface={surface}
-          title={surface === "card" ? "Linking on a card" : "Linking on the page"}
+          style={style as React.CSSProperties | undefined}
+          title={title}
           disabled
           disabledReason="Turn on linking to change these"
           footnote="Linked devices sync conversations with this computer."
@@ -212,10 +219,12 @@ export const EdgeTextMeetsRowLabels: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    for (const surface of ["card", "flat"]) {
-      const group = canvas.getByTestId(surface)
+    for (const id of ["card", "flat", "hostEdge"]) {
+      const group = canvas.getByTestId(id)
       const label = group.querySelector<HTMLElement>('[data-slot="settings-row-label"]')!
       const labelStart = label.getBoundingClientRect().left
+      const card = group.querySelector<HTMLElement>('[data-slot="settings-group-card"]')!
+      await expect(getComputedStyle(card).borderLeftWidth).toBe(id === "card" ? "1px" : "0px")
       for (const slot of ["settings-group-title", "settings-group-reason", "settings-group-footnote"]) {
         const text = group.querySelector<HTMLElement>(`[data-slot="${slot}"]`)!
         await expect(Math.abs(textStart(text) - labelStart)).toBeLessThan(0.5)
