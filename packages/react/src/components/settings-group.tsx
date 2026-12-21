@@ -33,10 +33,28 @@ export interface SettingsGroupProps
    * @defaultValue "card"
    */
   surface?: "card" | "flat"
+  /**
+   * `critical` tints the card and its hairlines with the destructive colour,
+   * for a group a person should read twice before turning on: a permission
+   * that reaches past what the app was made for. It colours the card only;
+   * the rows and their controls are unchanged. A flat group has no card to
+   * tint, so it ignores the tone.
+   * @defaultValue "default"
+   */
+  tone?: "default" | "critical"
 }
 
 /** Whether the enclosing group is disabled; a row folds it into its own. */
 const SettingsGroupDisabledContext = /* @__PURE__ */ React.createContext(false)
+
+/**
+ * The card's border width, held on the section as `--settings-group-border`,
+ * so the card and the text beside it read one value: the title, reason and
+ * footnote are inset by it, and start where the row labels inside the
+ * border start. A host that draws the card's edge another way sets the
+ * variable to `0px` on the section.
+ */
+const edgeTextClassName = "px-[calc(--spacing(3.5)+var(--settings-group-border))]"
 
 /** The inner radius of the group's card, so a tinted row meets its corners. */
 const rowCornerClassName =
@@ -54,10 +72,12 @@ function SettingsGroup({
   disabled = false,
   disabledReason,
   surface = "card",
+  tone = "default",
   className,
   children,
   ...props
 }: SettingsGroupProps) {
+  const critical = surface === "card" && tone === "critical"
   const titleId = React.useId()
   const reasonId = React.useId()
   const showsReason = disabled && disabledReason !== undefined
@@ -66,16 +86,21 @@ function SettingsGroup({
       data-slot="settings-group"
       data-disabled={disabled || undefined}
       data-settings-surface={surface}
+      data-tone={critical ? "critical" : undefined}
       aria-labelledby={title !== undefined ? titleId : undefined}
       aria-describedby={showsReason ? reasonId : undefined}
-      className={cn("flex flex-col gap-2 font-sans", className)}
+      className={cn(
+        "flex flex-col gap-2 font-sans",
+        surface === "card" ? "[--settings-group-border:1px]" : "[--settings-group-border:0px]",
+        className,
+      )}
       {...props}
     >
       {title !== undefined ? (
         <h2
           id={titleId}
           data-slot="settings-group-title"
-          className="m-0 px-3.5 nessa-text-2 font-medium text-muted-foreground"
+          className={cn("m-0 nessa-text-2 font-medium text-muted-foreground", edgeTextClassName)}
         >
           {title}
         </h2>
@@ -84,7 +109,7 @@ function SettingsGroup({
         <p
           id={reasonId}
           data-slot="settings-group-reason"
-          className="m-0 px-3.5 nessa-text-2 text-muted-foreground"
+          className={cn("m-0 nessa-text-2 text-muted-foreground", edgeTextClassName)}
         >
           {disabledReason}
         </p>
@@ -93,7 +118,10 @@ function SettingsGroup({
         data-slot="settings-group-card"
         className={cn(
           "flex flex-col text-card-foreground [&>[data-slot=settings-row]+[data-slot=settings-row]]:border-t [&>[data-slot=settings-row]+[data-slot=settings-row]]:border-hairline",
-          surface === "card" && "rounded-xl border border-hairline bg-card",
+          surface === "card" &&
+            "rounded-xl border-solid border-hairline [border-width:var(--settings-group-border)] bg-card",
+          critical &&
+            "border-destructive/32 bg-destructive/10 [&>[data-slot=settings-row]+[data-slot=settings-row]]:border-destructive/32",
         )}
       >
         <SettingsGroupDisabledContext.Provider value={disabled}>
@@ -103,7 +131,7 @@ function SettingsGroup({
       {footnote !== undefined ? (
         <p
           data-slot="settings-group-footnote"
-          className="m-0 px-3.5 nessa-text-2 text-muted-foreground"
+          className={cn("m-0 nessa-text-2 text-muted-foreground", edgeTextClassName)}
         >
           {footnote}
         </p>
