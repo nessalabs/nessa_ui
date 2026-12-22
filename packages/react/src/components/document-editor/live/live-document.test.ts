@@ -141,6 +141,17 @@ test("LIVE-EDIT-010 nothing of the old text is handed over once a document start
   assert.ok(state().length)
 })
 
+test("LIVE-EDIT-008 a caret between two changes that arrive together stays between its words", () => {
+  const { live, editor, pass, listener, elsewhere } = alone("one two three\n")
+  editor.tf.select(live.view.pointAt(7)!)
+  live.changed()
+  listener.changed(elsewhere(0, "Oh! "))
+  listener.changed(elsewhere(17, "!"))
+  pass(20)
+  assert.equal(live.view.text, "Oh! one two three!\n")
+  assert.equal(live.view.placeOf(editor.selection!.anchor), 11)
+})
+
 test("LIVE-EDIT-011 undo takes back only what the person wrote, and puts the caret where it was", () => {
   const { type, listener, live, editor, pass, elsewhere } = alone()
   type("X", 5)
