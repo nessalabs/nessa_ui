@@ -23,6 +23,7 @@ import { Dialog } from "./dialog"
 import { Input } from "./input"
 import { cn } from "@/lib/utils"
 import { MermaidDiagram } from "./mermaid-diagram"
+import { copiedText, copyCleanly } from "./document-editor/copied-text"
 import { DocumentTableActions, documentTablePlugins, type DocumentTableAction } from "./document-editor/table"
 import { DocumentToolButton } from "./document-editor/tool-button"
 import { safeImageSource } from "./document-editor/image-source"
@@ -224,6 +225,7 @@ export const pluginsWith = (remarkPlugins: typeof documentRemarkPlugins) => [
   createPlatePlugin({ key: "img", node: { isElement: true, isVoid: true, component: DocumentImage } }),
   toPlatePlugin(MarkdownPlugin).configure({ options: { remarkPlugins } }),
   ...documentTablePlugins,
+  createPlatePlugin({ key: "copied-text" }).overrideEditor(copyCleanly),
 ]
 const plugins = pluginsWith(documentRemarkPlugins)
 
@@ -385,7 +387,7 @@ export function DocumentSurface({
       setInitialMarkdown(markdown)
       setRevision(current => current + 1)
     },
-    getSelectedText: () => editor.selection && !editor.api.isCollapsed() ? editor.api.string(editor.selection) : "",
+    getSelectedText: () => editor.selection && !editor.api.isCollapsed() ? copiedText(editor.api.string(editor.selection)) : "",
     focus: () => editor.tf.focus(),
     getSelectionSource: () => {
       const selection = editor.selection

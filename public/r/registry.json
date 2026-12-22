@@ -4263,6 +4263,11 @@
           "target": "components/ui/document-editor.tsx"
         },
         {
+          "path": "packages/react/src/components/document-editor/copied-text.ts",
+          "type": "registry:ui",
+          "target": "components/ui/document-editor/copied-text.ts"
+        },
+        {
           "path": "packages/react/src/components/document-editor/table.tsx",
           "type": "registry:ui",
           "target": "components/ui/document-editor/table.tsx"

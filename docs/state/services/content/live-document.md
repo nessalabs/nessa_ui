@@ -16,15 +16,15 @@ sources:
     "packages/react/src/components/document-editor/live/rewrite.ts",
     "packages/react/src/components/document-editor/live/blocks.ts",
     "packages/react/src/components/document-editor/live/markdown.ts",
-    "packages/react/src/components/document-editor/live/waiting.ts",
     "packages/react/src/components/document-editor/live/splices.ts",
     "packages/react/src/components/document-editor/live/carets.ts",
     "packages/react/src/components/document-editor/list-numbers.ts",
     "packages/react/src/components/document-editor/live/covered.ts",
     "packages/react/src/components/document-editor/live/browser-caret.ts",
     "packages/react/src/components/document-editor/live/memory-session.ts",
+    "packages/react/src/components/document-editor/copied-text.ts",
   ]
-sourceRevision: "984f8d7d3ff398d62ec596575265ae70a09395eb"
+sourceRevision: "e12c61dd261d3f69d0388cf0d9ea31bccf3419bb"
 diagramLinks: {}
 ---
 
@@ -49,7 +49,7 @@ stateDiagram-v2
   Ended --> [*]
 ```
 
-Whether the person may write has one answer: the document is open, the session allows it, and the host did not set `readOnly`. The text field, undo and the caret others see all follow it. Losing it in the middle of a composed word writes what was typed so far and ends the composing.
+Whether the person may write has one answer: the document is open, the session allows it, and the host did not set `readOnly`. The text field, undo and the caret others see all follow it. Losing it writes what the editor holds. The word an input method is still composing is lost, because the browser gives its letters to the editor only when the word is done.
 
 While it is joining, the editor is read-only and shows the `markdown` the host passed. Losing the connection does not leave Open: the person keeps typing and the session keeps their changes. When a document ends because access was taken away, it was deleted, or the owner stopped sharing, the text leaves the screen. `getMarkdown` still returns it, so a host never saves an empty document over a full one. When it ends because of a sign-out or a failure, the text stays and can be read and copied.
 
@@ -73,7 +73,9 @@ sequenceDiagram
 
 ## How an edit is written
 
-The editor tries several ways to write a change, and keeps the first one that reads back as what the person sees. It compares the words with their spaces and line breaks, what each block is, how deep it hangs, and its marks. When Markdown reads as other nodes than those on the screen, the editor draws them and puts the caret back between the same letters.
+One rule carries this editor: **every word, mark and block the editor can show has a way to be written as Markdown that reads back as the same thing.** So the shared text is the only truth and the screen is what it reads as. The one thing a screen has beyond the text is an empty paragraph.
+
+The editor tries several ways to write a change and keeps the first one that reads back as what the person sees. It compares the words with their spaces and line breaks, what each block is, how deep it hangs, and its marks. When Markdown reads as other nodes than those on the screen, the editor draws them and puts the caret back between the same letters.
 
 ```mermaid
 flowchart LR
@@ -83,31 +85,23 @@ flowchart LR
   Between -->|reads the same| Done
   Between -->|differs| Whole["Write the whole group anew"]
   Whole -->|reads the same| Done
-  Whole -->|differs| Filled["Try all three again, with something that stands for missing words"]
+  Whole -->|differs| Filled["The same three ways, with something that stands for missing words"]
   Filled -->|reads the same| Done
-  Filled -->|differs| Closest["Write the closest: every letter, and none that nobody typed"]
-  Closest --> Waits["The screen waits around the caret"]
+  Filled -->|differs| Careful["The same three ways, with a space without width beside a mark that could not open or close"]
+  Careful -->|reads the same| Done
+  Careful -->|differs| Closest["Write the closest: every letter, and none that nobody typed"]
 ```
 
-Nearly every key is done after the first way. A block written anew loses what the editor does not show, such as the title of a link or `&nbsp;` as a spelling.
+Nearly every key is done after the first way. A block written anew loses what the editor does not show, such as the title of a link or `&nbsp;` as a spelling. The last step is a guard. LIVE-EDIT-021 lists every line of up to three marked runs and every small document of lists, quotes and empty paragraphs, and none of them reaches it.
 
-## What waits on the screen
+For example, Maya types "Note:" in bold and goes on with "text" right behind it. Markdown does not close bold between a colon and a letter, so `**Note:**text` would show the stars. The editor writes `**Note:**&#8203;text`. She types a space before "text", and it becomes `**Note:** text`.
 
-A person passes through things that Markdown can't say yet. Enter twice in an item with others under it makes an empty paragraph between them, and Markdown has no such thing until the paragraph holds a word. The editor never draws because of the person's own key in the place they are typing. It writes the closest Markdown, with every letter, and leaves the screen as the person made it.
+Two things on the screen have no place in Markdown at all, so the editor makes them something that has:
 
-```mermaid
-stateDiagram-v2
-  [*] --> Written
-  Written --> Written: A key that Markdown can say
-  Written --> Waiting: A key that it can't say yet
-  Waiting --> Waiting: More keys, or others write beside it
-  Waiting --> Written: A key that makes it something Markdown can say
-  Waiting --> Written: The caret leaves, someone else writes in it, undo, or no right to write. The screen now shows what the text reads as
-```
+- An empty paragraph without a depth is not written. Only the person who made it sees it, until it holds a word. It ends the list above it: items that hung under that list start a new one below it. Pressing Enter twice after "a" in `- a` with `- b` under it therefore gives `- a`, an empty paragraph, and `- b` at the first step.
+- A paragraph with a depth that hangs under no item stands at the first step.
 
-For example, Maya presses Enter twice after "a" while Tom fixes a word three lines down. Her empty paragraph stays, and so does her caret. She types "x": the text now has a paragraph "x", and Tom sees it. Had Tom written in the item right under her caret instead, the empty paragraph would have gone.
-
-While something waits, others see the closest Markdown. It can lack a mark or an indent that Markdown can't hold, never a letter.
+What others write elsewhere leaves that empty paragraph and the caret in it alone.
 
 Markdown has no spelling for some things that a person has only just started:
 
@@ -116,7 +110,15 @@ Markdown has no spelling for some things that a person has only just started:
 - A space at the end of bold, italic or struck text, at the start of a paragraph, or beside a link in a table cell is written as `&#x20;`. At the end of a mark it becomes a plain space with the next word. After a line break the first space is written the same way.
 - A line break is written as `\` at the end of the line. In a heading and a table cell, and at the edge of a link or a mark, it is written as `<br />`.
 - Words typed at the edge of a bare address stand beside the link, not in it. When Markdown would read the address and the words as one, the address is written as `[https://x.y](https://x.y)`.
-- An empty paragraph anywhere else is not written. Only the person who made it sees it, until it holds a word. Between an item and what hangs under it, it goes away when the caret leaves.
+- Two marks that touch, bold and italic beside a letter, and a mark that ends with a point or bracket right before a letter have `&#8203;` between them. It goes away once a space or a point there makes it needless.
+
+### The space without width
+
+`&#8203;` is a spelling, not a letter. The live editor never shows it, counts it or copies it.
+
+- **Agents** that edit the Markdown see it. Find-and-replace of "Note:text" finds nothing in `**Note:**&#8203;text`, as it finds nothing in `**Note:** text` either, and the host's answer says so.
+- **DocumentEditor**, the editor for one person, keeps it as a character without width and writes it back as `&#x200B;`. The live editor reads that as the same spelling.
+- **Copying** from either editor leaves it out of the text and the HTML that other apps get. Between letters of a script without spaces, such as Khmer or Thai, it stays, because there it tells where a line may break.
 
 A new item in a numbered list gets the next number. The numbers of the other items stay as they are written, even when two are then the same, because a list counts by itself and someone else may be typing in those lines.
 
@@ -124,7 +126,9 @@ When the content can't be read, or a new editor opens the same session, the edit
 
 ## Rules and their checks
 
-Every rule is a test in `packages/react/src/components/document-editor/live`, except LIVE-EDIT-019, which needs a browser and is the story MovingAndTyping. LIVE-EDIT-001 and LIVE-EDIT-020 visit every state their pure transition functions can reach. The rules that say "whatever" run random documents and edits; `LIVE_EDIT_SEEDS` sets how many.
+Every rule is a test in `packages/react/src/components/document-editor/live`, except LIVE-EDIT-019, which needs a browser and is the story MovingAndTyping. LIVE-EDIT-001 visits every state its pure transition function can reach. LIVE-EDIT-021 lists every case up to a size instead of choosing some at random. The rules that say "whatever" run random documents and edits. `LIVE_EDIT_SEEDS` sets how many, and above 100 it also makes the listing complete.
+
+Without a browser the editor behaves differently from Chromium: where typed letters go beside a mark or a link, and which node holds the caret. `pnpm type:live-document` presses real keys in Chromium, first in set stories and then in random ones, and after each key compares the screen, the text and the caret with what the person made.
 
 | Rule          | What holds                                                                                             |
 | ------------- | ------------------------------------------------------------------------------------------------------ |
@@ -147,7 +151,8 @@ Every rule is a test in `packages/react/src/components/document-editor/live`, ex
 | LIVE-EDIT-017 | Leaving hands over what was just typed, once. The host hears of a text only when it is a new one.       |
 | LIVE-EDIT-018 | Eight people have eight colors that stay theirs, and one with several windows is listed once.          |
 | LIVE-EDIT-019 | A caret the person just moved stays where they put it, whatever is drawn at that moment.              |
-| LIVE-EDIT-020 | The person's own keys never move their caret or change what they made. What Markdown can't say waits.  |
+| LIVE-EDIT-020 | The person's own keys never move their caret or change what they made, and the text has every letter.   |
+| LIVE-EDIT-021 | Everything the editor can show has a spelling that reads back as the same thing.                       |
 
 When two people change the same marks at once, the result can be Markdown that does not close, such as `**bold`. It is shown as those letters. No text is dropped to repair it.
 
@@ -157,7 +162,9 @@ When two people change the same marks at once, the result can be Markdown that d
 - Footnotes and link definitions show as the text they are written in. Links that use a definition work.
 - A block shows as the text it is written in when one of its lines nests 30 or more lists or quotes, when it nests deeper than 60 levels, when one paragraph, item or cell row in it holds more than 500 emphasis and link marks, or when more than 1,000 lines in a row go on without the mark of their list or quote. Code is not affected.
 - An emphasis mark typed straight after a bare address, or emphasis that begins at a backslash inside a word, can show an extra mark. Markdown has no spelling for them that the editor uses.
-- An item that hangs more than one step deeper than the item above it is lifted to one step, and a paragraph that hangs under no item stands by itself.
+- An item that hangs more than one step deeper than the item above it is lifted to one step.
+- A numbered list that goes on below an empty paragraph counts anew.
+- When undo takes back an empty paragraph that split a list, the items under it get their depth back with the next undo.
 - Words typed at the end of the text at the same moment as someone else starts a paragraph there can land in that paragraph.
 - A list or heading pasted into a table cell becomes plain text, because a Markdown table can't hold it.
 
