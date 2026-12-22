@@ -25,7 +25,7 @@ sources:
     "packages/react/src/components/document-editor/live/memory-session.ts",
     "packages/react/src/components/document-editor/copied-text.ts",
   ]
-sourceRevision: "c22abbae1d2cbb2384fafbe4e00972e978b64b69"
+sourceRevision: "e1cc8a95e16df4060e0473004c44542e54d9f713"
 diagramLinks: {}
 ---
 
