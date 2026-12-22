@@ -4,8 +4,9 @@ import { reread } from "./blocks"
 import { markdownToAstProcessor } from "@platejs/markdown"
 import type { TElement } from "platejs"
 import { covered } from "./covered"
-import { habitsOf, livePlugins, readDocument, wordsOf, writeMarkdown, type MarkdownNode } from "./markdown"
+import { habitsOf, readDocument, wordsOf, writeMarkdown } from "./markdown"
 import { differing, endingAt, ontoSource, spliced, splicesBetween, type Splice } from "./splices"
+import { livePlugins, type MarkdownNode } from "./syntax"
 import { LiveView } from "./view"
 import { chance, headlessEditor, sampleDocuments, seeds } from "./testing-editor"
 
@@ -146,13 +147,13 @@ test("LIVE-EDIT-015 no stretch of words holds more marks than can be paired in a
     const text = Array(again).fill(some.join("\n")).join("\n")
     const visit = (node: MarkdownNode) => {
       if (["paragraph", "heading", "tableCell"].includes(node.type)) {
-        const written = covered(text).flat.slice(node.position!.start.offset, node.position!.end.offset)
+        const written = covered(editor, text).flat.slice(node.position!.start.offset, node.position!.end.offset)
         const found = written.match(/[*_~[\]]/g)?.length ?? 0
         most = Math.max(most, found)
         assert.ok(found <= 900, `seed ${seed}: ${found} in ${JSON.stringify(text.replaceAll(marks, "MARKS"))}`)
       } else node.children?.forEach(visit)
     }
-    visit(markdownToAstProcessor(editor, covered(text).flat, { remarkPlugins: livePlugins }) as unknown as MarkdownNode)
+    visit(markdownToAstProcessor(editor, covered(editor, text).flat, { remarkPlugins: livePlugins }) as unknown as MarkdownNode)
   }
   assert.ok(most > 200)
 })
@@ -166,24 +167,29 @@ test("LIVE-EDIT-015 words that would take the square of their length to read are
     const from = performance.now()
     const blocks = readDocument(editor, `before\n\n${text}\n\nafter\n`)
     assert.ok(performance.now() - from < 5_000, text.slice(0, 20))
-    assert.ok(covered(text).lines.length > 0)
+    assert.ok(covered(editor, text).lines.length > 0)
     assert.equal(blocks.length, 3)
     assert.ok(wordsOf(blocks[1].nodes).replace(/\s/g, "").includes(text.slice(20, 220).replace(/\s/g, "")), text.slice(0, 20))
   }
-  for (const text of ["lorem ipsum ".repeat(3_000), `[a](b) ${"lorem ipsum ".repeat(1_500)}`, `${"see `a` and <b>c</b> ".repeat(80)}`, `a${".".repeat(400)}`]) assert.deepEqual(covered(text).lines, [])
+  for (const text of ["lorem ipsum ".repeat(3_000), `[a](b) ${"lorem ipsum ".repeat(1_500)}`, `${"see `a` and <b>c</b> ".repeat(80)}`, `a${".".repeat(400)}`]) assert.deepEqual(covered(editor, text).lines, [])
 })
 
 test("LIVE-EDIT-015 covering words keeps where every block begins and ends", () => {
-  const starts = ["", "", "- ", "1. ", "> ", "# ", "  ", "    ", "<div>", "</div>", "<b>", "<!-- ", "<pre>", "<?a ", "``` ", "~~~ ", "- <div>", "> <!-- ", "## ", "- ```js\n  ", "1. ~~~\n   ", "> ```\n> ", "<?", "- <?", "<![CDATA["]
-  const ends = ["", "", "", "", "</pre>", "-->", "?>", "]]>", "</b>", "\\"]
-  const rows = ["", "", "```", "~~~", "```js", "-->", "</pre>", "?>", "<div>", "</div>", "<b>", "---", "===", "- a", "word", "a </pre> b", "a --> b", "a ]]> b", "| - |", "  ```", "> ```"]
-  const places = (text: string) => (markdownToAstProcessor(editor, text, { remarkPlugins: livePlugins }) as unknown as MarkdownNode).children!.map(node => [node.type, node.position!.start.offset, node.position!.end.offset])
+  const starts = ["", "", "- ", "1. ", "> ", "# ", "  ", "    ", "<div>", "</div>", "<b>", "<!-- ", "<pre>", "<?a ", "``` ", "~~~ ", "- <div>", "> <!-- ", "## ", "- ```js\n  ", "1. ~~~\n   ", "> ```\n> ", "<?", "- <?", "<![CDATA[", "- > <?", "> - > <!-- ", "- > ", "> 1. - ```js\n>    ", "<b data_x=\"", "<b title=\"a_b\">", "| a\\|b | "]
+  const ends = ["", "", "", "", "</pre>", "-->", "?>", "]]>", "</b>", "\\", "\">", " | b |"]
+  const rows = ["", "", "```", "~~~", "```js", "-->", "</pre>", "?>", "<div>", "</div>", "<b>", "---", "===", "- a", "word", "a </pre> b", "a --> b", "a ]]> b", "| - |", "  ```", "> ```", "  > body", "  > ?>", "# after", "| - | - |"]
+  const holding = ["blockquote", "list", "listItem", "table", "tableRow"]
+  const placesIn = (nodes: MarkdownNode[] = []): unknown[] => nodes.flatMap(node => [[node.type, node.position!.start.offset, node.position!.end.offset], ...holding.includes(node.type) ? placesIn(node.children) : []])
+  const places = (text: string) => placesIn((markdownToAstProcessor(editor, text, { remarkPlugins: livePlugins }) as unknown as MarkdownNode).children)
+  const word = "x".repeat(20_001)
+  for (const text of [`# ${word.repeat(3)}\nafter\n`, `- \`\`\`js\n  ${"[".repeat(501)}\n  \`\`\`\nafter\n`, `<?${"?".repeat(500)}\ntext\n?>\nafter\n`, `<![CDATA[${word}]]>\nafter\n`, `<b data_x="${word}">\n# after\n`, `- > <?${"?".repeat(501)}\n  > body\n  > ?>\nafter\n`, `<b title="${"?".repeat(501)}>\n# after\n`, `[a]:  \nb${")".repeat(501)}\nafter\n`, `a | b\n- | -\n${word} \` \\| \` | ${word.repeat(3)}\nafter\n`])
+    assert.deepEqual(places(covered(editor, text).flat), places(text), text.slice(0, 20))
   let hidden = 0
   for (let seed = 1; seed <= seeds; seed++) {
     const random = chance(seed)
-    const words = random.next() < 0.1 ? random.pick(["a\\\\b & ", "word "]).repeat(random.pick([2_000, 13_000])) : random.pick(["`a` <b> ", "`a ", "a <!-- ", "a <b ", "[a ", "????", ".<!,"]).repeat(130)
+    const words = random.next() < 0.1 ? random.pick(["a\\\\b & ", "word "]).repeat(random.pick([2_000, 13_000])) : random.pick(["`a` <b> ", "`a ", "a <!-- ", "a <b ", "[a ", "????", ".<!,", "x"]).repeat(130)
     const text = Array.from({ length: 14 }, () => random.next() < 0.5 ? random.pick(rows) : random.pick(starts) + words + random.pick(ends)).join("\n")
-    const { flat, lines } = covered(text)
+    const { flat, lines } = covered(editor, text)
     hidden += lines.length
     assert.equal(flat.length, text.length)
     assert.deepEqual(places(flat), places(text), `seed ${seed}: ${JSON.stringify(text.replaceAll(words, "WORDS"))}`)
@@ -194,11 +200,11 @@ test("LIVE-EDIT-015 covering words keeps where every block begins and ends", () 
 test("LIVE-EDIT-015 lines that go on without the mark of their list are shown as written once there are too many", () => {
   for (const line of ["and on it goes\n", "[a]:\n"]) {
     const text = "- item\n" + line.repeat(1_200)
-    assert.equal(covered(text).flat.length, text.length)
-    assert.ok(covered(text).lines.length > 1_000)
+    assert.equal(covered(editor, text).flat.length, text.length)
+    assert.ok(covered(editor, text).lines.length > 1_000)
     assert.equal(readDocument(editor, text).flatMap(block => block.nodes).length, 1)
   }
-  assert.deepEqual(covered("- item\n" + "and on it goes\n".repeat(900)).lines, [])
+  assert.deepEqual(covered(editor, "- item\n" + "and on it goes\n".repeat(900)).lines, [])
 })
 
 test("LIVE-EDIT-015 long lists, tables, code and changelogs are read as what they are", () => {

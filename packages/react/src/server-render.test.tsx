@@ -524,7 +524,7 @@ test("a live document shows its first text on the server and joins nothing there
 
 test("the tests of live documents run on an editor that shows what the real one shows", async () => {
   const { listedPlugins } = await import("./components/document-editor")
-  const { livePlugins } = await import("./components/document-editor/live/markdown")
+  const { livePlugins } = await import("./components/document-editor/live/syntax")
   const { headlessEditor } = await import("./components/document-editor/live/testing-editor")
   const { createPlateEditor } = await import("platejs/react")
   const shown = (editor: { plugins: Record<string, { node?: { type?: string; isElement?: boolean; isLeaf?: boolean; isInline?: boolean; isVoid?: boolean } }> }) => Object.values(editor.plugins)
