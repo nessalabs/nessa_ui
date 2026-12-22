@@ -218,7 +218,7 @@ const documentList = ListPlugin.configure({
 }).overrideEditor(countItems)
 
 /** Lists what the editor can show, for one Markdown syntax. */
-export const pluginsWith = (remarkPlugins: typeof documentRemarkPlugins) => [
+const pluginsWith = (remarkPlugins: typeof documentRemarkPlugins) => [
   CodeBlockPlugin.withComponent(DocumentCode), CodeLinePlugin,
   ParagraphPlugin.withComponent(DocumentParagraph), IndentPlugin, documentList, LinkPlugin.withComponent(DocumentLink),
   H1Plugin.withComponent(DocumentTitle), H2Plugin, H3Plugin, H4Plugin, H5Plugin, H6Plugin, BlockquotePlugin, BoldPlugin, ItalicPlugin, StrikethroughPlugin, CodePlugin.withComponent(DocumentInlineCode),
@@ -228,6 +228,9 @@ export const pluginsWith = (remarkPlugins: typeof documentRemarkPlugins) => [
   createPlatePlugin({ key: "copied-text" }).overrideEditor(copyCleanly),
 ]
 const plugins = pluginsWith(documentRemarkPlugins)
+
+/** Gives a test the editor's own list. Its full type names packages that this one does not depend on. */
+export const listedPlugins: (remarkPlugins: typeof documentRemarkPlugins) => readonly object[] = pluginsWith
 
 export interface DocumentEditorHandle {
   /** Returns the current document as Markdown. */

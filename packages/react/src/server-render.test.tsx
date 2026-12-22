@@ -523,13 +523,13 @@ test("a live document shows its first text on the server and joins nothing there
 })
 
 test("the tests of live documents run on an editor that shows what the real one shows", async () => {
-  const { pluginsWith } = await import("./components/document-editor")
+  const { listedPlugins } = await import("./components/document-editor")
   const { livePlugins } = await import("./components/document-editor/live/markdown")
   const { headlessEditor } = await import("./components/document-editor/live/testing-editor")
   const { createPlateEditor } = await import("platejs/react")
   const shown = (editor: { plugins: Record<string, { node?: { type?: string; isElement?: boolean; isLeaf?: boolean; isInline?: boolean; isVoid?: boolean } }> }) => Object.values(editor.plugins)
     .filter(({ node }) => node?.isElement || node?.isLeaf).map(({ node }) => [node!.type, !!node!.isInline, !!node!.isVoid].join()).sort()
-  assert.deepEqual(shown(headlessEditor() as never), shown(createPlateEditor({ plugins: pluginsWith(livePlugins) }) as never))
+  assert.deepEqual(shown(headlessEditor() as never), shown(createPlateEditor({ plugins: listedPlugins(livePlugins) as never }) as never))
 })
 
 test("folder, plugin, usage and bar chart render without a browser global", () => {
