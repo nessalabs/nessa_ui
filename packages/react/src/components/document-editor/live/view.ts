@@ -4,7 +4,7 @@ import { amongLetters, caretMap, type CaretMap } from "./carets"
 import { definitionsOf, habitsOf, isBlank, readDocument, spanning, spellingsFor, writeMarkdown, type Block } from "./markdown"
 import { keyOf, mergeNodes } from "./merge-nodes"
 import { firstThatReads, freed, hung, plainSpaces, rewrite } from "./rewrite"
-import { differing, movedAcross, spliced, type Splice } from "./splices"
+import { differing, endingAt, movedAcross, spliced, type Splice } from "./splices"
 
 const blankParagraph = (): TElement => ({ type: "p", children: [{ text: "" }] })
 /**
@@ -70,13 +70,15 @@ export class LiveView {
       this.settle(first, last, starts[first], children.slice(starts[first], nodeEnd + grown))
       return []
     }
+    const was = this.text
     this.text = next
     const old = blocks.length
     const read = reread(editor, blocks, next, covering)
     const from = Math.min(first, read.from)
     const to = Math.max(last, read.from + read.removed)
     this.settle(from, to + blocks.length - old, starts[from], children.slice(starts[from], (to < old ? starts[to] : held.length) + grown))
-    return splices
+    const { selection } = editor
+    return covering.remove && covering.insert || !selection ? splices : [endingAt(was, covering, this.placeOf(selection.focus))]
   }
 
   /** Shows changes that others made to the text, which stand against the same text. The person's changes must be taken first. */

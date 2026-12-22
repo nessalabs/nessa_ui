@@ -5,7 +5,7 @@ import { markdownToAstProcessor } from "@platejs/markdown"
 import type { TElement } from "platejs"
 import { covered } from "./covered"
 import { habitsOf, livePlugins, readDocument, writeMarkdown, type MarkdownNode } from "./markdown"
-import { ontoSource, spliced, splicesBetween, type Splice } from "./splices"
+import { differing, endingAt, ontoSource, spliced, splicesBetween, type Splice } from "./splices"
 import { LiveView } from "./view"
 import { chance, headlessEditor, sampleDocuments, seeds } from "./testing-editor"
 
@@ -62,6 +62,34 @@ test("LIVE-EDIT-003 the smallest changes turn one text into the other and keep c
       for (const part of [before.slice(at, at + remove), insert]) assert.doesNotThrow(() => encodeURIComponent(part), `${before} to ${after}`)
     }
   }
+})
+
+test("LIVE-EDIT-003 letters come or go where the caret says, whenever that gives the same text", () => {
+  let moved = 0
+  for (let seed = 1; seed <= seeds * 50; seed++) {
+    const random = chance(seed)
+    const some = (most: number) => Array.from({ length: random.below(most) }, () => random.pick(["a", "b", "😀", "😁"]))
+    const letters = some(9)
+    const from = random.below(letters.length + 1)
+    const put = some(5)
+    const without = letters.join("")
+    const withIt = [...letters.slice(0, from), ...put, ...letters.slice(from)].join("")
+    const place = letters.slice(0, from).join("").length
+    const whole = put.join("")
+    for (const [before, after, caret, expected] of [
+      [without, withIt, place + whole.length, { at: place, remove: 0, insert: whole }],
+      [withIt, without, place, { at: place, remove: whole.length, insert: "" }],
+    ] as const) {
+      const found = differing(before, after)
+      if (!found) continue
+      const told = endingAt(before, found, caret)
+      assert.deepEqual(told, expected)
+      if (told.at !== found.at) moved++
+      const anywhere = endingAt(before, found, random.below(after.length + 1))
+      assert.equal(spliced(before, [anywhere]), after)
+    }
+  }
+  assert.ok(moved > seeds, "no letters were moved")
 })
 
 test("LIVE-EDIT-003 a change to rewritten text lands beside the same words in the source", () => {

@@ -136,7 +136,7 @@ Without a browser the editor behaves differently from Chromium: where typed lett
 | ------------- | ------------------------------------------------------------------------------------------------------ |
 | LIVE-EDIT-001 | Nothing is sent without access, shown while a word is composed, or done after the end.                 |
 | LIVE-EDIT-002 | Reading only what a change touched gives the same blocks as reading the whole document.                |
-| LIVE-EDIT-003 | Written changes are the smallest that turn one text into the other, and never split a character.       |
+| LIVE-EDIT-003 | Written changes are the smallest, split no character, and stand where the caret shows they were made.  |
 | LIVE-EDIT-004 | Writing a block that was read loses none of its letters.                                               |
 | LIVE-EDIT-005 | The editor holds the nodes the document reads as.                                                      |
 | LIVE-EDIT-006 | An edit reads back as the words, kinds and nesting the person saw, and leaves its neighbours alone.     |
