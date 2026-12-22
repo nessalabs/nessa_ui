@@ -314,6 +314,27 @@ test("LIVE-EDIT-020 a mark that could not close by itself is written, and none a
   assert.equal(view.text, "Intro\n\n**Note:** text here\n\nNext **bold** words\n\n**注意：**&#8203;文字\n")
 })
 
+test("LIVE-EDIT-020 what is put into the empty last paragraph is written, whatever it holds", () => {
+  const random = chance(9)
+  const words = ["a", "a:", "(a", "C:\\", "🎉", "\u200btext", "a\u200bb", " a", "a ", "*", "&#8203;", "<b>"]
+  const marks = [{}, { bold: true }, { italic: true }, { bold: true, strikethrough: true }, { bold: true, code: true }, { code: true }]
+  for (let round = 0; round < seeds * 3; round++) {
+    const { editor, view } = open("x\n")
+    editor.tf.select(editor.api.end([0])!)
+    editor.tf.insertBreak()
+    view.take()
+    const put = { type: "p", children: Array.from({ length: 1 + random.below(3) }, () => ({ text: random.pick(words), ...random.pick(marks) })) }
+    editor.tf.withoutNormalizing(() => {
+      editor.tf.removeNodes({ at: [1] })
+      editor.tf.insertNodes(put, { at: [1] })
+    })
+    const wanted = letters(editor.children).replace(/\s/g, "")
+    view.take()
+    assert.equal(letters(editor.children).replace(/\s/g, ""), wanted, JSON.stringify(put))
+    assert.deepEqual(view.problems(), [])
+  }
+})
+
 test("LIVE-EDIT-020 whatever keys are pressed, the screen keeps what they made and the text has every letter", () => {
   const failures: string[] = []
   for (let seed = 1; seed <= seeds * 3; seed++) {

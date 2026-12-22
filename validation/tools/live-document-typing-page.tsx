@@ -77,6 +77,15 @@ Object.assign(window, {
     }
     throw new Error(`no ${words}`)
   },
+  /** Puts something on the clipboard at the next Control+C, so that Control+V pastes it the way a browser does. */
+  __hold(type: string, words: string) {
+    window.addEventListener("copy", event => {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      event.clipboardData!.setData("text/plain", words)
+      event.clipboardData!.setData(type, words)
+    }, { once: true, capture: true })
+  },
   __write: (after: string, words: string) => writer.type(after, words),
   __look: () => ({ mine: seen("mine"), theirs: seen("theirs"), ...written(), markdown: room.markdown, same: mine.current?.getMarkdown() === room.markdown }),
 })

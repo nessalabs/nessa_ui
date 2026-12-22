@@ -1,5 +1,5 @@
 import { TextApi, type Descendant, type SlateEditor, type TElement, type TText } from "platejs"
-import { habitsOf, isBlank, readBlocks, spanning, wordsOf, writeMarkdown, type Block, type Habits, type Spelling } from "./markdown"
+import { habitsOf, isBlank, readBlocks, spanning, spellingsFor, wordsOf, writeMarkdown, type Block, type Habits } from "./markdown"
 import { keyOf } from "./merge-nodes"
 import { ontoSource, spliced, splicesBetween, type Splice } from "./splices"
 
@@ -211,7 +211,33 @@ const encoded = (text: string) => text.match(/&#x(?!20;)[\da-f]+;/gi)?.length ??
 
 /** What stands for spaces and missing words. It goes away once words make it needless. */
 const standsIn = /&#(?:x20|8203|x200b);/i
-const besideMark = /[*_~`]&#(?:8203|x200b);|&#(?:8203|x200b);[*_~`]/i
+
+/** Tells whether some words hold every letter of others, in order. O(n). */
+function holds(words: string, letters: string) {
+  let next = 0
+  for (const unit of words) if (unit === letters[next]) next++
+  return next === letters.length
+}
+
+/**
+ * Finds the first text that reads back as some nodes, without letters written as numbers. When there is none it is the closest one,
+ * and a text that lacks a letter is never closer than one that has them all.
+ */
+export function firstThatReads(editor: SlateEditor, texts: Iterable<string>, nodes: readonly Descendant[], definitions: string, source = ""): string {
+  const goal = shapesOf(nodes)
+  const letters = withoutSpaces(goal.map(shape => shape.words).join(""))
+  const known = encoded(source)
+  let closest: { readonly text: string; readonly whole: boolean; readonly far: number } | undefined
+  for (const text of texts) {
+    const blocks = readBlocks(editor, text, 0, text.length, definitions)
+    const shapes = shapesOf(blocks.flatMap(block => block.nodes))
+    const far = distance(shapes, goal) + (encoded(text) > known ? 50 : 0) + (parted(blocks, nodes) ? 1 : 0)
+    if (!far) return text
+    const whole = holds(withoutSpaces(shapes.map(shape => shape.words).join("")), letters)
+    if (!closest || (whole === closest.whole ? far < closest.far : whole)) closest = { text, whole, far }
+  }
+  return closest?.text ?? source
+}
 
 export interface Change {
   /** The Markdown that the group was read from. */
@@ -235,34 +261,22 @@ export interface Change {
  */
 export function rewrite(editor: SlateEditor, { source, style, before, after, head, touched, tail, definitions }: Change): Splice[] {
   const habits = habitsOf(style)
-  const goal = shapesOf(after)
   const counts = before.some(node => (node as TElement).listStyleType === "decimal")
   const plain = (nodes: readonly Descendant[]) => counts ? withoutStart(nodes) : nodes
-  const old = { filled: standsIn.test(source), careful: besideMark.test(source) }
-  const written = writeMarkdown(editor, plain(before), habits, { numbered: false, held: false, ...old })
-  const known = encoded(source)
-  const spellings: Spelling[] = [{}, { filled: true }, { filled: true, careful: true }]
-  const ways = spellings.flatMap(spelling => {
-    const moved = (every: boolean) => {
-      const splices = ontoSource(source, written, asLines(written, splicesBetween(written, writeMarkdown(editor, plain(after), habits, { numbered: false, held: false, ...spelling }))), every)
-      return [...new Set([numberAdded(source, splices), spliced(source, splices)])]
+  const spellings = spellingsFor(source)
+  const written = writeMarkdown(editor, plain(before), habits, { numbered: false, held: false, filled: standsIn.test(source), careful: spellings[0].careful })
+  function* ways() {
+    for (const spelling of spellings) {
+      const next = writeMarkdown(editor, plain(after), habits, { numbered: false, held: false, ...spelling })
+      for (const every of [false, true]) {
+        const splices = ontoSource(source, written, asLines(written, splicesBetween(written, next)), every)
+        yield* new Set([numberAdded(source, splices), spliced(source, splices)])
+      }
+      yield* between(head, writeMarkdown(editor, touched, habits, spelling), tail, habits)
+      yield writeMarkdown(editor, after, habits, spelling)
     }
-    return [
-      () => moved(false),
-      () => moved(true),
-      () => between(head, writeMarkdown(editor, touched, habits, spelling), tail, habits),
-      () => [writeMarkdown(editor, after, habits, spelling)],
-    ]
-  })
-  let closest = source
-  let far = Infinity
-  for (const way of ways) for (const text of way()) {
-    const blocks = readBlocks(editor, text, 0, text.length, definitions)
-    const away = distance(shapesOf(blocks.flatMap(block => block.nodes)), goal) + (encoded(text) > known ? 50 : 0) + (parted(blocks, after) ? 1 : 0)
-    if (away < far) [closest, far] = [text, away]
-    if (!far) return splicesBetween(source, text)
   }
-  return splicesBetween(source, closest)
+  return splicesBetween(source, firstThatReads(editor, ways(), after, definitions, source))
 }
 
 /** Tells whether a blank paragraph stands among the nodes of one block, such as before a picture in the middle of a line. O(n). */

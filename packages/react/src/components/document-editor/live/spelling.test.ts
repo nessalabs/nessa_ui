@@ -1,16 +1,15 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Descendant, TElement } from "platejs"
-import { habitsOf, readDocument, writeMarkdown, type Spelling } from "./markdown"
+import { habitsOf, readDocument, spellingsFor, writeMarkdown } from "./markdown"
 import { distance, hung, plainSpaces, shapesOf } from "./rewrite"
 import { chance, headlessEditor, seeds } from "./testing-editor"
 
 const editor = headlessEditor()
 const text = (words: string) => [{ text: words }]
-const spellings: readonly Spelling[] = [{}, { filled: true }, { filled: true, careful: true }]
 
 /** Returns how some nodes are written so that they read back as the same, or what came closest. */
-function said(nodes: readonly Descendant[], ways = spellings) {
+function said(nodes: readonly Descendant[], ways = spellingsFor("")) {
   let closest = ""
   for (const spelling of ways) {
     const written = writeMarkdown(editor, nodes, habitsOf(""), spelling)
@@ -20,7 +19,7 @@ function said(nodes: readonly Descendant[], ways = spellings) {
   return { fits: false, written: closest }
 }
 
-const kinds = [{}, { bold: true }, { italic: true }, { bold: true, italic: true }, { code: true }, { strikethrough: true }, "link", "bold link"] as const
+const kinds = [{}, { bold: true }, { italic: true }, { bold: true, italic: true }, { code: true }, { strikethrough: true }, { bold: true, strikethrough: true }, { italic: true, strikethrough: true }, { bold: true, code: true }, { bold: true, italic: true, strikethrough: true }, "link", "bold link"] as const
 type Run = (typeof kinds)[number]
 const run = (kind: Run, words: string): Descendant => typeof kind === "string"
   ? { type: "a", url: "https://x.y", children: [{ text: words, ...kind === "bold link" && { bold: true } }] }
@@ -29,13 +28,13 @@ const run = (kind: Run, words: string): Descendant => typeof kind === "string"
 /** Puts the empty texts around links that an editor keeps there. */
 const line = (runs: readonly Descendant[]): TElement => ({ type: "p", children: runs.flatMap((each, index) => each.type === "a" ? [...index && runs[index - 1].type !== "a" ? [] : [{ text: "" }], each, ...index === runs.length - 1 ? [{ text: "" }] : []] : [each]) })
 
-/** Lists every line of up to three runs of words with different marks, with letters, points and brackets where the marks open and close. */
-function* everyLine(words: readonly string[]): Generator<TElement> {
-  for (const one of kinds) for (const first of words) {
+/** Lists every line of one or two runs with the words for pairs, and of three with the others: of words with different marks, with letters, points and brackets where the marks open and close. */
+function* everyLine(words: readonly string[], inPairs = words): Generator<TElement> {
+  for (const one of kinds) for (const first of inPairs) {
     yield line([run(one, first)])
-    for (const two of kinds) if (two !== one) for (const second of words) {
+    for (const two of kinds) if (two !== one) for (const second of inPairs) {
       yield line([run(one, first), run(two, second)])
-      for (const three of kinds) if (three !== two) for (const third of words) yield line([run(one, first), run(two, second), run(three, third)])
+      if (words.includes(first) && words.includes(second)) for (const three of kinds) if (three !== two) for (const third of words) yield line([run(one, first), run(two, second), run(three, third)])
     }
   }
 }
@@ -56,9 +55,10 @@ const report = (unsaid: readonly string[]) => assert.equal(unsaid.length, 0, `${
 test("LIVE-EDIT-021 every line of up to three marked runs has a spelling that reads back as it", () => {
   const unsaid: string[] = []
   let lines = 0
-  const words = seeds > 100 ? ["a", "a:", "(a", "注：", " a", "a "] : ["a", "a:", "(a"]
-  for (const line of everyLine(words)) {
-    if (seeds <= 100 && lines++ % 4) continue
+  const complete = seeds > 100
+  const words = ["a", "a:", "(a"]
+  for (const line of everyLine(words, [...words, "注：", " a", "a ", "a\\", "🎉", "a\u200bb"])) {
+    if (!complete && lines++ % 23) continue
     const { fits, written } = said([line])
     if (!fits) unsaid.push(`${JSON.stringify(line.children)}\n   ${written}`)
   }
@@ -85,7 +85,7 @@ test("LIVE-EDIT-021 every small document of lists, quotes and empty paragraphs h
 
 test("LIVE-EDIT-021 the listing finds what the plain spellings can't say", () => {
   const lines = [...everyLine(["a", "a:"])].filter((_, index) => index % 20 === 0)
-  for (const ways of [spellings.slice(0, 1), spellings.slice(0, 2)]) assert.ok(lines.some(line => !said([line], ways).fits))
+  for (const ways of [spellingsFor("").slice(0, 1), spellingsFor("").slice(0, 2)]) assert.ok(lines.some(line => !said([line], ways).fits))
 })
 
 test("LIVE-EDIT-021 a space beside a mark counts as the words around it do", () => {

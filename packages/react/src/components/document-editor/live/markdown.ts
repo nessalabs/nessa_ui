@@ -87,6 +87,15 @@ const filler = "&#8203;"
 const noWidth = "\u200b"
 /** Any app may have written the filler anew. */
 const fillers = /&#(?:8203|x200b);/i
+/** What a space without width is written as. An escaped character is passed over, since `\\&#8203;` is read as letters. */
+const noWidthWritten = /\\[!-/:-@[-`{-~]|\u200b|&#0*8203;|&#x0*200b;|&ZeroWidthSpace;/gi
+
+/** Takes the fillers out of some words, and leaves a space without width that a person put there. O(n). */
+function withoutFillers(words: string, written: string) {
+  const spaces = (written.match(noWidthWritten) ?? []).filter(each => !each.startsWith("\\"))
+  let next = 0
+  return words.replaceAll(noWidth, () => spaces[next++]?.length === 1 ? noWidth : "")
+}
 
 const writtenAs = ({ position }: MarkdownNode, source: string, shift: number) => source.slice((position?.start.offset ?? 0) - shift, (position?.end.offset ?? 0) - shift)
 
@@ -115,7 +124,7 @@ function shown(node: MarkdownNode, source: string, shift: number): MarkdownNode 
   if (!node.children) return node
   const within = node.type === "listItem" || node.type === "blockquote"
   const children = node.children.map(child => within && child.type === "paragraph" && fillers.test(writtenAs(child, source, shift).trim()) && writtenAs(child, source, shift).trim().length === filler.length ? { type: "paragraph", children: spacesAfter(child, source, shift) } : shown(child, source, shift))
-    .map((child, _, { length }) => length > 1 && child.type === "text" && child.value?.includes(noWidth) && fillers.test(writtenAs(child, source, shift)) ? { ...child, value: child.value.replaceAll(noWidth, "") } : child)
+    .map((child, _, { length }) => length > 1 && child.type === "text" && child.value?.includes(noWidth) && fillers.test(writtenAs(child, source, shift)) ? { ...child, value: withoutFillers(child.value, writtenAs(child, source, shift)) } : child)
     .map(child => child.type === "html" && within ? { type: "paragraph", children: [child] } : child)
   if (node.type === "listItem" && children.length && children[0].type !== "paragraph") children.unshift({ type: "paragraph", children: [] })
   const box = node.type === "listItem" && typeof node.checked !== "boolean" && node.children[0]?.type === "paragraph" ? emptyBox.exec(writtenAs(node.children[0], source, shift).trimEnd()) : null
@@ -367,24 +376,26 @@ function withEdges(child: TText, before: Descendant | undefined, after: Descenda
   return text === child.text ? child : { ...child, text }
 }
 
-const letterLike = (character: string | undefined) => !!character && !/[\s\p{P}\p{S}]/u.test(character)
-const markedText = (node: Descendant | undefined): node is TText => !!node && TextApi.isText(node) && spanning.some(mark => node[mark])
+/** Tells whether a mark takes one unit of text for a letter, as the parser and the writer do. Each half of an emoji is one, and everything that stands for a spelling ends in a sign. */
+const letterLike = (unit: string | undefined) => !!unit && !/[\s\p{P}\p{S}\uFDD0-\uFDDB]/u.test(unit)
+const marksOf = (node: Descendant | undefined) => node && TextApi.isText(node) ? spanning.filter(mark => node[mark]) : []
 /** Code opens and closes beside anything. The other marks depend on what stands there. */
-const flanked = (node: Descendant | undefined): node is TText => markedText(node) && spanning.some(mark => mark !== "code" && node[mark])
+const flanked = (node: Descendant | undefined) => marksOf(node).some(mark => mark !== "code")
 
 /**
- * Puts something without width between words of different marks, where a mark could not open or close beside what stands there.
- * Every line of marked words has a spelling this way. O(n).
+ * Puts something without width between words of different marks. After it any mark opens, and before it any mark closes, so with one at
+ * `every` edge each line of marked words reads back as it is. Otherwise it stands only where a mark seems to need it. O(n).
  */
-const joined = (texts: readonly Descendant[]): Descendant[] => texts.flatMap((child, index) => {
-  const inner = TextApi.isText(child) ? child : { ...child, children: joined(child.children as Descendant[]) } as TElement
+const joined = (texts: readonly Descendant[], every: boolean): Descendant[] => texts.flatMap((child, index) => {
+  const inner = TextApi.isText(child) ? child : { ...child, children: joined(child.children as Descendant[], every) } as TElement
   const before = texts[index - 1]
-  const last = wordsOf(before ? [before] : []).match(/.$/su)?.[0]
-  const first = wordsOf([child]).match(/^./su)?.[0]
-  const closes = flanked(before) && (!letterLike(last) || before.bold && before.italic)
-  const opens = flanked(child) && (!letterLike(first) || child.bold && child.italic)
-  const parts = markedText(before) && markedText(child) || closes && letterLike(first) || opens && letterLike(last)
-  return parts ? [{ text: joiner }, inner] : [inner]
+  const last = wordsOf(before ? [before] : []).at(-1)
+  const first = wordsOf([child])[0]
+  if (!last || !first) return [inner]
+  const closes = flanked(before) && (!letterLike(last) || marksOf(before).length > 1)
+  const opens = flanked(child) && (!letterLike(first) || marksOf(child).length > 1)
+  const parts = marksOf(before).length && marksOf(child).length || closes && letterLike(first) || opens && letterLike(last)
+  return parts || every && (flanked(before) || flanked(child)) ? [{ text: joiner }, inner] : [inner]
 })
 
 /** Marks a bare address, so that it is written as a link in brackets, which may stand beside any letter. */
@@ -394,7 +405,7 @@ function bracketed(link: TElement): TElement {
 }
 
 /** Marks spaces at the edges of a text block, which Markdown would otherwise drop, and leaves only paragraphs in table cells. */
-function prepared(editor: SlateEditor, node: Descendant, inCell: boolean, filled: boolean, careful: boolean, inQuote = false): Descendant {
+function prepared(editor: SlateEditor, node: Descendant, inCell: boolean, filled: boolean, careful: Spelling["careful"], inQuote = false): Descendant {
   if (TextApi.isText(node)) return node.code || node.rawHtml ? node : { ...node, text: node.text.replace(/\\(?=.?$)/u, backslash) }
   if (node.type === "code_block") return node
   if (node.type === "img" && node.link) return { type: "p", children: [{ type: "a", url: node.link, children: [{ ...node, link: undefined }] }] }
@@ -406,7 +417,7 @@ function prepared(editor: SlateEditor, node: Descendant, inCell: boolean, filled
   texts = withBreaks(node, texts, cell)
   const end = texts.at(-1)
   if (cell && texts.at(-2)?.type === "a" && TextApi.isText(end) && /^ +$/.test(end.text)) return { ...node, children: [...texts.slice(0, -1), { ...end, text: endSpace.repeat(end.text.length) + standIn }] }
-  if (careful) texts = joined(texts)
+  if (careful) texts = joined(texts, careful === "everywhere")
   if (filled) texts = texts.map((child, index) => TextApi.isText(child) ? withEdges(child, texts[index - 1], texts[index + 1]) : bracketed(child))
   if (node.listStyleType === "todo") node = { ...node, checked: !!node.checked }
   if (node.listStyleType === "todo" && !wordsOf(texts).trim()) return { ...node, children: [{ text: noWords + endSpace.repeat(wordsOf(texts).length) }] }
@@ -462,13 +473,21 @@ function rulesFor(editor: SlateEditor) {
 export interface Spelling {
   /** Whether items and paragraphs without words get something that stands for them. */
   readonly filled?: boolean
-  /** Whether something without width stands beside marks that could not open or close otherwise. */
-  readonly careful?: boolean
+  /** Whether something without width stands beside marks that could not open or close otherwise, or beside all marks. */
+  readonly careful?: boolean | "everywhere"
   /** Whether the items of a list count up. */
   readonly numbered?: boolean
   /** Whether a quote, table or code is written inside the item it belongs to. */
   readonly held?: boolean
 }
+
+/** A filler beside a mark. */
+const besideMark = /[*_~`]&#(?:8203|x200b);|&#(?:8203|x200b);[*_~`]/i
+
+/** The ways to spell the same nodes, plainest first. The last one can say every mark beside anything. A text that already has something without width is tried with it first, since most keys leave it where it is. */
+export const spellingsFor = (source: string): readonly Spelling[] => [
+  ...besideMark.test(source) ? [{ careful: true }] : [], {}, { filled: true }, { filled: true, careful: true }, { filled: true, careful: "everywhere" },
+]
 
 /** Writes nodes as Markdown with the habits of the source they came from. O(n) in the nodes. */
 export function writeMarkdown(editor: SlateEditor, nodes: readonly Descendant[], { lines, ...habits }: Habits, { filled = false, careful = false, numbered = true, held = true }: Spelling = {}): string {

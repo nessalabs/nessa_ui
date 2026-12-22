@@ -1,9 +1,9 @@
 import { TextApi, type Descendant, type Point, type SlateEditor, type TElement } from "platejs"
 import { reread, touches } from "./blocks"
 import { amongLetters, caretMap, type CaretMap } from "./carets"
-import { definitionsOf, habitsOf, isBlank, readDocument, spanning, writeMarkdown, type Block } from "./markdown"
+import { definitionsOf, habitsOf, isBlank, readDocument, spanning, spellingsFor, writeMarkdown, type Block } from "./markdown"
 import { keyOf, mergeNodes } from "./merge-nodes"
-import { distance, freed, hung, plainSpaces, rewrite, shapesOf } from "./rewrite"
+import { firstThatReads, freed, hung, plainSpaces, rewrite } from "./rewrite"
 import { differing, movedAcross, spliced, type Splice } from "./splices"
 
 const blankParagraph = (): TElement => ({ type: "p", children: [{ text: "" }] })
@@ -193,9 +193,8 @@ export class LiveView {
 
   /** Writes the first words of a document that has none. */
   private added(after: readonly Descendant[], style: string): Splice[] {
-    const goal = shapesOf(after)
-    const spellings = [false, true].map(careful => writeMarkdown(this.editor, after, habitsOf(style), { filled: true, careful }))
-    const written = spellings.find(text => !distance(shapesOf(readDocument(this.editor, text).flatMap(block => block.nodes)), goal)) ?? spellings[1]
+    const texts = spellingsFor("").map(spelling => writeMarkdown(this.editor, after, habitsOf(style), { ...spelling, filled: true }))
+    const written = firstThatReads(this.editor, new Set(texts), after, "")
     return written ? [{ at: 0, remove: 0, insert: this.text ? `${written}\n\n` : written }] : []
   }
 
@@ -208,7 +207,7 @@ export class LiveView {
     let to = last
     while (to > from && starts[to - 1] >= change.to) to--
     const nodeFrom = (from < last ? starts[from] : endOf(last - 1)) - starts[first]
-    const nodeTo = (to > first ? endOf(to - 1) : starts[first]) - starts[first] + grown
+    const nodeTo = to === last ? after.length : (to > first ? endOf(to - 1) : starts[first]) - starts[first] + grown
     return {
       head: from > first ? text.slice(blocks[first].start, blocks[from - 1].end) : "",
       touched: after.slice(nodeFrom, nodeTo),
@@ -382,7 +381,10 @@ function changedRange(before: readonly Descendant[], after: readonly Descendant[
   return from === before.length && from === after.length ? undefined : { from, to: before.length - tail }
 }
 
-const looksLike = (read: Descendant, shown: Descendant) => keyOf(read) === keyOf(shown) || keyOf(plainSpaces(read)) === keyOf(plainSpaces(shown))
+const looksLike = (read: Descendant, shown: Descendant) => keyOf(read) === keyOf(shown) || !breaksCode(shown) && keyOf(plainSpaces(read)) === keyOf(plainSpaces(shown))
+
+/** Tells whether inline code ends in a line break. A browser puts what is typed after it before it, so the break is drawn beside the code. */
+const breaksCode = (node: Descendant): boolean => TextApi.isText(node) ? !!node.code && node.text.endsWith("\n") : node.type !== "code_block" && node.children.some(child => breaksCode(child as Descendant))
 
 function sameShape(read: TElement, shown: Descendant | undefined) {
   return !!shown && read.type === shown.type && read.listStyleType === shown.listStyleType

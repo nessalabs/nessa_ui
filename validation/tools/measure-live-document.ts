@@ -10,7 +10,7 @@
  * that Playwright did not install, and PROFILE=1 to list the slowest functions.
  */
 
-import { withLiveDocument } from "./live-document-browser"
+import { withLiveDocument } from "./live-document-browser.js"
 
 const KEYS = 100
 const BUDGET = 1000 / 60

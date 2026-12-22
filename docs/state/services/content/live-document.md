@@ -89,10 +89,12 @@ flowchart LR
   Filled -->|reads the same| Done
   Filled -->|differs| Careful["The same three ways, with a space without width beside a mark that could not open or close"]
   Careful -->|reads the same| Done
-  Careful -->|differs| Closest["Write the closest: every letter, and none that nobody typed"]
+  Careful -->|differs| Every["The same three ways, with it beside every mark"]
+  Every -->|reads the same| Done
+  Every -->|differs| Closest["Write the closest that has every letter"]
 ```
 
-Nearly every key is done after the first way. A block written anew loses what the editor does not show, such as the title of a link or `&nbsp;` as a spelling. The last step is a guard. LIVE-EDIT-021 lists every line of up to three marked runs and every small document of lists, quotes and empty paragraphs, and none of them reaches it.
+Nearly every key is done after the first way. A block written anew loses what the editor does not show, such as the title of a link or `&nbsp;` as a spelling. Where a mark seems to need the space without width is only a guess that keeps the text plain. The step after it needs no guess: after such a space any mark opens, and before it any mark closes. The last step is a guard, in which a text that lacks a letter never wins over one that has them all. LIVE-EDIT-021 lists every line of two marked runs with the words that marks find hard, every line of three with some of them, and every small document of lists, quotes and empty paragraphs. None of them reaches the guard. What can reach it is something nobody sees: the marks of a space in a link, or of a space without width by itself.
 
 For example, Maya types "Note:" in bold and goes on with "text" right behind it. Markdown does not close bold between a colon and a letter, so `**Note:**text` would show the stars. The editor writes `**Note:**&#8203;text`. She types a space before "text", and it becomes `**Note:** text`.
 
@@ -114,7 +116,7 @@ Markdown has no spelling for some things that a person has only just started:
 
 ### The space without width
 
-`&#8203;` is a spelling, not a letter. The live editor never shows it, counts it or copies it.
+`&#8203;` is a spelling, not a letter. The live editor never shows it, counts it or copies it. The same character typed or pasted by a person is a letter, is kept, and is written as itself.
 
 - **Agents** that edit the Markdown see it. Find-and-replace of "Note:text" finds nothing in `**Note:**&#8203;text`, as it finds nothing in `**Note:** text` either, and the host's answer says so.
 - **DocumentEditor**, the editor for one person, keeps it as a character without width and writes it back as `&#x200B;`. The live editor reads that as the same spelling.
@@ -128,7 +130,7 @@ When the content can't be read, or a new editor opens the same session, the edit
 
 Every rule is a test in `packages/react/src/components/document-editor/live`, except LIVE-EDIT-019, which needs a browser and is the story MovingAndTyping. LIVE-EDIT-001 visits every state its pure transition function can reach. LIVE-EDIT-021 lists every case up to a size instead of choosing some at random. The rules that say "whatever" run random documents and edits. `LIVE_EDIT_SEEDS` sets how many, and above 100 it also makes the listing complete.
 
-Without a browser the editor behaves differently from Chromium: where typed letters go beside a mark or a link, and which node holds the caret. `pnpm type:live-document` presses real keys in Chromium, first in set stories and then in random ones, and after each key compares the screen, the text and the caret with what the person made.
+Without a browser the editor behaves differently from Chromium: where typed letters go beside a mark or a link, and which node holds the caret. `pnpm type:live-document` presses real keys in Chromium, first in set stories and then in random ones, with pasting and emoji among them, and after each key compares the screen, the text and the caret with what the person made.
 
 | Rule          | What holds                                                                                             |
 | ------------- | ------------------------------------------------------------------------------------------------------ |

@@ -3,23 +3,23 @@
  * Types into a live document with real keys, as one of two people who have it open, and looks at both windows after each key.
  * - Both windows show the same, apart from paragraphs without words.
  * - Words land where the caret stands, and the caret after them.
- * - The Markdown is the same everywhere, and the page has no errors.
+ * - The Markdown is the same everywhere, holds no letter written as a number, and the page has no errors.
  *
  * It tells the stories below, which reviews and tests found hard, and then random ones.
  * Run it with `pnpm type:live-document`. STORIES sets how many random ones, and SEED the first of them.
  */
 
-import { withLiveDocument, type LivePage } from "./live-document-browser"
+import { withLiveDocument, type LivePage } from "./live-document-browser.js"
 
 interface Look { mine: string[]; theirs: string[]; text: string; caret: number; selected: boolean; focused: boolean; markdown: string; same: boolean }
 
-/** A document, where the caret stands, the keys (`=` types words, `@after@words` is someone else writing), and the Markdown it ends as. */
+/** A document, where the caret stands, the keys (`=` types words, `+` pastes text, `<` pastes HTML, `@after@words` is someone else writing), and the Markdown it ends as. */
 type Told = readonly [text: string, caret: string, keys: readonly string[], markdown?: string]
 
 const bold = "Control+b"
 const italic = "Control+i"
 const list = "- a\n  - b\n- c\n"
-const stories: readonly Told[] = [
+const stories: Told[] = [
   ["Intro\n", "Intro", ["Enter", bold, "=Note:", bold, "=text here", "Enter", "=Next ", bold, "=bold", bold, "= words", "ArrowUp", "ArrowUp"], "Intro\n\n**Note:**&#8203;text here\n\nNext **bold** words\n"],
   ["Intro\n", "Intro", ["Enter", bold, "=Note:", bold, "=text here", "Enter", "=k", "ArrowUp", "Home", ...Array(5).fill("ArrowRight"), "= "], "Intro\n\n**Note:** text here\n\nk\n"],
   ["好\n", "好", ["Enter", bold, "=重要：", bold, "=内容在这里", "Enter", "=第二 ", bold, "=粗体", bold, "= 完", "Enter", "=后面"], "好\n\n**重要：**&#8203;内容在这里\n\n第二 **粗体** 完\n\n后面\n"],
@@ -63,6 +63,19 @@ const stories: readonly Told[] = [
   ["\n", "", ["=[] a", "Enter", "=b", "Enter", "Tab", "=c", "Enter", "Enter", "Backspace", "Backspace", "=z"]],
 ]
 
+stories.push(
+  ["x\n", "x", ["Enter", "+**Note:**&#8203;text", "=!"], "x\n\n**Note:**&#8203;\u200btext!\n"],
+  ["x\n", "x", ["Enter", "<<p>open <b>C:\\</b>temp now</p>", "=!"], "x\n\nopen **C:\\\\**&#8203;temp now!\n"],
+  ["use here\n", "use ", [bold, "=C:\\", bold, "=temp x"], "use **C:\\\\**&#8203;temp xhere\n"],
+  ["now ~~5$~~ 🎉 ok\n", "5$", ["ArrowRight", "Backspace", "=a"]],
+  ["use here\n", "use ", [bold, "=done!", bold, "=🎉 "], "use **done!**&#8203;🎉 here\n"],
+  ["use it\n", "use", ["= 🎉", bold, "=(new)"], "use 🎉&#8203;**(new)** it\n"],
+  ["`foo`s ok\n", "§foo", ["Shift+ArrowRight", "Shift+ArrowRight", "Shift+ArrowRight", bold], "**`foo`**&#8203;s ok\n"],
+  ["see `noon` ok\n", "noon", ["Shift+Enter", "=ab"], "see `noon`\\\n`ab` ok\n"],
+  ["`noon` ok\n", "noon", ["Shift+Home", "Shift+Enter", "=ab"], "\\\n`ab` ok\n"],
+  ["**Note:** \u200btext\n", "Note:", ["ArrowRight", "Backspace"], "**Note:**&#8203;\u200btext\n"],
+)
+
 const documents = [
   "# Plan\n\nWe **meet** on *Friday* at `noon` ok.\n\n- one\n- two\n  - deep\n- three\n\nlast words\n",
   "intro text\n\n1. alpha\n2. beta\n3. gamma\n\n- [ ] todo a\n- [x] todo b\n\nsee [link](https://a.b) here\n",
@@ -70,7 +83,7 @@ const documents = [
   "* star one\n* star two\n\n  para in item\n\n* star three\n   1. num\n   2. num b\n\n```js\nlet a = 1\n\nlet b\n```\n\nafter code\n",
 ]
 const keys = ["Enter", "Enter", "Backspace", "Backspace", "Delete", "Shift+Enter", "Tab", "Shift+Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End",
-  bold, bold, italic, "Control+z", "Control+Shift+z", "Shift+ArrowLeft", "Shift+Home", "Control+Backspace", "=ab", "=x:", "= ", "=（注）", "=\"no\"", "=word two ", "=a. b, c", "= y", "=- ", "=1. "]
+  bold, bold, italic, "Control+z", "Control+Shift+z", "Shift+ArrowLeft", "Shift+Home", "Control+Backspace", "=ab", "=x:", "= ", "=（注）", "=\"no\"", "=word two ", "=a. b, c", "= y", "=- ", "=1. ", "=🎉", "=C:\\", "+**Note:** text", "<<b>two:</b>three"]
 
 const seedOf = (first: number) => {
   let state = first * 7919 >>> 0
@@ -106,6 +119,10 @@ async function tell(page: LivePage, [text, caret, pressed, markdown]: Told): Pro
     else if (key.startsWith("@")) {
       await page.evaluate(`window.__write(...${JSON.stringify(key.slice(1).split("@"))})`)
       await page.waitForTimeout(100)
+    } else if (/^[+<]./.test(key)) {
+      await page.evaluate(`window.__hold(${JSON.stringify(key[0] === "<" ? "text/html" : "text/plain")}, ${JSON.stringify(key.slice(1))})`)
+      await page.keyboard.press("Control+c")
+      await page.keyboard.press("Control+v")
     } else await page.keyboard.press(key)
     let now = await look()
     for (let tries = 0; tries < 10 && (!now.same || now.mine.join("\n") !== now.theirs.join("\n")); tries++) {
@@ -115,6 +132,7 @@ async function tell(page: LivePage, [text, caret, pressed, markdown]: Told): Pro
     const at = `after ${pressed.slice(0, index + 1).join(" ")}\n  markdown ${JSON.stringify(now.markdown)}`
     if (!now.same) return `the text differs ${at}`
     if (now.mine.join("\n") !== now.theirs.join("\n")) return `the windows differ ${at}\n  mine   ${JSON.stringify(now.mine)}\n  theirs ${JSON.stringify(now.theirs)}`
+    if (/&#x(?!20;)[\da-f]+;/i.test(now.markdown)) return `a letter is a number ${at}`
     const typed = key.slice(1)
     if (plain.test(key) && !before.selected && before.caret >= 0 && (now.text !== before.text.slice(0, before.caret) + typed + before.text.slice(before.caret) || now.caret !== before.caret + typed.length))
       return `the words went elsewhere ${at}\n  had ${JSON.stringify(before.text)} ${before.caret}\n  now ${JSON.stringify(now.text)} ${now.caret}`
