@@ -1,3 +1,6 @@
+/** The name of the Yjs text that holds a document's Markdown. */
+export const markdownRoot = "markdown"
+
 /** Hosts a shared document: carries Yjs updates and carets, and owns saving and joining again. */
 export interface DocSession {
   /** Joins the document and reports to the listener until `leave` is called. */
@@ -8,7 +11,7 @@ export interface DocSession {
 export interface DocConnection {
   /** Takes one Yjs update the person made. It is given once, in order, and also while away. */
   change(update: Uint8Array): void
-  /** Takes the person's caret as opaque bytes, or null when there is none. */
+  /** Takes the person's caret as opaque bytes, or null when there is none. It is given again after each `joined`. */
   presence(at: Uint8Array | null): void
   /** Ends the session's reports for good. */
   leave(): void
@@ -16,9 +19,9 @@ export interface DocConnection {
 
 /** What a session reports to the editor. */
 export interface DocSessionListener {
-  /** Returns the Yjs state vector of what the editor holds, or undefined before the first join. */
+  /** Returns the Yjs state vector of what the editor holds, or undefined while it holds nothing it can read. */
   have(): Uint8Array | undefined
-  /** Reports each successful join, first and after every new connection. */
+  /** Reports each successful join, first and after every new connection. Content that can't be read waits for the next one. */
   joined(joined: DocJoined): void
   /** Reports a Yjs update from someone else. Repeated, late and reordered updates are fine. */
   changed(update: Uint8Array): void
@@ -28,7 +31,7 @@ export interface DocSessionListener {
   access(canWrite: boolean): void
   /** Reports whether the session is connected. */
   status(status: DocSessionStatus): void
-  /** Reports that the session is over. Nothing follows. */
+  /** Reports that the session is over. The editor may call `change` once more before this returns, with what was typed last. Nothing follows. */
   ended(reason: DocEnded): void
 }
 

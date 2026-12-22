@@ -1,6 +1,6 @@
 import * as Y from "yjs"
 import { selectionBytes } from "./selection-bytes"
-import type { DocConnection, DocEnded, DocPerson, DocSession, DocSessionListener } from "./session"
+import { markdownRoot, type DocConnection, type DocEnded, type DocPerson, type DocSession, type DocSessionListener } from "./session"
 
 /** Carries one message. It may run it late, out of order or never. */
 export type Post = (run: () => void) => void
@@ -13,11 +13,11 @@ export class MemoryRoom {
 
   constructor(markdown: string, readonly post: Post) {
     this.doc.clientID = 1
-    this.doc.getText("markdown").insert(0, markdown)
+    this.doc.getText(markdownRoot).insert(0, markdown)
   }
 
   get markdown() {
-    return this.doc.getText("markdown").toString()
+    return this.doc.getText(markdownRoot).toString()
   }
 
   /** Lets one more window in. */
@@ -66,8 +66,8 @@ export class MemorySession implements DocSession {
         if (this.room.members.has(this)) this.room.tellPeople()
       },
       leave: () => {
-        this.drop()
         this.listener = undefined
+        this.drop()
       },
     }
   }
@@ -121,7 +121,7 @@ export class MemorySession implements DocSession {
 /** Someone else in a room who writes without a screen. */
 export class MemoryWriter {
   readonly doc = new Y.Doc()
-  private readonly text = this.doc.getText("markdown")
+  private readonly text = this.doc.getText(markdownRoot)
   private readonly connection: DocConnection
 
   constructor(readonly session: MemorySession) {

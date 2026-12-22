@@ -3,7 +3,10 @@ import type { DocEnded, DocJoined, DocSessionStatus } from "./session"
 export interface LiveState {
   readonly phase: "joining" | "open" | "ended"
   readonly status: DocSessionStatus
+  /** Whether the session lets the person write. */
   readonly canWrite: boolean
+  /** Whether the host shows the document for reading only. */
+  readonly readOnly: boolean
   readonly composing: boolean
   readonly waiting: readonly Uint8Array[]
   readonly ended?: DocEnded
@@ -14,6 +17,8 @@ export type LiveEvent =
   | { readonly type: "changed"; readonly update: Uint8Array }
   | { readonly type: "typed"; readonly update: Uint8Array }
   | { readonly type: "access"; readonly canWrite: boolean }
+  | { readonly type: "read-only"; readonly readOnly: boolean }
+  | { readonly type: "unreadable" }
   | { readonly type: "status"; readonly status: DocSessionStatus }
   | { readonly type: "composing"; readonly composing: boolean }
   | { readonly type: "frame" }
@@ -30,12 +35,21 @@ export type LiveEffect =
 
 export type LiveStep = readonly [LiveState, readonly LiveEffect[]]
 
-export const liveStart: LiveState = { phase: "joining", status: "away", canWrite: false, composing: false, waiting: [] }
+export const liveStart: LiveState = { phase: "joining", status: "away", canWrite: false, readOnly: false, composing: false, waiting: [] }
 
 const hides: ReadonlySet<DocEnded> = new Set<DocEnded>(["no_access", "deleted", "stopped"])
 
+/** Tells whether the person may change the text now. */
+export const mayWrite = ({ phase, canWrite, readOnly }: LiveState) => phase === "open" && canWrite && !readOnly
+
 /** Decides what one event does to a live document. O(w) for w updates waiting to be shown. */
 export function liveStep(state: LiveState, event: LiveEvent): LiveStep {
+  const [next, effects] = decide(state, event)
+  if (!next.composing || mayWrite(next)) return [next, effects]
+  return [{ ...next, composing: false }, state.composing && next.waiting.length ? [...effects, { do: "schedule" }] : effects]
+}
+
+function decide(state: LiveState, event: LiveEvent): LiveStep {
   if (state.phase === "ended") return [state, []]
   switch (event.type) {
     case "joined": {
@@ -47,9 +61,13 @@ export function liveStep(state: LiveState, event: LiveEvent): LiveStep {
     case "changed":
       return state.phase === "open" ? arrived(state, event.update, []) : [state, []]
     case "typed":
-      return [state, state.phase === "open" && state.canWrite ? [{ do: "send", update: event.update }] : []]
+      return [state, mayWrite(state) ? [{ do: "send", update: event.update }] : []]
     case "access":
       return [{ ...state, canWrite: state.phase === "open" && event.canWrite }, []]
+    case "read-only":
+      return [{ ...state, readOnly: event.readOnly }, []]
+    case "unreadable":
+      return [{ ...state, phase: "joining", status: "away", canWrite: false, waiting: [] }, []]
     case "status":
       return [{ ...state, status: event.status }, []]
     case "composing":

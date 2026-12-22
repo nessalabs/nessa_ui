@@ -1,8 +1,8 @@
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { DocumentPeople, LiveDocumentEditor, type DocPerson, type LiveDocumentEditorHandle, type LiveStatus } from "@nessalabs/ui"
+import { DocumentPeople, LiveDocumentEditor, type DocPerson, type LiveDocumentEditorHandle, type LivePerson, type LiveStatus } from "@nessalabs/ui"
 import { MemoryRoom, MemoryWriter } from "@/components/document-editor/live/memory-session"
-import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test"
+import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test"
 import { storyDocumentation } from "./story-documentation"
 
 const markdown = `# Trip to Lisbon
@@ -46,7 +46,7 @@ let current: Room & { editor: React.RefObject<LiveDocumentEditorHandle | null> }
 function LiveWindow({ others = [maya, tom, scout], width, onStart }: { others?: readonly DocPerson[]; width?: number; onStart?: (room: Room) => () => void }) {
   const room = useRoom(others)
   const editor = React.useRef<LiveDocumentEditorHandle>(null)
-  const [people, setPeople] = React.useState<readonly DocPerson[]>([])
+  const [people, setPeople] = React.useState<readonly LivePerson[]>([])
   const [status, setStatus] = React.useState<LiveStatus>()
   React.useEffect(() => {
     current = { ...room, editor }
@@ -191,6 +191,38 @@ export const AccessTakenAway: Story = {
   },
 }
 
+const reported = fn()
+
+function TwoDocuments() {
+  const trip = useRoom([maya])
+  const menu = useRoom([], "# Dinner\n\nFish and rice.\n")
+  const [which, setWhich] = React.useState<"trip" | "menu">("trip")
+  const { session, room } = which === "trip" ? trip : menu
+  return <>
+    <button type="button" onClick={() => setWhich("menu")}>Open the menu</button>
+    <LiveDocumentEditor session={session} markdown={room.markdown} onMarkdownChange={text => reported(which, text)} label="Trip" />
+  </>
+}
+
+export const AnotherDocument: Story = {
+  render: () => <TwoDocuments />,
+  tags: ["!autodocs"],
+  parameters: storyDocumentation("A new session opens another document. What was typed last is reported for the one that is left."),
+  play: async ({ canvasElement }) => {
+    reported.mockClear()
+    const { canvas, text } = await ready(canvasElement)
+    await new Promise(resolve => setTimeout(resolve, 400))
+    await expect(reported).not.toHaveBeenCalled()
+    await caretAfter(text, "The end")
+    await userEvent.keyboard(" is near")
+    canvas.getByRole("button", { name: "Open the menu" }).click()
+    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Trip" })).toHaveTextContent("Fish and rice."))
+    await expect(reported.mock.calls).toEqual([["trip", markdown.replace("The end", "The end is near")]])
+    await new Promise(resolve => setTimeout(resolve, 400))
+    await expect(reported).toHaveBeenCalledTimes(1)
+  },
+}
+
 export const Everyone: Story = {
   render: () => <LiveWindow others={[maya, tom, scout, ines, person("reader", "Ada")]} />,
   parameters: storyDocumentation("Up to three faces show, then a count. The list names everyone, and choosing someone goes to their caret."),
@@ -222,35 +254,3 @@ export const Phone: Story = {
     await waitFor(() => expect(name.getBoundingClientRect().right).toBeLessThanOrEqual(page.getBoundingClientRect().right + 24))
   },
 }
-
-const longMarkdown = Array.from({ length: 60 }, (_, section) => `## Section ${section + 1}\n\n${Array.from({ length: 5 }, (_, line) =>
-  `- Section ${section + 1} line ${line + 1} with **some** words and a [link](https://a.b/${line})`).join("\n")}\n\nA closing paragraph for section ${section + 1} that is a little longer than the items above it, so lines wrap.\n`).join("\n")
-const five = [maya, tom, scout, ines, person("ada", "Ada")]
-
-/** Lets five others type about eight characters a second each. */
-function startTyping(writers: Room["writers"]) {
-  let tick = 0
-  const timer = setInterval(() => {
-    const writer = tick % writers.length
-    writers[writer].type(`Section ${writer * 2 + 1} line ${writer % 5 + 1} with`, " " + (tick % 10))
-    tick++
-  }, 25)
-  return () => clearInterval(timer)
-}
-
-function FiveTypingWindow() {
-  const { room, session, writers } = useRoom(five, longMarkdown)
-  const editor = React.useRef<LiveDocumentEditorHandle>(null)
-  React.useEffect(() => {
-    let stop: (() => void) | undefined
-    const controls = {
-      __others: (on: boolean) => { stop?.(); stop = on ? startTyping(writers) : undefined },
-      __same: async () => { stop?.(); await new Promise(resolve => setTimeout(resolve, 500)); return editor.current?.getMarkdown() === room.markdown },
-    }
-    Object.assign(window, controls)
-    return () => stop?.()
-  }, [room, writers])
-  return <LiveDocumentEditor session={session} markdown={longMarkdown} ref={editor} label="Trip" />
-}
-
-export const FiveTyping: Story = { name: "Five typing", tags: ["!test", "!autodocs"], render: () => <FiveTypingWindow />, parameters: storyDocumentation("Measures typing beside five others in a long document.") }

@@ -237,7 +237,7 @@
   .nessa-live-name {
     position: absolute; bottom: calc(100% - 4px); left: -8px; max-inline-size: 140px; padding: 2px 9px; border-radius: 12px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--_nessa-font-size-1); line-height: 16px; font-weight: 600;
-    background: var(--nessa-live-color); color: oklch(0.24 0.03 265);
+    background: var(--nessa-live-color); color: var(--nessa-chart-label-ink);
     opacity: 0; transform: scale(.4); transform-origin: 9px calc(100% - 3px);
     transition: opacity 140ms ease, transform 160ms cubic-bezier(.23,1,.32,1);
   }

@@ -4,7 +4,7 @@ import * as React from "react"
 import type { Point } from "platejs"
 import { useEditorVersion, type PlateEditor } from "platejs/react"
 import type { LiveDocument } from "./live-document"
-import { personColors } from "./people"
+import { observeSize } from "@/lib/size-observer"
 
 /** Asks for one person's caret to be brought into view. Each ask is a new object. */
 export interface Reveal {
@@ -37,7 +37,6 @@ interface LiveCaretsProps {
 export function LiveCarets({ live, editor, reveal, onDrawn }: LiveCaretsProps) {
   const layer = React.useRef<HTMLDivElement>(null)
   const people = React.useSyncExternalStore(live.subscribe, () => live.people, () => live.people)
-  const colors = React.useMemo(() => personColors(people), [people])
   const edits = useEditorVersion()
   const placer = React.useMemo(() => new CaretPlacer(live, editor), [live, editor])
 
@@ -48,7 +47,7 @@ export function LiveCarets({ live, editor, reveal, onDrawn }: LiveCaretsProps) {
 
   return <div ref={layer} className="nessa-live-carets" aria-hidden="true">
     {people.filter(person => person.at).map(person => <div key={person.key} data-live-key={person.key} data-live-person={person.name} hidden
-      style={{ "--nessa-live-color": `var(--nessa-chart-series-${colors.get(person.id)})` } as React.CSSProperties}>
+      style={{ "--nessa-live-color": `var(--nessa-chart-series-${person.color})` } as React.CSSProperties}>
       <div className="nessa-live-selection" />
       <div className="nessa-live-caret"><span className="nessa-live-name">{person.name}</span></div>
     </div>)}
@@ -68,14 +67,10 @@ class CaretPlacer {
     this.layer = layer
     const soon = () => { this.frame ||= requestAnimationFrame(() => this.place()) }
     const stop = this.live.subscribe(soon)
-    const observer = new ResizeObserver(soon)
-    observer.observe(layer)
-    const { fonts } = layer.ownerDocument
-    fonts?.addEventListener("loadingdone", soon)
+    const unobserve = observeSize(layer, soon, { ignoreMutation: () => true })
     return () => {
       stop()
-      observer.disconnect()
-      fonts?.removeEventListener("loadingdone", soon)
+      unobserve()
       cancelAnimationFrame(this.frame)
       this.frame = 0
       for (const { timer } of this.said.values()) clearTimeout(timer)

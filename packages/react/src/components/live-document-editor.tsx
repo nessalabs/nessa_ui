@@ -3,17 +3,21 @@
 import * as React from "react"
 import { TextApi, type Descendant } from "platejs"
 import type { PlateEditor } from "platejs/react"
-import { DocumentSurface, type DocumentBinding, type DocumentEditorHandle, type DocumentEditorProps } from "./document-editor"
+import { DocumentSurface, type DocumentBinding, type DocumentBindingListener, type DocumentEditorHandle, type DocumentEditorProps } from "./document-editor"
+import { isInlinePicture } from "./document-editor/image-source"
 import { BrowserCaret } from "./document-editor/live/browser-caret"
 import { browserClock } from "./document-editor/live/browser-clock"
 import { LiveCarets, type Reveal } from "./document-editor/live/live-carets"
-import { LiveDocument, type LiveStatus } from "./document-editor/live/live-document"
-import type { DocPerson, DocSession } from "./document-editor/live/session"
+import { LiveDocument, liveStatus, type LiveStatus } from "./document-editor/live/live-document"
+import { liveStart } from "./document-editor/live/live-state"
+import { livePlugins, readDocument } from "./document-editor/live/markdown"
+import type { LivePerson } from "./document-editor/live/people"
+import type { DocSession } from "./document-editor/live/session"
 import { byteOffset, unitIndex } from "./document-editor/source-map"
 
 export interface LiveDocumentEditorHandle extends Omit<DocumentEditorHandle, "replaceMarkdown"> {
   /** Brings a person's caret into view and shows their name. */
-  showPerson(person: Pick<DocPerson, "key">): void
+  showPerson(person: Pick<LivePerson, "key">): void
 }
 
 export interface LiveDocumentEditorProps extends Omit<DocumentEditorProps, "defaultMarkdown" | "ref"> {
@@ -22,7 +26,7 @@ export interface LiveDocumentEditorProps extends Omit<DocumentEditorProps, "defa
   /** Markdown to show until the document is joined. */
   markdown?: string
   /** Reports everyone else who is here when someone comes or goes, or gains or loses a caret. */
-  onPeople?: (people: readonly DocPerson[]) => void
+  onPeople?: (people: readonly LivePerson[]) => void
   /** Reports whether the document is joined, connected and may be written. */
   onStatus?: (status: LiveStatus) => void
   ref?: React.Ref<LiveDocumentEditorHandle>
@@ -31,51 +35,76 @@ export interface LiveDocumentEditorProps extends Omit<DocumentEditorProps, "defa
 /** Follows one shared document with whichever editor shows it. */
 class LiveBinding implements DocumentBinding {
   opened?: { readonly live: LiveDocument; readonly editor: PlateEditor; readonly caret: BrowserCaret }
+  readonly remarkPlugins = livePlugins
   private readonly listeners = new Set<() => void>()
+  private readOnly = false
+  private last: string
 
-  constructor(private readonly session: DocSession, private readonly first: string | undefined) {}
+  constructor(private readonly session: DocSession, first = "") {
+    this.last = first
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
   }
 
-  open(editor: PlateEditor, onPictureLeftOut: () => void) {
+  read(editor: PlateEditor, markdown: string) {
+    return readDocument(editor, markdown).flatMap(block => block.nodes)
+  }
+
+  /** Shows the document for reading only, whatever the session allows. */
+  showReadOnly(readOnly: boolean) {
+    this.readOnly = readOnly
+    this.opened?.live.readOnly(readOnly)
+  }
+
+  open(editor: PlateEditor, { pictureLeftOut, markdownChanged }: DocumentBindingListener) {
     const caret = new BrowserCaret(editor)
-    const live = new LiveDocument({ editor, clock: browserClock, markdown: this.first, hearCaret: () => caret.hear() })
+    const live = new LiveDocument({ editor, clock: browserClock, markdown: this.last, hearCaret: () => caret.hear() })
     const history = { undo: () => live.undo(), redo: () => live.redo() }
     Object.assign(editor, history)
     const { insertFragment } = editor.tf
     Object.assign(editor.tf, history, {
+      withNewBatch: (change: () => void) => live.alone(change),
       insertFragment: ((fragment, options) => {
         const kept = withoutPictures(fragment)
-        if (JSON.stringify(kept) !== JSON.stringify(fragment)) onPictureLeftOut()
+        if (JSON.stringify(kept) !== JSON.stringify(fragment)) pictureLeftOut()
         if (kept.length) insertFragment(kept as typeof fragment, options)
       }) satisfies typeof insertFragment,
     })
-    const stop = live.subscribe(() => this.tell())
+    let { edition } = live
+    const stop = live.subscribe(() => {
+      if (edition !== live.edition) markdownChanged()
+      edition = live.edition
+      this.tell()
+    })
     const unwatch = caret.watch()
+    const page = editor.api.toDOMNode(editor)
+    const composing = ({ type }: Event) => live.composing(type === "compositionstart")
+    page?.addEventListener("compositionstart", composing)
+    page?.addEventListener("compositionend", composing)
     this.opened = { live, editor, caret }
+    live.readOnly(this.readOnly)
     const leave = live.join(this.session)
     this.tell()
     return () => {
       leave()
+      this.last = live.markdown
       stop()
       unwatch()
+      page?.removeEventListener("compositionstart", composing)
+      page?.removeEventListener("compositionend", composing)
       this.opened = undefined
     }
   }
 
   get markdown() {
-    return this.opened?.live.markdown ?? this.first ?? ""
+    return this.opened?.live.markdown ?? this.last
   }
 
   changed() {
     this.opened?.live.changed()
-  }
-
-  composing(composing: boolean) {
-    this.opened?.live.composing(composing)
   }
 
   redrawing() {
@@ -108,22 +137,25 @@ class LiveBinding implements DocumentBinding {
 /** Leaves out pictures that are written into the text, which are too large to send. */
 function withoutPictures(nodes: readonly Descendant[]): Descendant[] {
   return nodes.flatMap(node => TextApi.isText(node) ? [node]
-    : node.type === "img" && String(node.url).startsWith("data:") ? []
+    : node.type === "img" && isInlinePicture(node.url) ? []
       : [{ ...node, children: withoutPictures(node.children as Descendant[]) } as Descendant])
 }
 
-const joining: LiveStatus = { phase: "joining", status: "away", canWrite: false }
-const nobody: readonly DocPerson[] = []
+const joining = liveStatus(liveStart)
+const nobody: readonly LivePerson[] = []
 
 /** Edits one Markdown document together with everyone else who has it open. */
 export function LiveDocumentEditor({ session, markdown, onPeople, onStatus, readOnly, ref, ...props }: LiveDocumentEditorProps) {
-  const [first] = React.useState(markdown)
-  const binding = React.useMemo(() => new LiveBinding(session, first), [session, first])
+  const [joined, setJoined] = React.useState({ session, markdown, turn: 0 })
+  if (joined.session !== session) setJoined({ session, markdown, turn: joined.turn + 1 })
+  const binding = React.useMemo(() => new LiveBinding(joined.session, joined.markdown), [joined])
   const status = React.useSyncExternalStore(binding.subscribe, () => binding.opened?.live.status ?? joining, () => joining)
   const people = React.useSyncExternalStore(binding.subscribe, () => binding.opened?.live.people ?? nobody, () => nobody)
   const opened = React.useSyncExternalStore(binding.subscribe, () => binding.opened, () => undefined)
   const [reveal, setReveal] = React.useState<Reveal>()
   const surface = React.useRef<DocumentEditorHandle>(null)
+
+  React.useLayoutEffect(() => binding.showReadOnly(!!readOnly), [binding, readOnly])
 
   const told = React.useRef({ onPeople, onStatus })
   React.useLayoutEffect(() => { told.current = { onPeople, onStatus } }, [onPeople, onStatus])
@@ -139,8 +171,8 @@ export function LiveDocumentEditor({ session, markdown, onPeople, onStatus, read
     showPerson: ({ key }) => setReveal({ key }),
   }), [binding])
 
-  return <DocumentSurface {...props} ref={surface} defaultMarkdown={first} binding={binding} readOnly={readOnly || !status.canWrite}
+  return <DocumentSurface {...props} key={joined.turn} ref={surface} defaultMarkdown={joined.markdown} binding={binding} readOnly={!status.canWrite}
     overlay={opened && <LiveCarets live={opened.live} editor={opened.editor} reveal={reveal} onDrawn={opened.caret.drew} />} />
 }
 
-export type { LiveStatus }
+export type { LivePerson, LiveStatus }

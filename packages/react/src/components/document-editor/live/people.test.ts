@@ -1,24 +1,36 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { eachPerson, personColors } from "./people"
+import { colored, eachPerson } from "./people"
 
-const ids = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `person-${index}` }))
+const people = (count: number) => Array.from({ length: count }, (_, index) => ({ key: `window-${index}`, id: `person-${index}`, name: "", kind: "person" as const }))
+const colorsOf = (list: ReturnType<typeof colored>) => Object.fromEntries(list.map(({ id, color }) => [id, color]))
 
 test("LIVE-EDIT-018 up to eight people have eight colors, whatever order they are listed in", () => {
   for (let count = 1; count <= 8; count++) {
-    const colors = personColors(ids(count))
-    assert.equal(new Set(colors.values()).size, count)
-    assert.deepEqual(colors, personColors([...ids(count)].reverse()))
+    const list = colored(people(count), [])
+    assert.equal(new Set(list.map(person => person.color)).size, count)
+    assert.deepEqual(colorsOf(list), colorsOf(colored(people(count).reverse(), [])))
   }
-  for (const color of personColors(ids(40)).values()) assert.ok(color >= 1 && color <= 8)
+  for (const { color } of colored(people(40), [])) assert.ok(color >= 1 && color <= 8)
+})
+
+test("LIVE-EDIT-018 a person keeps their color while others come and go", () => {
+  const everyone = people(8)
+  for (let first = 0; first < 8; first++) {
+    const alone = colored([everyone[first]], [])
+    const together = colored(everyone, alone)
+    assert.equal(together[first].color, alone[0].color)
+    const fewer = colored(everyone.slice(first), together)
+    for (const { id, color } of fewer) assert.equal(color, colorsOf(together)[id])
+  }
 })
 
 test("LIVE-EDIT-018 a person with several windows is listed once, by the window with a caret", () => {
   const at = new Uint8Array([1])
-  const people = [
+  const windows = [
     { key: "a1", id: "a", name: "Ada", kind: "person" as const },
     { key: "b1", id: "b", name: "Bo", kind: "agent" as const },
     { key: "a2", id: "a", name: "Ada", kind: "person" as const, at },
   ]
-  assert.deepEqual(eachPerson(people).map(person => person.key), ["a2", "b1"])
+  assert.deepEqual(eachPerson(windows).map(person => person.key), ["a2", "b1"])
 })

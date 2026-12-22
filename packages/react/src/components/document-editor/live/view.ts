@@ -1,5 +1,5 @@
 import { TextApi, type Descendant, type Point, type SlateEditor, type TElement } from "platejs"
-import { reread } from "./blocks"
+import { reread, touches } from "./blocks"
 import { caretMap, type CaretMap } from "./carets"
 import { definitionsOf, habitsOf, isBlank, readBlocks, readDocument, shapeOf, writeMarkdown, type Block, type Habits } from "./markdown"
 import { keyOf, mergeNodes } from "./merge-nodes"
@@ -43,8 +43,9 @@ export class LiveView {
 
   /** Shows a whole new text. O(n). */
   reset(text: string) {
+    const blocks = readDocument(this.editor, text)
     this.text = text
-    this.blocks = readDocument(this.editor, text)
+    this.blocks = blocks
     this.trailing = this.blocks.length ? 0 : 1
     const value = this.blocks.length ? structuredClone(this.blocks.flatMap(block => block.nodes)) : [blankParagraph()]
     this.editor.tf.withoutSaving(() => {
@@ -199,7 +200,7 @@ export class LiveView {
     return text
   }
 
-  /** Chooses the blocks to write again: those holding the changed nodes, and a neighbour when nodes came or went. */
+  /** Chooses the blocks to write again: those holding the changed nodes, and the neighbours they are written against. */
   private group(starts: readonly number[], from: number, to: number, resized: boolean): [number, number] {
     const { blocks } = this
     const endOf = (index: number) => starts[index] + blocks[index].blanks + blocks[index].nodes.length
@@ -211,7 +212,8 @@ export class LiveView {
       if (first > 0) first--
       else if (last < blocks.length) last++
     }
-    return [first, last]
+    const joined = (index: number) => index > 0 && index < blocks.length && (blocks[index].follows || touches(this.text, blocks[index - 1].end, blocks[index].start))
+    return [joined(first) ? first - 1 : first, joined(last) ? last + 1 : last]
   }
 
   /**

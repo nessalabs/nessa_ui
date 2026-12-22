@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { liveStart, liveStep, type LiveEvent, type LiveState, type LiveStep } from "./live-state"
+import { liveStart, liveStep, mayWrite, type LiveEvent, type LiveState, type LiveStep } from "./live-state"
 
 type Step = (state: LiveState, event: LiveEvent) => LiveStep
 
@@ -18,6 +18,8 @@ interface World {
   readonly framed: boolean
   readonly over: boolean
   readonly access: number
+  readonly closed: number
+  readonly unread: number
   readonly broken: string
 }
 
@@ -27,7 +29,7 @@ const union = (left: readonly string[], right: readonly string[]) => [...new Set
 
 const start: World = {
   live: liveStart, room: ["start"], shown: [], told: [], typed: [], sent: [], writer: 0,
-  joins: 0, remote: 0, local: 0, framed: false, over: false, access: 0, broken: "",
+  joins: 0, remote: 0, local: 0, framed: false, over: false, access: 0, closed: 0, unread: 0, broken: "",
 }
 
 function run(step: Step, world: World, event: LiveEvent): World {
@@ -65,12 +67,14 @@ function moves(step: Step, world: World): readonly [string, World][] {
     const next = { ...world, room: union(world.room, [change]), told: union(world.told, [change]), remote: world.remote + 1 }
     add("changed", run(step, next, { type: "changed", update: bytes([change]) }))
   }
-  if (live.phase === "open" && live.canWrite && world.local < 2) {
+  if (mayWrite(live) && world.local < 2) {
     const change = `l${world.local}`
     const next = { ...world, shown: union(world.shown, [change]), typed: [...world.typed, change], local: world.local + 1 }
     add("typed", run(step, next, { type: "typed", update: bytes([change]) }))
   }
   if (world.access < 2 && world.joins) add("access", run(step, { ...world, access: world.access + 1 }, { type: "access", canWrite: !live.canWrite }))
+  if (world.closed < 2) add("read only", run(step, { ...world, closed: world.closed + 1 }, { type: "read-only", readOnly: !live.readOnly }))
+  if (live.phase === "open" && !world.unread) add("unreadable", run(step, { ...world, unread: 1 }, { type: "unreadable" }))
   add("composing", run(step, world, { type: "composing", composing: !live.composing }))
   if (world.framed) add("frame", run(step, { ...world, framed: false }, { type: "frame" }))
   if (!world.over) {
@@ -84,6 +88,7 @@ function broken(world: World): string {
   if (world.broken) return world.broken
   const { live, shown, room, typed, sent, told } = world
   if (live.ended === "no_access" && shown.length) return "HiddenOnceAccessEnds"
+  if (live.composing && !mayWrite(live)) return "ComposingOnlyWhileWriting"
   if (live.phase !== "open") return ""
   const known = union(room, typed)
   if (shown.some(name => !known.includes(name))) return "NothingOldAfterStartingOver"
@@ -118,7 +123,7 @@ test("LIVE-EDIT-001 every reachable live document keeps its rules", () => {
   const { rule, states, reached } = explore(liveStep)
   assert.equal(rule, "")
   assert.ok(states > 5_000, `only ${states} states`)
-  assert.equal(reached.size, 11)
+  assert.equal(reached.size, 13)
 })
 
 const controls: Record<string, [string, Step]> = {
@@ -146,6 +151,14 @@ const controls: Record<string, [string, Step]> = {
   "leaves the text after access ends": ["HiddenOnceAccessEnds", (state, event) => {
     const [next, effects] = liveStep(state, event)
     return [next, effects.filter(effect => effect.do !== "clear")]
+  }],
+  "goes on composing without access": ["ComposingOnlyWhileWriting", (state, event) => {
+    const [next, effects] = liveStep(state, event)
+    return [event.type === "access" ? { ...next, composing: state.composing } : next, effects]
+  }],
+  "forgets the frame when access ends mid-word": ["WhatWaitsIsScheduled", (state, event) => {
+    const [next, effects] = liveStep(state, event)
+    return [next, event.type === "access" ? [] : effects]
   }],
   "listens after the end": ["NothingAfterTheEnd", (state, event) =>
     liveStep(state.phase === "ended" ? { ...state, phase: "open" } : state, event)],

@@ -36,13 +36,16 @@ stateDiagram-v2
   Joining --> Open: The session joined and gave the text
   Open --> Open: Someone typed, or access changed
   Open --> Open: Joined again, only the missing part arrives
+  Open --> Joining: The content can't be read, so it waits to join again
   Joining --> Ended: The session is over
   Open --> Ended: The session is over
   Open --> [*]: The editor left
   Ended --> [*]
 ```
 
-While it is joining, the editor is read-only and shows the `markdown` the host passed. Losing the connection does not leave Open: the person keeps typing and the session keeps their changes. When a document ends because access was taken away, it was deleted, or the owner stopped sharing, the text leaves the screen. When it ends because of a sign-out or a failure, the text stays and can be read and copied.
+Whether the person may write has one answer: the document is open, the session allows it, and the host did not set `readOnly`. The text field, undo and the caret others see all follow it. Losing it in the middle of a composed word writes what was typed so far and ends the composing.
+
+While it is joining, the editor is read-only and shows the `markdown` the host passed. Losing the connection does not leave Open: the person keeps typing and the session keeps their changes. When a document ends because access was taken away, it was deleted, or the owner stopped sharing, the text leaves the screen. `getMarkdown` still returns it, so a host never saves an empty document over a full one. When it ends because of a sign-out or a failure, the text stays and can be read and copied.
 
 ## How one change travels
 
@@ -78,26 +81,29 @@ Every rule is a test in `packages/react/src/components/document-editor/live`, ex
 | LIVE-EDIT-008 | A caret stays between the same words while others write elsewhere.                                     |
 | LIVE-EDIT-009 | Everyone ends with the same bytes, whatever the network delayed, repeated, reordered or cut.           |
 | LIVE-EDIT-010 | When a document starts over, nothing of the old text is handed over.                                   |
-| LIVE-EDIT-011 | Undo takes back only what the person wrote and puts their caret back.                                  |
-| LIVE-EDIT-012 | Nothing from others is shown while a word is being composed.                                           |
+| LIVE-EDIT-011 | Undo takes back only what the person wrote, a table or a paste by itself, and puts their caret back.   |
+| LIVE-EDIT-012 | Nothing from others is shown, written or taken back while a word is being composed.                    |
 | LIVE-EDIT-013 | Someone who may not write changes nothing and has no caret for others.                                 |
-| LIVE-EDIT-014 | A caret is reported at most ten times a second, and its last place always is.                          |
-| LIVE-EDIT-015 | Bytes that are no update or no caret do no harm.                                                       |
-| LIVE-EDIT-016 | The text leaves the screen when the person may no longer see it.                                       |
-| LIVE-EDIT-017 | Leaving hands over what was just typed, once, and reports nothing after.                               |
-| LIVE-EDIT-018 | Eight people have eight colors, and a person with several windows is listed once.                      |
+| LIVE-EDIT-014 | A caret is reported at most ten times a second, its last place always, and again after joining again.  |
+| LIVE-EDIT-015 | Bytes and text made to break an editor do no harm. Content that can't be read waits to be replaced.    |
+| LIVE-EDIT-016 | The text leaves the screen when the person may no longer see it. What was typed last goes out first.   |
+| LIVE-EDIT-017 | Leaving hands over what was just typed, once. The host hears of a text only when it is a new one.       |
+| LIVE-EDIT-018 | Eight people have eight colors that stay theirs, and one with several windows is listed once.          |
 | LIVE-EDIT-019 | A caret the person just moved stays where they put it, whatever is drawn at that moment.              |
 
 When two people change the same marks at once, the result can be Markdown that does not close, such as `**bold`. It is shown as those letters. No text is dropped to repair it.
 
 ## What a live document leaves out
 
-- Pictures can't be added or pasted. Pictures already in the text show when their address is `https:` or `data:`.
+- Picture files can't be added or pasted. A picture written as Markdown shows when its address starts with `https:`, or holds the picture itself.
 - Footnotes and link definitions show as the text they are written in. Links that use a definition work.
+- A line that nests 30 or more lists or quotes, or holds 500 or more emphasis and link marks, shows as the text it is written in. So does anything that nests deeper than 60 levels.
 - A list or heading pasted into a table cell becomes plain text, because a Markdown table can't hold it.
 
 ## Trying it without a server
 
 `@nessalabs/ui/document-session-memory` exports MemoryRoom, MemorySession and MemoryWriter. A room takes the function that carries each message, so a host's tests can delay, reorder or drop them, cut a connection, and take access away.
+
+A key is written by reading its own block again, so its cost follows the size of that block and not of the document. An item of a list is a block of its own. A table is one block: with about 100 rows a key takes about 50 ms, which is more than one frame. A code block of 2,000 lines takes about as long.
 
 `pnpm measure:live-document` types into a long document in a production build, alone and beside five other people, and prints the frame times.

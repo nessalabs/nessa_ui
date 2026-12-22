@@ -1,26 +1,32 @@
 import type { DocPerson } from "./session"
 
+/** Someone else in the document, with the color of their caret, from 1 to 8. */
+export interface LivePerson extends DocPerson {
+  readonly color: number
+}
+
 const colors = 8
 
-/** Picks a color from 1 to 8 for everyone. One person keeps one color, and two share one only when all are taken. */
-export function personColors(people: readonly Pick<DocPerson, "id">[]): ReadonlyMap<string, number> {
-  const result = new Map<string, number>()
-  const taken = new Set<number>()
-  for (const id of [...new Set(people.map(person => person.id))].sort()) {
+/** Gives everyone a color. Who had one keeps it, and two share one only when all are taken. */
+export function colored(people: readonly DocPerson[], before: readonly LivePerson[]): LivePerson[] {
+  const had = new Map(before.map(person => [person.id, person.color]))
+  const given = new Map(people.flatMap(({ id }) => had.has(id) ? [[id, had.get(id)!]] : []))
+  const taken = new Set(given.values())
+  for (const id of people.map(person => person.id).sort()) {
+    if (given.has(id)) continue
     let hash = 0x811c9dc5
     for (let index = 0; index < id.length; index++) hash = Math.imul(hash ^ id.charCodeAt(index), 0x01000193) >>> 0
-    let color = hash % colors
-    if (taken.size === colors) taken.clear()
-    while (taken.has(color)) color = (color + 1) % colors
+    let color = hash % colors + 1
+    if (taken.size < colors) while (taken.has(color)) color = color % colors + 1
     taken.add(color)
-    result.set(id, color + 1)
+    given.set(id, color)
   }
-  return result
+  return people.map(person => ({ ...person, color: given.get(person.id)! }))
 }
 
 /** Lists everyone once, however many windows they have open. A window with a caret stands for the person. */
-export function eachPerson(people: readonly DocPerson[]): DocPerson[] {
-  const result = new Map<string, DocPerson>()
+export function eachPerson<Person extends DocPerson>(people: readonly Person[]): Person[] {
+  const result = new Map<string, Person>()
   for (const person of people) {
     const known = result.get(person.id)
     if (!known || !known.at && person.at) result.set(person.id, person)

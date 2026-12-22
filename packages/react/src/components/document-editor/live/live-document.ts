@@ -1,8 +1,9 @@
 import type { Point, SlateEditor } from "platejs"
 import * as Y from "yjs"
-import type { DocConnection, DocEnded, DocPerson, DocSession, DocSessionStatus } from "./session"
+import { markdownRoot, type DocConnection, type DocEnded, type DocPerson, type DocSession, type DocSessionStatus } from "./session"
+import { colored, type LivePerson } from "./people"
 import { selectionBytes, selectionPlaces } from "./selection-bytes"
-import { liveStart, liveStep, type LiveEffect, type LiveEvent, type LiveState } from "./live-state"
+import { liveStart, liveStep, mayWrite, type LiveEffect, type LiveEvent, type LiveState } from "./live-state"
 import { differing, wholeCharacters, type Splice } from "./splices"
 import { LiveView } from "./view"
 
@@ -18,13 +19,14 @@ export interface LiveClock {
 export interface LiveStatus {
   readonly phase: LiveState["phase"]
   readonly status: DocSessionStatus
+  /** Whether the person may change the text now. */
   readonly canWrite: boolean
   readonly ended?: DocEnded
 }
 
 /** Where someone else's selection stands in the editor. */
 export interface LiveCaret {
-  readonly person: DocPerson
+  readonly person: LivePerson
   readonly anchor: Point
   readonly head: Point
 }
@@ -53,23 +55,28 @@ export class LiveDocument {
   private readonly listeners = new Set<() => void>()
   private connection?: DocConnection
   private doc = new Y.Doc()
-  private text = this.doc.getText("markdown")
+  private text = this.doc.getText(markdownRoot)
   private history = new Y.UndoManager(this.text)
   private splices: Splice[] = []
   private settled: Uint8Array | null = null
   private told: Uint8Array | null = null
+  private tellAgain = false
   private toldAt = -Infinity
   private typedAt = -Infinity
   private stopFrame?: () => void
   private stopPresence?: () => void
 
   /** Everyone else who is here. A new list when someone comes, goes, or gains or loses a caret, but not when a caret moves. */
-  people: readonly DocPerson[] = []
-  private latest: readonly DocPerson[] = []
+  people: readonly LivePerson[] = []
+  private latest: readonly LivePerson[] = []
   /** A new object each time it changes. */
-  status: LiveStatus = { phase: "joining", status: "away", canWrite: false }
+  status: LiveStatus = liveStatus(liveStart)
   /** Grows each time the text, the carets, the people or the status changed. */
   version = 0
+  /** Grows each time the shared text became another. What is shown until the first join does not count. */
+  edition = 0
+  private known: string
+  private cleared?: string
 
   constructor({ editor, clock, markdown = "", hearCaret }: LiveDocumentOptions) {
     this.hearCaret = hearCaret
@@ -77,6 +84,7 @@ export class LiveDocument {
     this.clock = clock
     this.view = new LiveView(editor)
     this.view.reset(markdown)
+    this.known = markdown
   }
 
   /** Joins the document. Returns how to leave it. */
@@ -85,7 +93,9 @@ export class LiveDocument {
       have: () => this.state.phase === "open" ? Y.encodeStateVector(this.doc) : undefined,
       joined: joined => {
         if (!joined.startOver) this.flush()
+        this.tellAgain = this.told !== null
         this.on({ type: "joined", joined })
+        this.tell()
       },
       changed: update => this.on({ type: "changed", update }),
       people: people => {
@@ -94,19 +104,22 @@ export class LiveDocument {
         this.report()
       },
       access: canWrite => {
-        this.flush()
+        this.flush(!canWrite)
         this.on({ type: "access", canWrite })
         this.tell()
       },
       status: status => this.on({ type: "status", status }),
       ended: reason => {
+        if (this.state.phase === "ended") return
+        this.flush(true)
         this.meet([])
         this.on({ type: "ended", reason })
       },
     })
+    this.tell()
     return () => {
       if (this.state.phase === "ended") return
-      this.flush()
+      this.flush(true)
       this.connection?.leave()
       this.meet([])
       this.on({ type: "left" })
@@ -119,10 +132,26 @@ export class LiveDocument {
     return () => { this.listeners.delete(listener) }
   }
 
-  /** Returns the text with everything the person typed so far. */
+  /** Returns the text with everything the person typed so far, also once the document is closed or cleared from the screen. */
   get markdown(): string {
-    if (!this.state.composing) this.flush()
-    return this.view.text
+    this.flush()
+    return this.cleared ?? this.view.text
+  }
+
+  /** Shows the document for reading only, whatever the session allows. */
+  readOnly(readOnly: boolean) {
+    this.flush(readOnly)
+    this.on({ type: "read-only", readOnly })
+    this.tell()
+  }
+
+  /** Runs a change that undo takes back by itself. */
+  alone(change: () => void) {
+    this.flush()
+    this.typedAt = -Infinity
+    change()
+    this.flush()
+    this.typedAt = -Infinity
   }
 
   /** Tells that the editor's text or selection changed. */
@@ -138,18 +167,21 @@ export class LiveDocument {
   }
 
   undo() {
+    if (this.state.composing) return
     this.flush()
-    if (!this.state.canWrite || this.view.dropBlank()) return
+    if (!mayWrite(this.state) || this.view.dropBlank()) return
     this.replay(() => this.history.undo())
   }
 
   redo() {
+    if (this.state.composing) return
     this.flush()
-    if (this.state.canWrite) this.replay(() => this.history.redo())
+    if (mayWrite(this.state)) this.replay(() => this.history.redo())
   }
 
   /** Lists where the others stand, leaving out those who only read. O(p·b) for p people in blocks of b characters. */
   carets(): LiveCaret[] {
+    if (this.state.phase !== "open") return []
     return this.latest.flatMap(person => {
       const places = person.at && selectionPlaces(this.text, person.at)
       const anchor = places && this.view.pointAt(places[0])
@@ -177,36 +209,43 @@ export class LiveDocument {
       case "send": return this.connection?.change(effect.update)
       case "schedule": return this.schedule()
       case "show": return this.show(effect.updates)
-      case "clear": this.forget(); return this.view.reset("")
+      case "clear":
+        this.cleared = this.view.text
+        this.forget()
+        return this.view.reset("")
     }
   }
 
   private report() {
-    const { phase, status, canWrite, ended } = this.state
-    const old = this.status
-    if (old.phase !== phase || old.status !== status || old.canWrite !== canWrite || old.ended !== ended) this.status = { phase, status, canWrite, ended }
+    const status = liveStatus(this.state)
+    if (JSON.stringify(status) !== JSON.stringify(this.status)) this.status = status
+    const text = this.cleared ?? this.view.text
+    if (text !== this.known) {
+      this.known = text
+      this.edition++
+    }
     this.version++
     for (const listener of this.listeners) listener()
   }
 
   private meet(people: readonly DocPerson[]) {
-    this.latest = people
-    if (people.length !== this.people.length || people.some((person, index) => !sameWho(person, this.people[index]))) this.people = people
+    const latest = colored(people, this.latest)
+    this.latest = latest
+    if (latest.length !== this.people.length || latest.some((person, index) => !sameWho(person, this.people[index]))) this.people = latest
   }
 
   private forget() {
     this.history.destroy()
     this.doc.destroy()
     this.settled = null
-    this.told = null
   }
 
   private begin(writer: number, update: Uint8Array) {
     this.forget()
     this.doc = new Y.Doc()
     this.doc.clientID = writer
-    this.text = this.doc.getText("markdown")
-    if (!this.applied(update)) return this.fail()
+    this.text = this.doc.getText(markdownRoot)
+    if (!this.applied(update)) return this.wait()
     this.history = new Y.UndoManager(this.text, { trackedOrigins: new Set([typed]), captureTimeout: Number.MAX_SAFE_INTEGER })
     this.history.on("stack-item-added", ({ stackItem }) => stackItem.meta.set("at", this.settled))
     this.typedAt = -Infinity
@@ -217,8 +256,8 @@ export class LiveDocument {
       if (transaction.origin !== typed) this.splices = splicesOf(event.delta)
     })
     const text = this.text.toString()
-    if (text.length !== this.text.length) return this.fail()
-    if (this.view.text !== text || this.view.stale) this.view.reset(text)
+    if (text.length !== this.text.length) return this.wait()
+    if (this.view.text !== text || this.view.stale) this.showWhole()
   }
 
   /** Takes an update from outside. Anyone may have sent it, so it may not be one. */
@@ -232,10 +271,17 @@ export class LiveDocument {
     }
   }
 
-  private fail() {
-    this.connection?.leave()
-    this.meet([])
-    this.on({ type: "ended", reason: "failed" })
+  /** Holds still until the session joins again with content that can be read. */
+  private wait() {
+    this.on({ type: "unreadable" })
+  }
+
+  private showWhole() {
+    try {
+      this.view.reset(this.text.toString())
+    } catch {
+      this.wait()
+    }
   }
 
   private schedule() {
@@ -247,13 +293,13 @@ export class LiveDocument {
     })
   }
 
-  /** Writes what the person changed into the shared text. */
-  private flush() {
+  /** Writes what the person changed into the shared text. A word that is still composed waits, unless it is now or never. */
+  private flush(now = false) {
+    if (this.state.composing && !now) return
     this.hearCaret?.()
     if (this.state.phase !== "open" || !this.view.stale) return
-    if (!this.state.canWrite) return this.view.restore()
-    const before = this.view.text
-    const splices = wholeCharacters(before, this.view.take())
+    if (!mayWrite(this.state)) return this.view.restore()
+    const splices = this.taken()
     if (splices.length) {
       const now = this.clock.now()
       if (now - this.typedAt > undoPause) this.history.stopCapturing()
@@ -270,6 +316,16 @@ export class LiveDocument {
     this.report()
   }
 
+  private taken(): readonly Splice[] {
+    const before = this.view.text
+    try {
+      return wholeCharacters(before, this.view.take())
+    } catch {
+      this.showWhole()
+      return []
+    }
+  }
+
   private show(updates: readonly Uint8Array[]) {
     this.showing(() => this.doc.transact(() => updates.forEach(update => this.applied(update)), arrived))
   }
@@ -280,16 +336,25 @@ export class LiveDocument {
     change()
     const { splices } = this
     this.splices = []
-    if (splices.length) this.view.show(splices)
+    this.draw(splices)
     this.agree()
   }
 
   /** Yjs replaces the halves of a character that a change split, without telling. O(n). */
   private agree() {
     const text = this.text.toString()
-    if (text.length !== this.text.length) return this.fail()
+    if (text.length !== this.text.length) return this.wait()
     const rest = differing(this.view.text, text)
-    if (rest) this.view.show([rest])
+    if (rest) this.draw([rest])
+  }
+
+  private draw(splices: readonly Splice[]) {
+    if (!splices.length) return
+    try {
+      this.view.show(splices)
+    } catch {
+      this.showWhole()
+    }
   }
 
   private replay(change: () => { meta: Map<unknown, unknown> } | null) {
@@ -313,7 +378,7 @@ export class LiveDocument {
   /** Tells the others where the person stands, at most ten times a second. */
   private tell() {
     this.settled = this.standing()
-    if (this.stopPresence || this.state.phase !== "open") return
+    if (this.stopPresence || !this.connection || this.state.phase !== "open") return
     const wait = this.toldAt + presenceEvery - this.clock.now()
     if (wait > 0) {
       this.stopPresence = this.clock.after(wait, () => {
@@ -322,11 +387,12 @@ export class LiveDocument {
       })
       return
     }
-    const at = this.state.canWrite ? this.settled : null
-    if (sameBytes(at, this.told)) return
+    const at = mayWrite(this.state) ? this.settled : null
+    if (sameBytes(at, this.told) && !this.tellAgain) return
+    this.tellAgain = false
     this.told = at
     this.toldAt = this.clock.now()
-    this.connection?.presence(at)
+    this.connection.presence(at)
   }
 }
 
@@ -349,8 +415,11 @@ function splicesOf(delta: Y.YTextEvent["delta"]): Splice[] {
   return splices
 }
 
-function sameWho(left: DocPerson, right: DocPerson) {
-  return left.key === right.key && left.id === right.id && left.name === right.name && left.kind === right.kind && !left.at === !right.at
+/** Tells a screen what it may know of the state. */
+export const liveStatus = (state: LiveState): LiveStatus => ({ phase: state.phase, status: state.status, canWrite: mayWrite(state), ended: state.ended })
+
+function sameWho(left: LivePerson, right: LivePerson) {
+  return left.color === right.color && left.key === right.key && left.id === right.id && left.name === right.name && left.kind === right.kind && !left.at === !right.at
 }
 
 function sameBytes(left: Uint8Array | null, right: Uint8Array | null) {

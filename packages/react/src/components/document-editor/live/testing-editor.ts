@@ -41,6 +41,7 @@ export const sampleDocuments = [
   "one line",
   "\n\n  Indented start\n\n\n\nmany blanks\n\n\n",
   "- a\n\n  ```js\n  x\n  y\n  ```\n\n  | h | i |\n  | - | - |\n  | c |  |\n- b\n\n  second\n\n1. ```\n   z\n   ```\n2. - deep\n3. > said\n",
+  "[![badge](https://a.b/c.svg)](https://a.b) and [text ![pic](https://a.b/d.png) more](https://a.b)\n\n1. one\n1. two\n\n   more\n7. three\n\n    code after a list\n\ntext\n",
   "Windows\r\nlines\r\n\r\n- a\r\n- b\r\n",
 ]
 

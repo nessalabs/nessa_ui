@@ -4,7 +4,7 @@ import * as Y from "yjs"
 import { LiveDocument, type LiveClock } from "./live-document"
 import type { DocConnection, DocPerson, DocSessionListener } from "./session"
 import { chance, headlessEditor, randomEdit, sampleDocuments, seeds } from "./testing-editor"
-import { MemoryRoom } from "./memory-session"
+import { MemoryRoom, MemoryWriter } from "./memory-session"
 
 /** Time that stands still until a test moves it. */
 function handClock() {
@@ -206,6 +206,24 @@ test("LIVE-EDIT-012 nothing from others is shown while a word is being composed"
   assert.equal(live.markdown, "Oh! Helloにほん world\n")
 })
 
+test("LIVE-EDIT-012 nothing is written or taken back while a word is being composed, and losing access ends it", () => {
+  const { listener, live, pass, elsewhere, type, sent, state } = alone()
+  type("X", 5)
+  pass(1_000)
+  live.composing(true)
+  type("に")
+  live.undo()
+  listener.joined({ writer: 3_000, canWrite: true, startOver: false, update: state() })
+  assert.equal(live.markdown, "HelloX world\n")
+  pass(1_000)
+  assert.equal(sent.length, 1)
+  listener.access(false)
+  assert.equal(sent.length, 2)
+  listener.changed(elsewhere(0, "Oh! "))
+  pass(20)
+  assert.equal(live.markdown, "Oh! HelloXに world\n")
+})
+
 test("LIVE-EDIT-013 someone who may not write changes nothing and has no caret for others", () => {
   const { listener, live, pass, type, sent, told, editor } = alone()
   editor.tf.select(live.view.pointAt(3)!)
@@ -223,6 +241,26 @@ test("LIVE-EDIT-013 someone who may not write changes nothing and has no caret f
   assert.equal(live.status.canWrite, false)
 })
 
+test("LIVE-EDIT-013 a document its host shows for reading has no caret for others and no undo", () => {
+  const { live, pass, type, sent, told, listener } = alone()
+  type("X", 5)
+  pass(200)
+  live.readOnly(true)
+  assert.equal(live.status.canWrite, false)
+  assert.equal(sent.length, 1)
+  assert.equal(told.at(-1), null)
+  listener.access(true)
+  live.undo()
+  type("no", 3)
+  pass(200)
+  assert.equal(sent.length, 1)
+  assert.equal(live.markdown, "HelloX world\n")
+  live.readOnly(false)
+  assert.equal(live.status.canWrite, true)
+  live.undo()
+  assert.equal(live.markdown, "Hello world\n")
+})
+
 test("LIVE-EDIT-014 a caret is told at most ten times a second, and the last one always", () => {
   const { live, editor, pass, told } = alone()
   for (let at = 0; at <= 10; at++) {
@@ -236,6 +274,42 @@ test("LIVE-EDIT-014 a caret is told at most ten times a second, and the last one
   mine.listener.people([{ ...person("a"), at: other }])
   assert.equal(mine.live.carets().length, 1)
   assert.equal(mine.live.view.placeOf(mine.live.carets()[0].head), 10)
+})
+
+test("LIVE-EDIT-014 a caret is told again after joining again", () => {
+  const { live, editor, pass, told, listener, state } = alone()
+  editor.tf.select(live.view.pointAt(3)!)
+  live.changed()
+  pass(200)
+  assert.equal(told.length, 1)
+  listener.joined({ writer: 3_000, canWrite: true, startOver: false, update: state() })
+  pass(200)
+  assert.deepEqual(told, [told[0], told[0]])
+  editor.tf.deselect()
+  listener.joined({ writer: 4_000, canWrite: true, startOver: true, update: state() })
+  pass(200)
+  assert.deepEqual(told.slice(2), [null])
+})
+
+test("LIVE-EDIT-015 content that can't be read waits, unchanged, until the document starts over", () => {
+  const { live, listener, type, sent, other, state, pass, left } = alone()
+  const before = Y.encodeStateVector(other)
+  other.getText("markdown").insertEmbed(3, { picture: 1 })
+  listener.changed(Y.encodeStateAsUpdate(other, before))
+  pass(20)
+  assert.deepEqual([live.status.phase, live.status.canWrite, left(), listener.have()], ["joining", false, 0, undefined])
+  assert.equal(live.markdown, "Hello world\n")
+  type("no")
+  pass(200)
+  assert.equal(sent.length, 0)
+  listener.joined({ writer: 3_000, canWrite: true, startOver: false, update: state() })
+  assert.equal(live.status.phase, "joining")
+  const fresh = new Y.Doc()
+  fresh.getText("markdown").insert(0, "Repaired\n")
+  listener.joined({ writer: 4_000, canWrite: true, startOver: true, update: Y.encodeStateAsUpdate(fresh) })
+  type("!", 8)
+  assert.equal(live.markdown, "Repaired!\n")
+  assert.deepEqual([live.status.phase, sent.length], ["open", 1])
 })
 
 test("LIVE-EDIT-015 bytes that are no update or no caret do no harm", () => {
@@ -267,7 +341,42 @@ test("LIVE-EDIT-016 the text leaves the screen when the person may no longer see
     pass(1_000)
     listener.changed(new Uint8Array([1]))
     assert.equal(sent.length, 0)
+    assert.equal(live.markdown, "Hello world\n")
   }
+})
+
+test("LIVE-EDIT-016 what was typed last is handed over when the session ends", () => {
+  const { live, listener, type, sent } = alone()
+  type("X", 0)
+  listener.ended("no_access")
+  assert.equal(sent.length, 1)
+  assert.equal(live.markdown, "XHello world\n")
+})
+
+test("LIVE-EDIT-017 a text is reported as new only when it is another than the one that was given", () => {
+  const time = handClock()
+  const room = new MemoryRoom("Hello\n", run => run())
+  const live = new LiveDocument({ editor: headlessEditor(), clock: time.clock, markdown: "Hello\n" })
+  const session = room.session(person("a"))
+  live.join(session)
+  assert.equal(live.edition, 0)
+  const other = new MemoryWriter(room.session(person("b")))
+  other.type("Hello", " you")
+  time.pass(20)
+  assert.equal(live.edition, 1)
+  session.end("deleted")
+  assert.deepEqual([live.edition, live.markdown], [1, "Hello you\n"])
+})
+
+test("LIVE-EDIT-011 a change that stands alone is taken back alone", () => {
+  const { live, editor, type } = alone()
+  type("X", 5)
+  live.alone(() => { editor.tf.insertText("Y"); live.changed() })
+  type("Z")
+  assert.equal(live.markdown, "HelloXYZ world\n")
+  live.undo()
+  live.undo()
+  assert.equal(live.markdown, "HelloX world\n")
 })
 
 test("LIVE-EDIT-017 leaving hands over what was just typed, once, and reports nothing after", () => {

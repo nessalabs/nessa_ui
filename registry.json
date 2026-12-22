@@ -4283,6 +4283,11 @@
           "target": "components/ui/document-editor/remark.ts"
         },
         {
+          "path": "packages/react/src/components/document-editor/image-source.ts",
+          "type": "registry:ui",
+          "target": "components/ui/document-editor/image-source.ts"
+        },
+        {
           "path": "packages/react/src/components/document-editor/tool-button.tsx",
           "type": "registry:ui",
           "target": "components/ui/document-editor/tool-button.tsx"

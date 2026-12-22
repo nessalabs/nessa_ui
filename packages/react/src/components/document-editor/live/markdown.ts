@@ -11,11 +11,13 @@ export interface MarkdownNode {
   [key: string]: unknown
 }
 
-/** One top-level Markdown block: where it is written and what it shows. */
+/** One top-level Markdown block, or one item of a top-level list: where it is written and what it shows. */
 export interface Block {
   start: number
   end: number
-  readonly nodes: TElement[]
+  nodes: TElement[]
+  /** Whether it is an item of the same list as the block before it. */
+  follows: boolean
   readonly definitions: string
   /** How many blank paragraphs the editor shows before it. The Markdown does not hold them. */
   blanks: number
@@ -33,12 +35,50 @@ function remarkAsWritten(this: { data(): object }) {
   ]
 }
 
-const livePlugins = [[remarkGfm, { tablePipeAlign: false }], remarkAsWritten] as never
+/** The Markdown syntax of a live document. */
+export const livePlugins = [[remarkGfm, { tablePipeAlign: false }], remarkAsWritten] as never
 
-/** Reads Markdown with the syntax a live document shows. */
-export function readMarkdown(editor: SlateEditor, text: string): MarkdownNode {
-  return markdownToAstProcessor(editor, text, { remarkPlugins: livePlugins }) as unknown as MarkdownNode
+const deepest = 60
+const nestedLine = new RegExp(`^(?:[ \\t]*(?:>|(?:[-+*]|\\d{1,9}[.)])(?=[ \\t]))){${deepest / 2},}.*$`, "gm")
+
+const tangledLine = /^(?:[^\r\n*_~[\]]*[*_~[\]]){500,}.*$/gm
+
+/** Tells whether something is nested deeper than an editor can draw. O(n). */
+function tooDeep(node: MarkdownNode) {
+  let level: MarkdownNode[] = [node]
+  for (let depth = 0; level.length; depth++) {
+    if (depth > deepest) return true
+    level = level.flatMap(each => each.children ?? [])
+  }
+  return false
 }
+
+/** Shows a stretch as the text it is written in. */
+function asWritten(text: string, start: number, end: number): MarkdownNode {
+  const position = { start: { offset: start }, end: { offset: end } }
+  return { type: "paragraph", children: [{ type: "html", value: text.slice(start, end), position }], position }
+}
+
+/** Reads Markdown with the syntax a live document shows. Anyone may write it, so lines that would take too long to read or draw stay text. O(n). */
+export function readMarkdown(editor: SlateEditor, text: string): MarkdownNode {
+  const nested: number[] = []
+  const plain = (line: string, at: number) => { nested.push(at); return "x".repeat(line.length) }
+  const flat = text.replace(nestedLine, plain).replace(tangledLine, plain)
+  const tree = markdownToAstProcessor(editor, flat, { remarkPlugins: livePlugins }) as unknown as MarkdownNode
+  const kept = (node: MarkdownNode): MarkdownNode => {
+    const start = node.position?.start.offset ?? 0
+    const end = node.position?.end.offset ?? 0
+    if (!nested.some(at => at >= start && at < end) && !tooDeep(node)) return node
+    if (node.type === "list") return { ...node, children: node.children?.map(kept) }
+    if (node.type !== "listItem") return asWritten(text, start, end)
+    return { ...node, children: [asWritten(text, node.children?.[0]?.position?.start.offset ?? start, end)] }
+  }
+  return { ...tree, children: tree.children?.map(kept) }
+}
+
+/** Tells whether a node shows nothing at all. */
+const showsNothing = ({ type, value, children }: MarkdownNode): boolean =>
+  !value && !["image", "imageReference", "break"].includes(type) && !children?.some(child => !showsNothing(child))
 
 const lineBreak = /^<br\s*\/?>$/i
 
@@ -46,6 +86,7 @@ const lineBreak = /^<br\s*\/?>$/i
 function shown(node: MarkdownNode, source: string, shift: number): MarkdownNode {
   const from = (node.position?.start.offset ?? shift) - shift
   const to = (node.position?.end.offset ?? shift) - shift
+  if (node.type.startsWith("link") && showsNothing(node)) return { type: "html", value: source.slice(from, to) }
   if (node.type === "definition")
     return { type: "paragraph", children: [{ type: "html", value: source.slice(from, to) }] }
   if (node.type === "text") return { ...node, value: softened((node.value ?? "").replace(/\r\n/g, "\n")) }
@@ -71,11 +112,17 @@ function definitionsIn(node: MarkdownNode, source: string, shift: number): strin
 }
 
 const holders = new Set(["td", "th", "blockquote"])
+const lines = /^(?:p|h[1-6])$/
+
+/** Tells whether a block stands inside a node, however deep in links. */
+const holdsBlock = (editor: SlateEditor, node: Descendant): boolean =>
+  ElementApi.isElement(node) && (!editor.api.isInline(node) || node.children.some(child => holdsBlock(editor, child as Descendant)))
 
 /** Separates blocks such as images from the text they were written in the middle of. */
 function apart(editor: SlateEditor, element: TElement): TElement[] {
   const inline = (node: Descendant) => TextApi.isText(node) || editor.api.isInline(node)
-  if (!element.children.some(inline)) return [element]
+  const linked = (child: TElement) => element.type === "a" ? { ...child, link: element.url } : child
+  if (!element.children.some(inline)) return editor.api.isInline(element) || lines.test(element.type) ? (element.children as TElement[]).map(linked) : [element]
   const holds = holders.has(element.type)
   const parts: TElement[] = []
   let run: Descendant[] = []
@@ -85,7 +132,7 @@ function apart(editor: SlateEditor, element: TElement): TElement[] {
   }
   for (const child of element.children as Descendant[]) {
     if (inline(child)) run.push(child)
-    else { close(); parts.push(child as TElement) }
+    else { close(); parts.push(linked(child as TElement)) }
   }
   close()
   return holds ? [{ ...element, children: parts }] : parts
@@ -105,7 +152,7 @@ function tidy(editor: SlateEditor, nodes: readonly Descendant[], inline: boolean
       continue
     }
     const children = node.children as Descendant[]
-    const holdsBlocks = children.some(child => ElementApi.isElement(child) && !editor.api.isInline(child))
+    const holdsBlocks = children.some(child => holdsBlock(editor, child))
     const props = node.type === "p" ? node : Object.fromEntries(Object.entries(node).filter(([key]) => !listProps.includes(key))) as TElement
     const element = { ...props, children: tidy(editor, children.length ? children : [{ text: "" }], !holdsBlocks) }
     if (inline && !TextApi.isText(result.at(-1))) result.push({ text: "" })
@@ -116,14 +163,31 @@ function tidy(editor: SlateEditor, nodes: readonly Descendant[], inline: boolean
 }
 
 /** Turns one parsed block into editor nodes. A block the editor has no form for shows as its own text. */
-function nodesOf(editor: SlateEditor, block: MarkdownNode, definitions: readonly MarkdownNode[], source: string, shift: number): TElement[] {
+function nodesOf(editor: SlateEditor, { node, start, end, follows }: Piece, definitions: readonly MarkdownNode[], source: string, shift: number): TElement[] {
   const options = getMergedOptionsDeserialize(editor, { remarkPlugins: livePlugins })
-  const root = { type: "root", children: [...definitions, shown(block, source, shift)] }
+  const root = { type: "root", children: [...definitions, shown(node, source, shift)] }
   const nodes = mdastToSlate(root as never, options) as Descendant[]
-  const blocks = nodes.map(node => TextApi.isText(node) ? { type: "p", children: [node] } : node as TElement)
-  const written = source.slice((block.position?.start.offset ?? shift) - shift, (block.position?.end.offset ?? shift) - shift)
-  const kept = blocks.length ? blocks : [{ type: "p", children: [{ text: written, rawHtml: true }] }]
+  const blocks = nodes.map(each => TextApi.isText(each) ? { type: "p", children: [each] } : each as TElement)
+  if (follows) delete (blocks[0] as Partial<TElement> | undefined)?.listRestartPolite
+  const kept = blocks.length ? blocks : [{ type: "p", children: [{ text: source.slice(start - shift, end - shift), rawHtml: true }] }]
   return tidy(editor, kept, false) as TElement[]
+}
+
+interface Piece {
+  readonly node: MarkdownNode
+  readonly start: number
+  readonly end: number
+  readonly follows: boolean
+}
+
+/** Takes a list apart into lists of one item, so that an edit needs to read only its own item. */
+function piecesOf(node: MarkdownNode): Piece[] {
+  const placed = (each: MarkdownNode) => ({ start: each.position?.start.offset ?? 0, end: each.position?.end.offset ?? 0 })
+  if (node.type !== "list" || !node.children?.length) return [{ node, ...placed(node), follows: false }]
+  const first = typeof node.start === "number" ? node.start : 1
+  return node.children.map((item, index) => ({
+    node: { ...node, start: node.ordered ? first + index : node.start, children: [item] }, ...placed(item), follows: index > 0,
+  }))
 }
 
 export const startOfLine = (text: string, index: number) => Math.max(text.lastIndexOf("\n", index - 1), text.lastIndexOf("\r", index - 1)) + 1
@@ -140,11 +204,12 @@ export function readBlocks(editor: SlateEditor, text: string, from: number, to: 
   const shift = definitions.length
   const at = (node: MarkdownNode) => node.position?.start.offset ?? 0
   const known = parsed.filter(node => at(node) < shift)
-  return parsed.filter(node => at(node) >= shift).map(node => ({
-    start: from + at(node) - shift,
-    end: from + (node.position?.end.offset ?? 0) - shift,
-    nodes: nodesOf(editor, node, known, source, shift),
-    definitions: source.includes("]:") ? definitionsIn(node, source, shift) : "",
+  return parsed.filter(node => at(node) >= shift).flatMap(piecesOf).map(piece => ({
+    start: from + piece.start - shift,
+    end: from + piece.end - shift,
+    nodes: nodesOf(editor, piece, known, source, shift),
+    follows: piece.follows,
+    definitions: source.includes("]:") ? definitionsIn(piece.node, source, shift) : "",
     blanks: 0,
   }))
 }
@@ -181,6 +246,7 @@ const almostMarker = /^((?:[ \t>]|[-*+] |\d+[.)] )*)(\d+(?=[.)]\uFDD0)|(?=(?:[-+
 function prepared(editor: SlateEditor, node: Descendant, inCell: boolean): Descendant {
   if (TextApi.isText(node)) return node.code || node.rawHtml ? node : { ...node, text: node.text.replace(/\\(?=.?$)/u, backslash) }
   if (node.type === "code_block") return node
+  if (node.type === "img" && node.link) return { type: "p", children: [{ type: "a", url: node.link, children: [{ ...node, link: undefined }] }] }
   if (inCell && !editor.api.isInline(node) && node.type !== "img") node = { type: "p", children: node.children }
   const cell = inCell || node.type === "td" || node.type === "th"
   const children = node.children as Descendant[]

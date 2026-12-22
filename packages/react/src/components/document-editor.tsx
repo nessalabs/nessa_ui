@@ -25,24 +25,13 @@ import { cn } from "@/lib/utils"
 import { MermaidDiagram } from "./mermaid-diagram"
 import { DocumentTableActions, documentTablePlugins, type DocumentTableAction } from "./document-editor/table"
 import { DocumentToolButton } from "./document-editor/tool-button"
+import { safeImageSource } from "./document-editor/image-source"
 import { MAX_SPREADSHEET_CELLS, spreadsheetFragment } from "./document-editor/clipboard"
 import { documentRemarkPlugins } from "./document-editor/remark"
 import { shownToSource, sourceMapping, sourceToShown, type SourceMapping, type SourceNode, type SourceSpan } from "./document-editor/source-map"
 
 /** Returns a fresh editable insertion block. */
 const emptyParagraph = () => ({ type: "p", children: [{ text: "" }] })
-
-/** Returns an embeddable raster image or ordinary relative/HTTP URL. */
-function safeImageSource(value: unknown, encryptedOnly = false) {
-  if (typeof value !== "string") return undefined
-  if (/^data:image\/(?:png|jpeg|gif|webp|avif|bmp);base64,[a-z\d+/=]+$/i.test(value)) return value
-  try {
-    const url = new URL(value, "https://nessa.invalid/")
-    return url.protocol === "https:" || !encryptedOnly && url.protocol === "http:" ? value : undefined
-  } catch {
-    return undefined
-  }
-}
 
 /** Displays a block image and its edit-only removal control. */
 function DocumentImage(props: PlateElementProps) {
@@ -225,14 +214,16 @@ const documentList = ListPlugin.configure({
   render: { belowNodes: ({ element }) => element.listStyleType ? props => <DocumentList {...props} /> : undefined },
 })
 
-const plugins = [
+/** Lists what the editor can show, for one Markdown syntax. */
+export const pluginsWith = (remarkPlugins: typeof documentRemarkPlugins) => [
   CodeBlockPlugin.withComponent(DocumentCode), CodeLinePlugin,
   ParagraphPlugin.withComponent(DocumentParagraph), IndentPlugin, documentList, LinkPlugin.withComponent(DocumentLink),
   H1Plugin.withComponent(DocumentTitle), H2Plugin, H3Plugin, H4Plugin, H5Plugin, H6Plugin, BlockquotePlugin, BoldPlugin, ItalicPlugin, StrikethroughPlugin, CodePlugin.withComponent(DocumentInlineCode),
   createPlatePlugin({ key: "img", node: { isElement: true, isVoid: true, component: DocumentImage } }),
-  toPlatePlugin(MarkdownPlugin).configure({ options: { remarkPlugins: documentRemarkPlugins } }),
+  toPlatePlugin(MarkdownPlugin).configure({ options: { remarkPlugins } }),
   ...documentTablePlugins,
 ]
+const plugins = pluginsWith(documentRemarkPlugins)
 
 export interface DocumentEditorHandle {
   /** Returns the current document as Markdown. */
@@ -273,14 +264,23 @@ export interface DocumentEditorProps {
 
 type DocumentPoint = { path: number[]; offset: number }
 
+export interface DocumentBindingListener {
+  pictureLeftOut(): void
+  markdownChanged(): void
+}
+
 /** A document that is kept somewhere else and shown by this editor. */
 export interface DocumentBinding {
-  /** Follows an editor until the returned function is called. It also takes over undo, and says when a picture was left out. */
-  open(editor: PlateEditor, onPictureLeftOut: () => void): () => void
+  /** The Markdown syntax it is written in. */
+  readonly remarkPlugins: typeof documentRemarkPlugins
+  /** Reads what is shown until it is opened. */
+  read(editor: PlateEditor, markdown: string): PlateEditor["children"]
+  /** Follows an editor until the returned function is called. It also takes over undo. */
+  open(editor: PlateEditor, listener: DocumentBindingListener): () => void
+  /** The latest text, also once it is closed. */
   readonly markdown: string
   /** Tells that the text or the selection changed. */
   changed(): void
-  composing(composing: boolean): void
   /** Runs just before the text is drawn again. */
   redrawing(): void
   spanOf(start: DocumentPoint, end: DocumentPoint): SourceSpan | undefined
@@ -319,9 +319,9 @@ export function DocumentSurface({
   const [initialMarkdown, setInitialMarkdown] = React.useState(defaultMarkdown)
   const [revision, setRevision] = React.useState(0)
   const editor = usePlateEditor({
-    plugins,
+    plugins: binding ? pluginsWith(binding.remarkPlugins) : plugins,
     value: editor => {
-      const value = deserializeMd(editor, initialMarkdown)
+      const value = binding ? binding.read(editor, initialMarkdown) : deserializeMd(editor, initialMarkdown)
       return value.length ? value : [emptyParagraph()]
     },
   }, [revision])
@@ -329,7 +329,6 @@ export function DocumentSurface({
   const sourceMap = React.useRef<{ value: PlateEditor["children"]; map?: SourceMapping }>(undefined)
   const [pasteNotice, setPasteNotice] = React.useState("")
   const leavePictureOut = React.useCallback(() => setPasteNotice("Pictures can't be added here yet."), [])
-  React.useEffect(() => binding?.open(editor, leavePictureOut), [binding, editor, leavePictureOut])
   const [panel, setPanel] = React.useState<"text" | "table">()
   const [link, setLink] = React.useState<{ url: string; editing: boolean; selection: PlateEditor["selection"] }>()
   const [rows, setRows] = React.useState(3)
@@ -361,10 +360,13 @@ export function DocumentSurface({
   }
 
   function queueMarkdownChange() {
-    if (binding && markdownTimer.current !== undefined) return
     clearTimeout(markdownTimer.current)
     markdownTimer.current = setTimeout(flushMarkdown, 250)
   }
+  React.useEffect(() => binding?.open(editor, {
+    pictureLeftOut: leavePictureOut,
+    markdownChanged: () => { if (markdownCallback.current) markdownTimer.current ??= setTimeout(flushMarkdown, 250) },
+  }), [binding, editor, flushMarkdown, leavePictureOut])
   const instance = React.useId()
   const shared = !!binding
   const slots = React.useMemo(() => ({ afterTitle, renderCodeBlock, shared }), [afterTitle, renderCodeBlock, shared])
@@ -493,10 +495,8 @@ export function DocumentSurface({
     setPanel(undefined)
   }
 
-  return <DocumentSlots.Provider value={slots}><DocumentTableActions.Provider value={getTableActions}><Plate editor={editor} readOnly={readOnly} onChange={binding && (() => binding.changed())} onValueChange={onMarkdownChange ? queueMarkdownChange : undefined}>
+  return <DocumentSlots.Provider value={slots}><DocumentTableActions.Provider value={getTableActions}><Plate editor={editor} readOnly={readOnly} onChange={binding && (() => binding.changed())} onValueChange={onMarkdownChange && !binding ? queueMarkdownChange : undefined}>
     <section className={cn("nessa-document-editor", className)}
-      onCompositionStartCapture={binding && (() => binding.composing(true))}
-      onCompositionEndCapture={binding && (() => binding.composing(false))}
       onClickCapture={event => {
         const href = editorLink(event.target)
         if (!onOpenLink || !href || event.button !== 0 || !readOnly && !event.metaKey && !event.ctrlKey) return

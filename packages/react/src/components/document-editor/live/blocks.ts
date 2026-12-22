@@ -1,4 +1,4 @@
-import type { SlateEditor } from "platejs"
+import type { SlateEditor, TElement } from "platejs"
 import { definitionsOf, endOfLine, readBlocks, readDocument, startOfLine, type Block } from "./markdown"
 import type { Splice } from "./splices"
 
@@ -11,7 +11,7 @@ export interface Reread {
 
 /**
  * Reads again only the blocks that a splice can have changed, and moves the rest.
- * Reading starts at the blank line before the block before the splice, and stops at a block that reads as it did.
+ * Reading starts after a blank line or at a list item before the splice, and stops at a block that reads as it did.
  * O(b + r) for b blocks and a stretch of r characters, and O(n) once a link definition changes.
  */
 export function reread(editor: SlateEditor, blocks: Block[], text: string, splice: Splice): Reread {
@@ -22,7 +22,8 @@ export function reread(editor: SlateEditor, blocks: Block[], text: string, splic
   let last = first
   while (last < blocks.length && blocks[last].start <= at + remove) last++
   let from = Math.max(0, first - 1)
-  while (from > 0 && from < blocks.length && touches(text, blocks[from - 1].end, blocks[from].start)) from--
+  while (from > 0 && from < blocks.length && (staysOpen(text, blocks[from - 1]) || staysOpen(text, blocks[from]) ||
+    !blocks[from].follows && touches(text, blocks[from - 1].end, blocks[from].start))) from--
   const start = from < blocks.length && blocks[from].start < at ? startOfLine(text, blocks[from].start) : 0
   const definitions = definitionsOf(blocks)
 
@@ -31,8 +32,9 @@ export function reread(editor: SlateEditor, blocks: Block[], text: string, splic
     const anchor = blocks[stop]
     const added = readBlocks(editor, text, start, anchor ? endOfLine(text, anchor.end + moved) : text.length, definitions)
     const again = added.at(-1)
-    const anchored = anchor && again && again.start === anchor.start + moved && again.end === anchor.end + moved &&
-      JSON.stringify(again.nodes) === JSON.stringify(anchor.nodes)
+    if (added.length && start) added[0].follows = blocks[from].follows
+    const anchored = anchor && again && again.follows === anchor.follows && again.start === anchor.start + moved && again.end === anchor.end + moved &&
+      sameNodes(again, anchor) && !staysOpen(text, again)
     if (anchor && !anchored) continue
     const kept = anchored ? added.slice(0, -1) : added
     const removed = Math.min(stop, blocks.length) - from
@@ -48,11 +50,39 @@ export function reread(editor: SlateEditor, blocks: Block[], text: string, splic
       blocks[index].start += moved
       blocks[index].end += moved
     }
+    numberItems(blocks, from, from + kept.length)
     return { from, removed, added: kept }
   }
 }
 
+/** Tells whether two blocks show the same, whatever number a list gives them. */
+function sameNodes(left: Block, right: Block) {
+  const unnumbered = ({ follows, nodes: [first, ...rest] }: Block) => JSON.stringify(follows && first ? [{ ...first, listStart: undefined }, ...rest] : [first, ...rest])
+  return unnumbered(left) === unnumbered(right)
+}
+
+/** Tells whether a block ends in indented code, after which the parser reads the next line differently, blank line or not. */
+function staysOpen(text: string, { nodes, start, end }: Block) {
+  return nodes.at(-1)?.type === "code_block" && !/(?:```|~~~)[ \t]*$/.test(text.slice(Math.max(start, end - 100), end))
+}
+
 /** Tells whether no blank line stands between two blocks. The text before a splice has not moved. */
-function touches(text: string, end: number, start: number) {
+export function touches(text: string, end: number, start: number) {
   return !/\n[ \t]*\r?\n|\r[ \t]*\r/.test(text.slice(end, start))
+}
+
+/** Numbers the items of an ordered list from `from` on, until one after `to` already has its number. */
+function numberItems(blocks: readonly Block[], from: number, to: number) {
+  for (let index = Math.max(1, from); index < blocks.length; index++) {
+    const block = blocks[index]
+    const before = blocks[index - 1].nodes[0]?.listStart
+    if (block.follows && typeof before === "number") {
+      const { listRestartPolite, ...item } = block.nodes[0]
+      if (listRestartPolite !== undefined || item.listStart !== before + 1) {
+        block.nodes = [{ ...item, listStart: before + 1 } as TElement, ...block.nodes.slice(1)]
+        continue
+      }
+    }
+    if (index > to) return
+  }
 }

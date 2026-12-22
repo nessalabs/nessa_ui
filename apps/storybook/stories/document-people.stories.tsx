@@ -1,16 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { DocumentPeople, type DocPerson } from "@nessalabs/ui"
+import { DocumentPeople, type LivePerson } from "@nessalabs/ui"
 import { expect, fn, userEvent, waitFor, within } from "storybook/test"
 import { storyDocumentation } from "./story-documentation"
 
 const here = new Uint8Array([1])
-const people: DocPerson[] = [
-  { key: "maya-1", id: "maya", name: "Maya", kind: "person", at: here },
-  { key: "maya-2", id: "maya", name: "Maya", kind: "person" },
-  { key: "tom-1", id: "tom", name: "Tom", kind: "person" },
-  { key: "scout-1", id: "scout", name: "Scout", kind: "agent", at: here },
-  { key: "ines-1", id: "ines", name: "Inês Albuquerque de Vasconcelos", kind: "person" },
-  { key: "ada-1", id: "ada", name: "Ada", kind: "person" },
+const people: LivePerson[] = [
+  { key: "maya-1", id: "maya", name: "Maya", kind: "person", color: 1, at: here },
+  { key: "maya-2", id: "maya", name: "Maya", kind: "person", color: 1 },
+  { key: "tom-1", id: "tom", name: "Tom", kind: "person", color: 2 },
+  { key: "scout-1", id: "scout", name: "Scout", kind: "agent", color: 3, at: here },
+  { key: "ines-1", id: "ines", name: "Inês Albuquerque de Vasconcelos", kind: "person", color: 4 },
+  { key: "ada-1", id: "ada", name: "Ada", kind: "person", color: 5 },
 ]
 
 const meta = {
@@ -49,8 +49,8 @@ const long = "Bartholomew-Maximilian-Featherstonehaugh-Cholmondeley-Warner"
 
 export const ManyPeople: Story = {
   args: {
-    people: Array.from({ length: 140 }, (_, index): DocPerson => ({
-      key: `${index}`, id: `${index}`, kind: index % 9 ? "person" : "agent", at: index % 2 ? here : undefined,
+    people: Array.from({ length: 140 }, (_, index): LivePerson => ({
+      key: `${index}`, id: `${index}`, kind: index % 9 ? "person" : "agent", at: index % 2 ? here : undefined, color: index % 8 + 1,
       name: [long, "Z", "美咲 田中", "محمد الأمين", "🦊 Fox"][index % 5],
     })),
   },
