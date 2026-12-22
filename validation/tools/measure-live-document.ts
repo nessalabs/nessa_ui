@@ -10,32 +10,7 @@
  * that Playwright did not install, and PROFILE=1 to list the slowest functions.
  */
 
-import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { createRequire } from "node:module"
-import { tmpdir } from "node:os"
-import path from "node:path"
-import { fileURLToPath, pathToFileURL } from "node:url"
-
-import { build } from "esbuild"
-
-const here = path.dirname(fileURLToPath(import.meta.url))
-const react = path.join(here, "../../packages/react")
-const { chromium } = createRequire(path.join(here, "../../apps/storybook/package.json"))("playwright") as { chromium: Chromium }
-
-/** The slice of Playwright this script drives. */
-interface Chromium {
-  launch(options: { executablePath?: string }): Promise<{ newPage(options: object): Promise<Page>; close(): Promise<void> }>
-}
-interface Page {
-  context(): { newCDPSession(page: Page): Promise<{ send(method: string, options?: object): Promise<unknown> }> }
-  goto(url: string): Promise<unknown>
-  waitForSelector(selector: string): Promise<unknown>
-  waitForTimeout(milliseconds: number): Promise<void>
-  getByText(text: string): { first(): { click(): Promise<void> } }
-  keyboard: { press(key: string): Promise<void> }
-  evaluate(expression: string): Promise<unknown>
-}
+import { withLiveDocument } from "./live-document-browser"
 
 const KEYS = 100
 const BUDGET = 1000 / 60
@@ -46,21 +21,7 @@ interface Profile {
   timeDeltas: number[]
 }
 
-const folder = mkdtempSync(path.join(tmpdir(), "live-document-"))
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-try {
-  await build({
-    entryPoints: [path.join(here, "live-document-page.tsx")], outfile: path.join(folder, "page.js"),
-    bundle: true, format: "esm", jsx: "automatic", minify: !process.env.PROFILE, logLevel: "error",
-    alias: { "@": path.join(react, "src") }, nodePaths: [path.join(react, "node_modules")],
-    define: { "process.env.NODE_ENV": '"production"' },
-  })
-  execFileSync("pnpm", ["exec", "tailwindcss", "-i", "./src/styles.css", "-o", path.join(folder, "page.css"), "--minify"], { cwd: react, stdio: "ignore" })
-  const script = readFileSync(path.join(folder, "page.js"), "utf8").replaceAll("</script", "<\\/script")
-  writeFileSync(path.join(folder, "index.html"), `<!doctype html><link rel="stylesheet" href="page.css"><body data-nessa-root><div id="root"></div><script type="module">${script}</script>`)
-
-  const page = await browser.newPage({ viewport: { width: 900, height: 800 } })
-  await page.goto(pathToFileURL(path.join(folder, "index.html")).href)
+await withLiveDocument("live-document-page.tsx", async page => {
   await page.waitForSelector("[contenteditable=true]")
   await page.waitForTimeout(500)
   await page.getByText("Section 2 line 2").first().click()
@@ -92,10 +53,7 @@ try {
   const same = await page.evaluate("window.__same()")
   if (!same) process.stdout.write("the editor and the room hold different text\n")
   if (late || !same) process.exitCode = 1
-} finally {
-  await browser.close()
-  rmSync(folder, { recursive: true })
-}
+}, { minify: !process.env.PROFILE })
 
 async function work(cdp: { send(method: string): Promise<unknown> }) {
   const { metrics } = await cdp.send("Performance.getMetrics") as { metrics: { name: string; value: number }[] }

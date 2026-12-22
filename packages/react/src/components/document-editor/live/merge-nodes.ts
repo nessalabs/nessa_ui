@@ -1,4 +1,4 @@
-import { ElementApi, TextApi, type Descendant, type SlateEditor, type TElement } from "platejs"
+import { TextApi, type Descendant, type SlateEditor, type TElement } from "platejs"
 import { differing } from "./splices"
 
 const derived = new Set(["id", "listStart"])
@@ -45,13 +45,11 @@ function sameKind(left: Descendant, right: Descendant) {
 }
 
 /**
- * Changes the nodes at `parent[index…]` from what `before` showed to what `after` shows, one small operation at a time.
- * Nodes that are equal in `before` and `after` are left as the person has them.
+ * Changes the nodes at `parent[index…]` from what is `held` to what `after` shows, one small operation at a time.
  * O(n) in the nodes, and O(a·b) for a run of a changed nodes that became b.
  */
-export function mergeNodes(editor: SlateEditor, parent: number[], index: number, held: readonly Descendant[], before: readonly Descendant[], after: readonly Descendant[]) {
-  const base = before.length === held.length ? before : held
-  const matched = pairs(base.map(keyOf), after.map(keyOf))
+export function mergeNodes(editor: SlateEditor, parent: number[], index: number, held: readonly Descendant[], after: readonly Descendant[]) {
+  const matched = pairs(held.map(keyOf), after.map(keyOf))
   let at = index
   let left = 0
   let right = 0
@@ -59,7 +57,7 @@ export function mergeNodes(editor: SlateEditor, parent: number[], index: number,
     while (left < toLeft || right < toRight) {
       const path = [...parent, at]
       if (left < toLeft && right < toRight && sameKind(held[left], after[right])) {
-        update(editor, path, held[left], base[left], after[right])
+        update(editor, path, held[left], after[right])
         left++
         right++
         at++
@@ -80,7 +78,7 @@ export function mergeNodes(editor: SlateEditor, parent: number[], index: number,
   change(held.length, after.length)
 }
 
-function update(editor: SlateEditor, path: number[], held: Descendant, before: Descendant, after: Descendant) {
+function update(editor: SlateEditor, path: number[], held: Descendant, after: Descendant) {
   if (TextApi.isText(held) || TextApi.isText(after)) {
     if (!TextApi.isText(held) || !TextApi.isText(after)) return
     const splice = differing(held.text, after.text)
@@ -99,6 +97,5 @@ function update(editor: SlateEditor, path: number[], held: Descendant, before: D
     if (key in next) newProperties[key] = next[key]
   }
   if (Object.keys(properties).length || Object.keys(newProperties).length) editor.tf.apply({ type: "set_node", path, properties, newProperties })
-  const base = ElementApi.isElement(before) && before.type === held.type ? before.children : held.children
-  mergeNodes(editor, path, 0, held.children as Descendant[], base as Descendant[], (after as TElement).children as Descendant[])
+  mergeNodes(editor, path, 0, held.children as Descendant[], (after as TElement).children as Descendant[])
 }

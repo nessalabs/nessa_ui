@@ -1,5 +1,5 @@
 import { TextApi, type Descendant, type SlateEditor, type TElement, type TText } from "platejs"
-import { habitsOf, isBlank, readBlocks, wordsOf, writeMarkdown, type Habits } from "./markdown"
+import { habitsOf, isBlank, readBlocks, spanning, wordsOf, writeMarkdown, type Block, type Habits, type Spelling } from "./markdown"
 import { keyOf } from "./merge-nodes"
 import { ontoSource, spliced, splicesBetween, type Splice } from "./splices"
 
@@ -13,6 +13,38 @@ interface Shape {
   readonly begins: unknown
 }
 
+/**
+ * Gives spaces and line breaks the marks that the words on both sides share. Nobody sees whether a space is bold,
+ * and Markdown can't always say it, so two lines that differ in nothing else are the same. Code holds no line break. O(n).
+ */
+export function plainSpaces(node: Descendant): Descendant {
+  if (TextApi.isText(node) || node.type === "code_block") return node
+  const children = node.children as Descendant[]
+  if (!children.every(child => TextApi.isText(child) || child.type === "a")) return { ...node, children: children.map(plainSpaces) } as TElement
+  const pieces: { readonly node: TText; readonly marks: ReadonlySet<string> | undefined }[] = []
+  const split = (texts: readonly Descendant[]) => texts.forEach(text => {
+    if (!TextApi.isText(text)) return split(text.children as Descendant[])
+    for (const part of text.rawHtml ? [text.text] : text.text.split(text.code ? /(\n)/ : /^(\s+)|(\s+)$/)) if (part) pieces.push({ node: { ...text, text: part }, marks: text.rawHtml || text.code && part !== "\n" || part.trim() ? new Set(spanning.filter(mark => mark !== "code" && text[mark])) : undefined })
+  })
+  split(children)
+  const around = (from: number, step: number) => {
+    for (let index = from + step; pieces[index]; index += step) if (pieces[index].marks) return pieces[index].marks!
+    return new Set<string>()
+  }
+  let next = 0
+  const rebuilt = (texts: readonly Descendant[]): Descendant[] => joined(texts.flatMap((text): Descendant[] => {
+    if (!TextApi.isText(text)) return [{ ...text, children: rebuilt(text.children as Descendant[]) } as TElement]
+    const parts: Descendant[] = []
+    for (let left = text.text.length; left > 0; left -= pieces[next++].node.text.length) {
+      const { node: part, marks } = pieces[next]
+      const [before, after] = marks ? [] : [around(next, -1), around(next, 1)]
+      parts.push(marks ? part : { ...Object.fromEntries(Object.entries(part).filter(([key]) => !spanning.includes(key as never))), ...Object.fromEntries([...before!].filter(mark => after!.has(mark)).map(mark => [mark, true])), text: part.text })
+    }
+    return parts.length ? parts : [{ text: "" }]
+  }))
+  return { ...node, children: rebuilt(children) } as TElement
+}
+
 /** Describes what a person sees of each block. Further numbers are left out, since a list works them out. */
 export function shapesOf(nodes: readonly Descendant[]): Shape[] {
   const shown = nodes.filter(node => !isBlank(node)) as TElement[]
@@ -20,7 +52,7 @@ export function shapesOf(nodes: readonly Descendant[]): Shape[] {
     const { type, listStyleType, checked, indent } = node
     const above = shown[index - 1]
     const nested = listStyleType === "decimal" && Number(indent) > 1 && (!above?.indent || above.indent < indent!)
-    return { key: keyOf({ ...node, listRestartPolite: undefined, checked: listStyleType === "todo" ? !!checked : undefined }), kind: [type, listStyleType, listStyleType === "todo" && !!checked].join(), indent, words: wordsOf([node]), begins: nested ? node.listStart ?? 1 : undefined }
+    return { key: keyOf({ ...plainSpaces(node), listRestartPolite: undefined, checked: listStyleType === "todo" ? !!checked : undefined }), kind: [type, listStyleType, listStyleType === "todo" && !!checked].join(), indent, words: wordsOf([node]), begins: nested ? node.listStart ?? 1 : undefined }
   })
 }
 
@@ -68,7 +100,7 @@ export function distance(left: readonly Shape[], right: readonly Shape[]) {
   return above.at(-1) ?? ours.length * otherLetters
 }
 
-/** Hangs items and paragraphs right under the item they belong to, as Markdown can write them. A paragraph under none stands by itself. O(n · d) at depth d. */
+/** Hangs items and paragraphs right under the item they belong to, as Markdown can write them. A paragraph under none stands by itself, and one without words ends the list above it. O(n · d) at depth d. */
 export function hung(nodes: readonly Descendant[]): Descendant[] {
   const indentOf = (node: TElement) => typeof node.indent === "number" ? node.indent : 0
   let open: { was: number; is: number }[] = []
@@ -84,7 +116,8 @@ export function hung(nodes: readonly Descendant[]): Descendant[] {
     const under = parents.at(-1)
     const is = element.listStyleType || under ? (under?.is ?? 0) + 1 : undefined
     if (element.listStyleType) open = [...parents, { was: indent, is: is! }]
-    else if (!under && !isBlank(node)) open = []
+    else if (under) open = parents
+    else open = []
     return is === element.indent ? element : { ...element, indent: is }
   })
 }
@@ -173,40 +206,12 @@ const withoutStart = (nodes: readonly Descendant[]) => nodes.map(node => {
   return rest as TElement
 })
 
-const lettersOf = (nodes: readonly Descendant[]): string[] => nodes.flatMap(node => TextApi.isText(node) ? [JSON.stringify(node)] : lettersOf(node.children as Descendant[]))
-
 /** Counts letters written as numbers, which the writer does beside marks that could not close otherwise. Nobody could find such a word again. */
 const encoded = (text: string) => text.match(/&#x(?!20;)[\da-f]+;/gi)?.length ?? 0
 
-/** Takes spaces and line breaks at both ends of marked words out of the marks. O(n). */
-function loose(node: Descendant): Descendant {
-  if (TextApi.isText(node) || node.type === "code_block") return node
-  return { ...node, children: (node.children as Descendant[]).flatMap((child): Descendant[] => {
-    if (!TextApi.isText(child)) return [loose(child)]
-    const [, start, words, end] = /^(\s*)([^]*?)(\s*)$/.exec(child.text)!
-    return child.rawHtml || child.code || !start && !end ? [child] : [{ text: start }, { ...child, text: words }, { text: end }].filter(({ text }) => text)
-  }) } as TElement
-}
-
-/** Takes the marks off words that `keeps` does not know, and the spaces and line breaks at both ends of a block, so that nothing is left that Markdown could take for a letter. O(n). */
-function bare(node: Descendant, keeps: (text: TText) => boolean): Descendant {
-  if (TextApi.isText(node) || node.type === "code_block") return node
-  const children = (node.children as Descendant[]).map(child => !TextApi.isText(child) ? bare(child, keeps)
-    : child.rawHtml || keeps(child) ? child : { text: child.text.replace(/[ \t]*\n\s*/g, "\n") })
-  const trimmed = (from: number, step: number, end: RegExp) => {
-    for (let index = from; TextApi.isText(children[index]); index += step) {
-      const child = children[index] as TText
-      children[index] = { ...child, text: child.text.replace(end, "") }
-      if ((children[index] as TText).text) break
-    }
-  }
-  trimmed(0, 1, /^\s+/)
-  trimmed(children.length - 1, -1, /\s+$/)
-  return { ...node, children } as TElement
-}
-
 /** What stands for spaces and missing words. It goes away once words make it needless. */
-const standsIn = /&#(?:x20|8203);/
+const standsIn = /&#(?:x20|8203|x200b);/i
+const besideMark = /[*_~`]&#(?:8203|x200b);|&#(?:8203|x200b);[*_~`]/i
 
 export interface Change {
   /** The Markdown that the group was read from. */
@@ -225,41 +230,50 @@ export interface Change {
 
 /**
  * Chooses how a changed group is written: with the least change of its source that reads back as what the person sees.
- * What Markdown can't say at all is written the way that comes closest, with every letter and none that nobody typed. `says` tells which it was.
+ * The last spelling can say every line of marked words and every list, so one of the ways fits. Where none does, the closest is written.
  * O(n) in the group for each way that is tried. The first one nearly always fits.
  */
-export function rewrite(editor: SlateEditor, { source, style, before, after, head, touched, tail, definitions }: Change): { splices: Splice[]; says: boolean } {
+export function rewrite(editor: SlateEditor, { source, style, before, after, head, touched, tail, definitions }: Change): Splice[] {
   const habits = habitsOf(style)
   const goal = shapesOf(after)
   const counts = before.some(node => (node as TElement).listStyleType === "decimal")
   const plain = (nodes: readonly Descendant[]) => counts ? withoutStart(nodes) : nodes
-  const written = writeMarkdown(editor, plain(before), habits, { numbered: false, held: false, filled: standsIn.test(source) })
-  const moved = (filled: boolean, every = false) => {
-    const splices = ontoSource(source, written, asLines(written, splicesBetween(written, writeMarkdown(editor, plain(after), habits, { numbered: false, held: false, filled }))), every)
-    return [...new Set([numberAdded(source, splices), spliced(source, splices)])]
-  }
-  const typed = new Set(lettersOf(before))
+  const old = { filled: standsIn.test(source), careful: besideMark.test(source) }
+  const written = writeMarkdown(editor, plain(before), habits, { numbered: false, held: false, ...old })
   const known = encoded(source)
-  const ways = [...[false, true].flatMap(filled => [
-    () => moved(filled),
-    () => moved(filled, true),
-    () => between(head, writeMarkdown(editor, touched, habits, { filled }), tail, habits),
-    () => [writeMarkdown(editor, after, habits, { filled })],
-  ]),
-    () => [writeMarkdown(editor, after.map(loose), habits, { filled: true })],
-    () => [writeMarkdown(editor, after.map(node => bare(loose(node), text => typed.has(JSON.stringify(text)))), habits, { filled: true })],
-    () => [writeMarkdown(editor, after.map(node => bare(loose(node), () => false)), habits, { filled: true })],
-  ]
+  const spellings: Spelling[] = [{}, { filled: true }, { filled: true, careful: true }]
+  const ways = spellings.flatMap(spelling => {
+    const moved = (every: boolean) => {
+      const splices = ontoSource(source, written, asLines(written, splicesBetween(written, writeMarkdown(editor, plain(after), habits, { numbered: false, held: false, ...spelling }))), every)
+      return [...new Set([numberAdded(source, splices), spliced(source, splices)])]
+    }
+    return [
+      () => moved(false),
+      () => moved(true),
+      () => between(head, writeMarkdown(editor, touched, habits, spelling), tail, habits),
+      () => [writeMarkdown(editor, after, habits, spelling)],
+    ]
+  })
   let closest = source
   let far = Infinity
   for (const way of ways) for (const text of way()) {
-    const read = readBlocks(editor, text, 0, text.length, definitions).flatMap(block => block.nodes)
-    const away = distance(shapesOf(read), goal) + (encoded(text) > known ? 50 : 0)
-    if (away < far || away === far && far >= otherLetters) [closest, far] = [text, away]
-    if (!far) return { splices: splicesBetween(source, text), says: true }
-    if (far < otherLetters && ways.indexOf(way) >= ways.length - 4) break
+    const blocks = readBlocks(editor, text, 0, text.length, definitions)
+    const away = distance(shapesOf(blocks.flatMap(block => block.nodes)), goal) + (encoded(text) > known ? 50 : 0) + (parted(blocks, after) ? 1 : 0)
+    if (away < far) [closest, far] = [text, away]
+    if (!far) return splicesBetween(source, text)
   }
-  return { splices: splicesBetween(source, closest), says: false }
+  return splicesBetween(source, closest)
+}
+
+/** Tells whether a blank paragraph stands among the nodes of one block, such as before a picture in the middle of a line. O(n). */
+function parted(blocks: readonly Block[], nodes: readonly Descendant[]) {
+  let next = 0
+  return blocks.some(block => {
+    while (nodes[next] && isBlank(nodes[next])) next++
+    const from = next
+    next += block.nodes.length
+    return nodes.slice(from, next).some((node, index) => isBlank(node) && !isBlank(block.nodes[index]))
+  })
 }
 
 /** Joins new text to the untouched source around it, with and without blank lines. */

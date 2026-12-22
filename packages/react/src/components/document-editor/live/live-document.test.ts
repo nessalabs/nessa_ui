@@ -233,47 +233,39 @@ function making() {
   }
   const shown = () => editor.children.map(node => editor.api.string(node as TElement)).join("|")
   assert.equal(shown(), "Intro|a||b|Outro")
-  assert.equal(live.markdown, "Intro\n\n- a\n  - b\n\nOutro\n")
   return { ...all, shown }
 }
 
-test("LIVE-EDIT-020 what waits stays while others write beside it, and gives way when they write in it", () => {
+test("LIVE-EDIT-020 an empty paragraph stays under the caret while others write around it", () => {
   const { shown, live, listener, elsewhere, pass, type, other, sent } = making()
-  listener.changed(elsewhere(0, "Our "))
-  pass(20)
-  assert.equal(shown(), "Our Intro|a||b|Outro")
-  listener.changed(elsewhere(live.markdown.indexOf("Outro"), "The "))
-  pass(20)
-  assert.equal(shown(), "Our Intro|a||b|The Outro")
+  assert.equal(live.markdown, "Intro\n\n- a\n- b\n\nOutro\n")
+  for (const update of sent) Y.applyUpdate(other, update)
+  for (const [word, before] of [["Our ", "Intro"], ["The ", "Outro"], ["big ", "b\n"]]) {
+    listener.changed(elsewhere(live.markdown.indexOf(before), word))
+    pass(20)
+  }
+  assert.equal(shown(), "Our Intro|a||big b|The Outro")
+  sent.length = 0
   type("x")
   pass(20)
-  assert.equal(shown(), "Our Intro|a|x|b|The Outro")
-  assert.equal(live.markdown, "Our Intro\n\n- a\n\nx\n\n- b\n\nThe Outro\n")
+  assert.equal(shown(), "Our Intro|a|x|big b|The Outro")
+  assert.equal(live.markdown, "Our Intro\n\n- a\n\nx\n\n- big b\n\nThe Outro\n")
   for (const update of sent) Y.applyUpdate(other, update)
   assert.equal(other.getText("markdown").toString(), live.markdown)
-
-  const touched = making()
-  touched.listener.changed(touched.elsewhere(touched.live.markdown.indexOf("b"), "big "))
-  touched.pass(20)
-  assert.equal(touched.shown(), "Intro|a|big b|Outro")
-  assert.deepEqual(touched.live.view.problems(), [])
+  assert.deepEqual(live.view.problems(), [])
 })
 
-test("LIVE-EDIT-020 what waits goes once the caret leaves, and with undo or the right to write", () => {
-  const left = making()
-  left.editor.tf.select(left.editor.api.start([0])!)
-  left.live.changed()
-  left.pass(20)
-  assert.equal(left.shown(), "Intro|a|b|Outro")
-
-  const undone = making()
-  undone.live.undo()
-  assert.equal(undone.shown(), "Intro|a|b|Outro")
-
-  const reading = making()
-  reading.live.readOnly(true)
-  assert.equal(reading.shown(), "Intro|a|b|Outro")
-  for (const { live } of [left, undone, reading]) assert.deepEqual(live.view.problems(), [])
+test("LIVE-EDIT-020 undo takes the empty paragraph back and leaves the caret in the item before it", () => {
+  const { shown, live, pass, type } = making()
+  live.undo()
+  assert.equal(shown(), "Intro|a|b|Outro")
+  type("x")
+  pass(20)
+  assert.equal(live.markdown, "Intro\n\n- ax\n- b\n\nOutro\n")
+  live.undo()
+  live.undo()
+  assert.equal(live.markdown, "Intro\n\n- a\n  - b\n\nOutro\n")
+  assert.deepEqual(live.view.problems(), [])
 })
 
 test("LIVE-EDIT-012 nothing from others is shown while a word is being composed", () => {
