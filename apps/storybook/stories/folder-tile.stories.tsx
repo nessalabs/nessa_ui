@@ -64,7 +64,10 @@ export const Playground: Story = {
   play: async ({ canvasElement, args }) => {
     const button = within(canvasElement).getByRole("button", { name: "Trips 4" })
     await userEvent.click(button)
-    button.focus()
+    button.blur()
+    await userEvent.tab()
+    await expect(button).toHaveFocus()
+    await expect(getComputedStyle(button).outlineStyle).toBe("solid")
     await userEvent.keyboard("{Enter}")
     await expect(args.onClick).toHaveBeenCalledTimes(2)
     button.blur()
@@ -95,7 +98,14 @@ export const LongestText: Story = {
   },
 }
 
-function Renamable({ onName }: { onName?: (name: string | null) => void }) {
+function Renamable({
+  onName,
+  settle = (next, finish) => finish(next),
+}: {
+  onName?: (name: string | null) => void
+  /** How the host ends a rename; by default at once. */
+  settle?: (next: string | null, finish: (name: string | null) => void) => void
+}) {
   const [name, setName] = React.useState("Trips")
   const [renaming, setRenaming] = React.useState(false)
   const asked = React.useRef(false)
@@ -108,8 +118,10 @@ function Renamable({ onName }: { onName?: (name: string | null) => void }) {
           renaming={renaming}
           onRenameEnd={(next) => {
             onName?.(next)
-            if (next !== null) setName(next)
-            setRenaming(false)
+            settle(next, (saved) => {
+              if (saved !== null) setName(saved)
+              setRenaming(false)
+            })
           }}
         />
       </ContextMenuTrigger>
@@ -134,48 +146,104 @@ function Renamable({ onName }: { onName?: (name: string | null) => void }) {
 }
 
 const onName = fn()
+const onElsewhere = fn()
+
+async function startRename(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  const page = within(canvasElement.ownerDocument.body)
+  await userEvent.pointer({
+    keys: "[MouseRight]",
+    target: canvasElement.querySelector("[data-slot=folder-tile-name]")!,
+  })
+  await userEvent.click(await page.findByRole("menuitem", { name: "Rename" }))
+  return waitFor(() => {
+    finishStoryMotion(canvasElement)
+    const field = canvas.getByRole<HTMLInputElement>("textbox", { name: "Folder name" })
+    expect(field).toHaveFocus()
+    return field
+  })
+}
+
+const Elsewhere = () => (
+  <button type="button" className="mt-4 nessa-text-3" onClick={onElsewhere}>
+    Elsewhere
+  </button>
+)
 
 export const Renaming: Story = {
   tags: ["cross-engine"],
-  render: () => <Renamable onName={onName} />,
+  render: () => (
+    <>
+      <Renamable onName={onName} />
+      <Elsewhere />
+    </>
+  ),
   parameters: storyDocumentation(
-    "Rename from the folder's right-click menu. The play test renames with Enter, gives up with Escape, clears the name, and leaves the field by clicking away. Each rename ends once, an empty or unchanged name keeps the old one, and focus returns to the folder when a key ended the rename.",
+    "Rename from the folder's right-click menu. The play test renames with Enter, gives up with Escape, clears the name, and leaves the field by clicking another control. Each rename is reported once, an empty or unchanged name keeps the old one, and focus returns to the folder unless it has gone elsewhere.",
   ),
   play: async ({ canvasElement }) => {
     onName.mockClear()
     const canvas = within(canvasElement)
-    const page = within(canvasElement.ownerDocument.body)
-    const startRename = async () => {
-      await userEvent.pointer({ keys: "[MouseRight]", target: canvas.getByRole("button") })
-      await userEvent.click(await page.findByRole("menuitem", { name: "Rename" }))
-      return waitFor(() => {
-        finishStoryMotion(canvasElement)
-        const field = canvas.getByRole<HTMLInputElement>("textbox", { name: "Folder name" })
-        expect(field).toHaveFocus()
-        return field
-      })
-    }
-
-    const field = await startRename()
+    const field = await startRename(canvasElement)
     await expect(field.selectionEnd! - field.selectionStart!).toBe("Trips".length)
     await userEvent.keyboard("Lisbon{Enter}")
     await expect(canvas.getByRole("button", { name: "Lisbon 4" })).toHaveFocus()
     await expect(onName.mock.calls).toEqual([["Lisbon"]])
 
-    await startRename()
+    await startRename(canvasElement)
     await userEvent.keyboard("Porto{Escape}")
     await expect(canvas.getByRole("button", { name: "Lisbon 4" })).toHaveFocus()
 
-    await userEvent.clear(await startRename())
+    await userEvent.clear(await startRename(canvasElement))
     await userEvent.keyboard("   {Enter}")
     await expect(canvas.getByRole("button", { name: "Lisbon 4" })).toHaveFocus()
 
-    const away = await startRename()
+    await startRename(canvasElement)
     await userEvent.keyboard("Faro")
-    away.blur()
-    const renamed = await canvas.findByRole("button", { name: "Faro 4" })
-    await expect(renamed).not.toHaveFocus()
+    const elsewhere = canvas.getByRole("button", { name: "Elsewhere" })
+    await userEvent.click(elsewhere)
+    await canvas.findByRole("button", { name: "Faro 4" })
+    await expect(elsewhere).toHaveFocus()
     await expect(onName.mock.calls).toEqual([["Lisbon"], [null], [null], ["Faro"]])
+  },
+}
+
+let save: () => void = () => {}
+
+export const RenameRefusedOrSlow: Story = {
+  render: () => (
+    <>
+      <Renamable
+        onName={onName}
+        settle={(next, finish) => {
+          if (next === "Taken") return
+          if (next === "Slow") save = () => finish(next)
+          else finish(next)
+        }}
+      />
+      <Elsewhere />
+    </>
+  ),
+  parameters: storyDocumentation(
+    "The host ends a rename, not the field. The play test has the host refuse a name, after which Enter asks again and Escape still gives up; then a save that takes a while, during which the person moves on and keeps their focus when it lands.",
+  ),
+  play: async ({ canvasElement }) => {
+    onName.mockClear()
+    const canvas = within(canvasElement)
+    await startRename(canvasElement)
+    await userEvent.keyboard("Taken{Enter}{Enter}{Escape}")
+    await expect(onName.mock.calls).toEqual([["Taken"], ["Taken"], [null]])
+    await expect(canvas.getByRole("button", { name: "Trips 4" })).toHaveFocus()
+
+    onName.mockClear()
+    await startRename(canvasElement)
+    await userEvent.keyboard("Slow{Enter}")
+    const elsewhere = canvas.getByRole("button", { name: "Elsewhere" })
+    await userEvent.click(elsewhere)
+    await expect(onName.mock.calls).toEqual([["Slow"]])
+    save()
+    await canvas.findByRole("button", { name: "Slow 4" })
+    await expect(elsewhere).toHaveFocus()
   },
 }
 

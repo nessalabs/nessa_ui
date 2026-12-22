@@ -74,6 +74,7 @@ type FocusComponent =
   | "bar-chart"
   | "folder-tile"
   | "plugin-tile"
+  | "usage-meter"
   | "tool-trace"
   | "event-calendar"
   | "gantt-chart/gantt-chart-grid"
@@ -274,6 +275,16 @@ export const focusTreatments: readonly FocusTreatment[] = Object.freeze([
   // The folder's button; its rename field shows focus as the tile's own edge.
   {
     component: "folder-tile",
+    layer: "outline",
+    state: "focus-visible",
+    className: "focus-visible:outline-ring",
+    count: 1,
+    light: { token: "--ring", opacity: 1 },
+    dark: { token: "--ring", opacity: 1 },
+  },
+  // The button laid over a meter that opens something.
+  {
+    component: "usage-meter",
     layer: "outline",
     state: "focus-visible",
     className: "focus-visible:outline-ring",
@@ -869,10 +880,15 @@ export const focusGeometryClasses = Object.freeze([
   { component: "undo-card", className: "focus-visible:outline-2", count: 1 },
   { component: "undo-card", className: "focus-visible:outline-offset-2", count: 1 },
   { component: "bar-chart", className: "focus-visible:outline-2", count: 1 },
+  { component: "bar-chart", className: "focus-visible:outline-solid", count: 1 },
   { component: "bar-chart", className: "focus-visible:outline-offset-4", count: 1 },
   { component: "folder-tile", className: "focus-visible:outline-2", count: 1 },
+  { component: "folder-tile", className: "focus-visible:outline-solid", count: 1 },
   { component: "folder-tile", className: "focus-visible:-outline-offset-2", count: 1 },
   { component: "plugin-tile", className: "focus-visible:outline-2", count: 1 },
+  { component: "plugin-tile", className: "focus-visible:outline-solid", count: 1 },
+  { component: "usage-meter", className: "focus-visible:outline-2", count: 1 },
+  { component: "usage-meter", className: "focus-visible:outline-solid", count: 1 },
   { component: "plugin-tile", className: "focus-visible:-outline-offset-2", count: 1 },
   // The scrollable list region draws its outline inset so the card's
   // overflow clipping cannot swallow it; the row action and toggle buttons

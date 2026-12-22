@@ -28,8 +28,9 @@ export interface UsageMeterProps
   /** The meter's colour. The host decides when usage is worth a warning. */
   tone?: MeterTone
   /**
-   * Opens what the figure counts. With it the label is a button marked with a
-   * chevron, and a click anywhere on the meter presses it.
+   * Opens what the figure counts. With it the whole meter is a button named by
+   * the label, which gains a chevron; the figure and meter stay readable
+   * beside it.
    */
   onOpen?: () => void
 }
@@ -68,18 +69,13 @@ function UsageMeter({
   return (
     <Stat
       data-slot="usage-meter"
-      className={cn("relative isolate gap-1.5 [&_[data-slot=stat-figure]]:whitespace-normal", className)}
+      className={cn("group/usage relative isolate gap-1.5 [&_[data-slot=stat-figure]]:whitespace-normal", className)}
       caption={
         onOpen ? (
-          <button
-            type="button"
-            data-slot="usage-meter-open"
-            onClick={onOpen}
-            className="inline-flex max-w-full cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 text-start text-inherit outline-none transition-colors duration-(--nessa-motion-duration-fast) after:absolute after:-inset-1.5 after:z-10 after:rounded-md after:content-[''] hover:text-foreground focus-visible:after:outline-2 focus-visible:after:outline-ring motion-reduce:transition-none"
-          >
+          <span className="flex min-w-0 items-center gap-0.5 transition-colors duration-(--nessa-motion-duration-fast) group-hover/usage:text-foreground motion-reduce:transition-none">
             <span className="min-w-0 truncate">{label}</span>
             <ChevronRight aria-hidden="true" className="size-3 shrink-0 rtl:-scale-x-100" />
-          </button>
+          </span>
         ) : (
           label
         )
@@ -97,6 +93,15 @@ function UsageMeter({
           className="mt-0.5 h-1"
         />
       )}
+      {onOpen ? (
+        <button
+          type="button"
+          data-slot="usage-meter-open"
+          aria-label={label}
+          onClick={onOpen}
+          className="absolute -inset-1.5 z-10 cursor-pointer rounded-md border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
+        />
+      ) : null}
     </Stat>
   )
 }

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect, userEvent, waitFor, within } from "storybook/test"
+import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test"
 import { BarChart, type BarChartBar } from "@nessalabs/ui"
 
 import { storyDocumentation } from "./story-documentation"
@@ -102,7 +102,10 @@ export const Keyboard: Story = {
     const reads = (text: string) =>
       waitFor(() => expect(plot).toHaveAttribute("aria-valuetext", text))
     await reads("22 Dec, 27 opens")
-    plot.focus()
+    await userEvent.tab()
+    await expect(plot).toHaveFocus()
+    await expect(getComputedStyle(plot).outlineStyle).toBe("solid")
+    await waitFor(() => expect(card(canvasElement)).toHaveTextContent("22 Dec27 opens"))
     await userEvent.keyboard("{ArrowLeft}")
     await reads("21 Dec, 22 opens")
     await waitFor(() => expect(card(canvasElement)).toHaveTextContent("21 Dec"))
@@ -114,7 +117,40 @@ export const Keyboard: Story = {
     await waitFor(() => expect(card(canvasElement)).toBeNull())
     await userEvent.keyboard("{Home}")
     await waitFor(() => expect(card(canvasElement)).toHaveTextContent("23 Nov"))
+    await userEvent.tab()
+    await waitFor(() => expect(card(canvasElement)).toBeNull())
+  },
+}
+
+export const PointerAndKeyboard: Story = {
+  parameters: storyDocumentation(
+    "The pointer and the keyboard each keep their own place. The play test moves to the first day by key, passes the pointer across the chart, and finds the key's day still there; then a click keeps its day until focus leaves, and a cancelled touch, as when the page scrolls, leaves nothing behind.",
+  ),
+  play: async ({ canvasElement }) => {
+    const plot = within(canvasElement).getByRole("slider")
+    const columns = canvasElement.querySelectorAll("[data-slot=bar-chart-column]")
+    const over = (index: number) => {
+      const box = columns[index]!.getBoundingClientRect()
+      return { target: plot, coords: { clientX: box.left + box.width / 2, clientY: box.top + 5 } }
+    }
+    await userEvent.tab()
+    await userEvent.keyboard("{Home}")
+    await userEvent.pointer(over(10))
+    await waitFor(() => expect(card(canvasElement)).toHaveTextContent("3 Dec"))
+    await expect(plot).toHaveAttribute("aria-valuetext", "23 Nov, 3 opens")
+    await userEvent.unhover(plot)
+    await waitFor(() => expect(card(canvasElement)).toHaveTextContent("23 Nov"))
+
+    await userEvent.pointer({ ...over(5), keys: "[MouseLeft]" })
+    await userEvent.unhover(plot)
+    await waitFor(() => expect(card(canvasElement)).toHaveTextContent("28 Nov"))
     plot.blur()
+    await waitFor(() => expect(card(canvasElement)).toBeNull())
+
+    const touch = { ...over(5).coords, bubbles: true, pointerType: "touch" }
+    fireEvent.pointerDown(plot, touch)
+    await waitFor(() => expect(card(canvasElement)).toHaveTextContent("28 Nov"))
+    fireEvent.pointerCancel(plot, touch)
     await waitFor(() => expect(card(canvasElement)).toBeNull())
   },
 }
@@ -185,7 +221,7 @@ export const LongestText: Story = {
     endLabel: undefined,
   },
   parameters: storyDocumentation(
-    "Long labels under the axis truncate instead of meeting, and the card stays inside the chart.",
+    "Long labels under the axis truncate instead of meeting, and the card wraps its words and stays inside the chart.",
   ),
   decorators: [(Story) => <div className="w-80"><Story /></div>],
   play: async ({ canvasElement }) => {
@@ -198,6 +234,9 @@ export const LongestText: Story = {
     await waitFor(() => expect(card(canvasElement)).not.toBeNull())
     await expect(card(canvasElement)!.getBoundingClientRect().right).toBeLessThanOrEqual(
       plot.getBoundingClientRect().right + 0.5,
+    )
+    await expect(card(canvasElement)!.scrollWidth).toBeLessThanOrEqual(
+      card(canvasElement)!.clientWidth,
     )
     plot.blur()
   },

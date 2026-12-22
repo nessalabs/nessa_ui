@@ -54,7 +54,7 @@ function PluginTile({
       aria-label={installed ? name : addLabel(name)}
       aria-describedby={description ? descriptionId : undefined}
       className={cn(
-        "flex w-full min-w-0 cursor-pointer select-none items-center gap-3 rounded-lg border-0 bg-transparent p-2.5 text-start font-sans text-foreground outline-none transition-colors duration-(--nessa-motion-duration-fast) hover:bg-foreground/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-foreground/8 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none",
+        "flex w-full min-w-0 cursor-pointer select-none items-center gap-3 rounded-lg border-0 bg-transparent p-2.5 text-start font-sans text-foreground outline-none transition-colors duration-(--nessa-motion-duration-fast) hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-foreground/8 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none",
         className,
       )}
       {...props}
@@ -76,7 +76,9 @@ function PluginTile({
             data-slot="plugin-tile-description"
             className={cn(
               "truncate nessa-text-2",
-              problem ? "text-destructive" : "text-muted-foreground",
+              problem
+                ? "text-[color-mix(in_oklab,var(--destructive),var(--foreground)_18%)]"
+                : "text-muted-foreground",
             )}
           >
             {description}

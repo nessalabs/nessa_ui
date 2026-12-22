@@ -13,7 +13,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "How much of an allowance is used: a named figure and its limit over a thin meter. `limit={null}` means no limit and draws the figure alone. `onOpen` makes the whole meter open what it counts, with the label as the button. Built from `Stat` and `Meter`; use those directly for a figure that is not an allowance.",
+          "How much of an allowance is used: a named figure and its limit over a thin meter. `limit={null}` means no limit and draws the figure alone. `onOpen` makes the whole meter open what it counts, as one button named by the label. Built from `Stat` and `Meter`; use those directly for a figure that is not an allowance.",
       },
     },
   },
@@ -105,7 +105,10 @@ export const Opens: Story = {
     const button = canvas.getByRole("button", { name: "Published" })
     await expect(hit).toBe(button)
     await userEvent.click(button)
-    button.focus()
+    button.blur()
+    await userEvent.tab()
+    await expect(button).toHaveFocus()
+    await expect(getComputedStyle(button).outlineStyle).toBe("solid")
     await userEvent.keyboard("{Enter}")
     await expect(args.onOpen).toHaveBeenCalledTimes(2)
     await expect(canvas.getByRole("meter", { name: "Published" })).toBeVisible()

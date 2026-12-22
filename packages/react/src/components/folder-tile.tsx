@@ -22,9 +22,12 @@ export interface FolderTileProps
   /** Shows the name as a field with its text selected and focused. */
   renaming?: boolean
   /**
-   * Ends a rename, once: with the new name on Enter or when the field loses
+   * Asks to end a rename: with the new name on Enter or when the field loses
    * focus, or with `null` when the name stays as it was — on Escape, or when
-   * the field is empty or unchanged. The host then clears `renaming`.
+   * the field is empty or unchanged. The host ends it by clearing `renaming`,
+   * at once or after saving; a host that refuses a name leaves `renaming` set
+   * and the field carries on. Leaving the field does not report a name that
+   * Enter already did.
    */
   onRenameEnd?: (name: string | null) => void
   /** The field's accessible name. Defaults to "Folder name". */
@@ -36,11 +39,15 @@ const tileClassName =
 
 /**
  * A folder in a grid of things. Pressing it opens it; while `renaming`, the
- * name is a field instead, and focus returns to the tile when a key ends the
- * rename. The host owns the drag and says so with `dropTarget`.
+ * name is a field instead, and focus returns to the tile if the field still
+ * has it when the rename ends. The host owns the drag and says so with
+ * `dropTarget`.
  *
  * Every other property, ref included, lands on the button, so the tile can be
- * the trigger of a `ContextMenu`. A menu item that starts a rename should set
+ * the trigger of a `ContextMenu`. While renaming there is no button: `id`,
+ * `style` and `className` stay on the tile and the rest wait. A dialog around
+ * the tile hears Escape before the field does, so it should ignore Escape from
+ * `[data-slot=folder-tile-field]`. A menu item that starts a rename should set
  * `renaming` from the menu's `onCloseAutoFocus`, after calling
  * `preventDefault()`, so that the closing menu does not take focus back from
  * the field.
@@ -59,11 +66,11 @@ function FolderTile({
 }: FolderTileProps) {
   const buttonRef = React.useRef<HTMLButtonElement>(null)
   const composedRef = useComposedRefs(buttonRef, forwardedRef)
-  const returnFocus = React.useRef(false)
+  const fieldHadFocus = React.useRef(false)
 
   React.useLayoutEffect(() => {
-    if (renaming || !returnFocus.current) return
-    returnFocus.current = false
+    if (renaming || !fieldHadFocus.current) return
+    fieldHadFocus.current = false
     buttonRef.current?.focus()
   }, [renaming])
 
@@ -81,9 +88,11 @@ function FolderTile({
       <div
         data-slot="folder-tile"
         data-renaming=""
+        id={props.id}
+        style={props.style}
         className={cn(
           tileClassName,
-          "bg-foreground/6.5 inset-ring inset-ring-foreground/30",
+          "bg-foreground/6.5 inset-ring inset-ring-foreground/30 forced-colors:outline-1 forced-colors:outline-solid forced-colors:-outline-offset-1",
           className,
         )}
       >
@@ -91,10 +100,8 @@ function FolderTile({
         <FolderNameField
           name={name}
           label={renameLabel}
-          onEnd={(next, byKey) => {
-            returnFocus.current = byKey
-            onRenameEnd?.(next)
-          }}
+          hadFocus={fieldHadFocus}
+          onEnd={(next) => onRenameEnd?.(next)}
         />
       </div>
     )
@@ -109,7 +116,7 @@ function FolderTile({
       title={name}
       className={cn(
         tileClassName,
-        "cursor-pointer select-none outline-none transition-colors duration-(--nessa-motion-duration-fast) hover:bg-foreground/6.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-foreground/8 disabled:pointer-events-none disabled:opacity-50 data-drop-target:bg-foreground/6.5 data-drop-target:inset-ring data-drop-target:inset-ring-foreground/30 motion-reduce:transition-none",
+        "cursor-pointer select-none outline-none transition-colors duration-(--nessa-motion-duration-fast) hover:bg-foreground/6.5 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-foreground/8 disabled:pointer-events-none disabled:opacity-50 data-drop-target:bg-foreground/6.5 data-drop-target:inset-ring data-drop-target:inset-ring-foreground/30 data-drop-target:forced-colors:outline-1 data-drop-target:forced-colors:outline-solid data-drop-target:forced-colors:-outline-offset-1 motion-reduce:transition-none",
         className,
       )}
       {...props}
@@ -133,26 +140,33 @@ function FolderTile({
 function FolderNameField({
   name,
   label,
+  hadFocus,
   onEnd,
 }: {
   name: string
   label: string
-  onEnd: (name: string | null, byKey: boolean) => void
+  /** Set, as the field goes away, to whether it still held focus. */
+  hadFocus: React.RefObject<boolean>
+  onEnd: (name: string | null) => void
 }) {
   const fieldRef = React.useRef<HTMLInputElement>(null)
-  const ended = React.useRef(false)
+  const entered = React.useRef<string | null>(null)
   const [draft, setDraft] = React.useState(name)
 
   React.useLayoutEffect(() => {
-    fieldRef.current?.focus()
-    fieldRef.current?.select()
-  }, [])
+    const field = fieldRef.current
+    if (!field) return
+    hadFocus.current = false
+    field.focus()
+    field.select()
+    return () => {
+      hadFocus.current = field.ownerDocument.activeElement === field
+    }
+  }, [hadFocus])
 
-  const end = (keep: boolean, byKey: boolean) => {
-    if (ended.current) return
-    ended.current = true
+  const end = () => {
     const next = draft.trim()
-    onEnd(keep && next !== "" && next !== name ? next : null, byKey)
+    onEnd(next !== "" && next !== name ? next : null)
   }
 
   return (
@@ -164,17 +178,18 @@ function FolderNameField({
       spellCheck={false}
       autoComplete="off"
       className="min-w-0 flex-1 border-0 bg-transparent p-0 text-inherit outline-none [font:inherit]"
-      onChange={(event) => {
-        ended.current = false
-        setDraft(event.target.value)
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => {
+        if (entered.current !== draft) end()
       }}
-      onBlur={() => end(true, false)}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || event.keyCode === 229) return
         if (event.key !== "Enter" && event.key !== "Escape") return
         event.preventDefault()
         event.stopPropagation()
-        end(event.key === "Enter", true)
+        entered.current = draft
+        if (event.key === "Enter") end()
+        else onEnd(null)
       }}
     />
   )

@@ -45,13 +45,15 @@ const plainValue = (value: number) => String(value)
 /**
  * One series of values as bars on a shared baseline, measured against the
  * largest: visits per day, runs per hour. Only the first and last bars are
- * named under the axis; pointing at any other, or moving to it with the arrow
- * keys, Home and End, shows its label and value in a card.
+ * named under the axis; pointing at a bar, or moving to one with the arrow
+ * keys, Home and End, shows its label and value in a card. A click or tap keeps
+ * the card until focus leaves the chart or Escape puts it away. A dialog around
+ * the chart hears that Escape first.
  *
  * The chart is one stop in the tab order however many bars it holds, and is
  * read as a slider that walks them. It fills its container's width, and a host
  * sets its height through `className` (176px by default). The card keeps
- * within the chart's sides and may rise up to 48px above it, so a host that
+ * within the chart's sides and rises up to 48px above it, so a host that
  * clips leaves that room. Bars
  * stop widening at 24px and thin to a hairline as they multiply, so a host
  * with more bars than pixels should group them first. Values above zero always
@@ -70,27 +72,36 @@ function BarChart({
   const plotRef = React.useRef<HTMLDivElement>(null)
   const cardRoomRef = React.useRef<HTMLSpanElement>(null)
   const plot = useMeasuredSize(plotRef)
-  const [cursor, setCursor] = React.useState<{ id: string; rtl: boolean } | null>(null)
+  const [pointed, setPointed] = React.useState<string | null>(null)
+  const [chosen, setChosen] = React.useState<string | null>(null)
+  const [rtl, setRtl] = React.useState(false)
   const shares = React.useMemo(() => barShares(bars.map((bar) => bar.value)), [bars])
 
-  const found = cursor ? bars.findIndex((bar) => bar.id === cursor.id) : -1
-  const shown = found === -1 ? null : found
-  const announced = shown ?? bars.length - 1
+  const indexOf = (id: string | null) => {
+    const index = id === null ? -1 : bars.findIndex((bar) => bar.id === id)
+    return index === -1 ? null : index
+  }
+  const chosenIndex = indexOf(chosen)
+  const shown = indexOf(pointed) ?? chosenIndex
+  const announced = chosenIndex ?? bars.length - 1
   const announcedBar = bars[announced]
   const shownBar = shown === null ? undefined : bars[shown]
 
-  const isRtl = () =>
-    plotRef.current !== null && getComputedStyle(plotRef.current).direction === "rtl"
-  const show = (index: number | null, rtl: boolean) => {
-    const bar = index === null ? undefined : bars[index]
-    setCursor(bar ? { id: bar.id, rtl } : null)
+  const readDirection = (element: Element) => {
+    const next = getComputedStyle(element).direction === "rtl"
+    setRtl(next)
+    return next
   }
-  const showUnder = (event: React.PointerEvent<HTMLDivElement>) => {
+  const idAt = (index: number | null) =>
+    index === null ? null : (bars[index]?.id ?? null)
+  const idUnder = (event: React.MouseEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
     const along = (event.clientX - box.left) / box.width
-    const rtl = isRtl()
-    show(barAt(rtl ? 1 - along : along, bars.length), rtl)
+    return idAt(
+      barAt(readDirection(event.currentTarget) ? 1 - along : along, bars.length),
+    )
   }
+  const point = (event: React.PointerEvent<HTMLDivElement>) => setPointed(idUnder(event))
 
   const first = bars[0]
   const last = bars[bars.length - 1]
@@ -115,26 +126,35 @@ function BarChart({
             ? `${announcedBar.label}, ${formatValue(announcedBar.value, announcedBar)}`
             : undefined
         }
-        className="relative flex min-h-0 flex-1 touch-pan-y items-end border-b border-foreground/12 outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-        onPointerDown={showUnder}
-        onPointerMove={showUnder}
-        onPointerLeave={(event) => {
-          if (event.pointerType !== "touch") setCursor(null)
+        className="relative flex min-h-0 flex-1 touch-pan-y items-end border-b border-foreground/12 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ring"
+        onPointerDown={point}
+        onPointerMove={point}
+        onPointerLeave={() => setPointed(null)}
+        onPointerCancel={() => setPointed(null)}
+        onClick={(event) => {
+          if (bars.length === 0) return
+          event.currentTarget.focus({ preventScroll: true })
+          setChosen(idUnder(event))
         }}
         onFocus={(event) => {
-          if (event.currentTarget.matches(":focus-visible") && shown === null) {
-            show(bars.length - 1, isRtl())
-          }
+          if (!event.currentTarget.matches(":focus-visible")) return
+          readDirection(event.currentTarget)
+          setChosen(idAt(bars.length - 1))
         }}
-        onBlur={() => setCursor(null)}
+        onBlur={() => setChosen(null)}
         onKeyDown={(event) => {
           if (event.altKey || event.ctrlKey || event.metaKey) return
-          const rtl = isRtl()
-          const next = barAfterKey(event.key, shown, bars.length, rtl)
+          const next = barAfterKey(
+            event.key,
+            shown,
+            bars.length,
+            readDirection(event.currentTarget),
+          )
           if (next === undefined) return
           event.preventDefault()
           if (event.key === "Escape") event.stopPropagation()
-          show(next, rtl)
+          setPointed(null)
+          setChosen(idAt(next))
         }}
       >
         {bars.length === 0 ? (
@@ -155,7 +175,7 @@ function BarChart({
               {shares[index]! > 0 ? (
                 <span
                   data-slot="bar-chart-bar"
-                  className="min-h-0.5 w-[max(1px,min(24px,100%-2px))] shrink-0 rounded-t-[4px] bg-foreground/38 transition-colors duration-(--nessa-motion-duration-fast) group-data-shown/column:bg-foreground motion-reduce:transition-none forced-colors:border forced-colors:border-solid"
+                  className="min-h-[2px] w-[max(1px,min(24px,100%-2px))] shrink-0 rounded-t-[4px] bg-foreground/46 transition-colors duration-(--nessa-motion-duration-fast) group-data-shown/column:bg-foreground motion-reduce:transition-none forced-colors:border forced-colors:border-solid"
                   style={{ height: `${shares[index]! * 100}%` }}
                 />
               ) : null}
@@ -165,9 +185,9 @@ function BarChart({
         <span
           ref={cardRoomRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 -top-12 bottom-0"
+          className="pointer-events-none absolute inset-x-0 -top-[48px] bottom-0"
         />
-        {shown !== null && shownBar && cursor && plot ? (
+        {shown !== null && shownBar && plot ? (
           <ChartTooltip
             aria-hidden="true"
             boundary={cardRoomRef}
@@ -176,14 +196,15 @@ function BarChart({
             padding={0}
             anchor={{
               x:
-                (plot.width * ((cursor.rtl ? bars.length - 1 - shown : shown) + 0.5)) /
+                (plot.width * ((rtl ? bars.length - 1 - shown : shown) + 0.5)) /
                 bars.length,
               y: plot.height * (1 - shares[shown]!),
             }}
-            className="flex gap-1.5 px-2.5 py-1.5 whitespace-nowrap"
+            className="flex flex-wrap gap-x-1.5 px-2.5 py-1.5"
+            style={{ maxWidth: `min(288px, ${plot.width}px)` }}
           >
-            <span className="text-muted-foreground">{shownBar.label}</span>
-            <span className="tabular-nums">{formatValue(shownBar.value, shownBar)}</span>
+            <span className="min-w-0 wrap-anywhere text-muted-foreground">{shownBar.label}</span>
+            <span className="min-w-0 tabular-nums wrap-anywhere">{formatValue(shownBar.value, shownBar)}</span>
           </ChartTooltip>
         ) : null}
       </div>
