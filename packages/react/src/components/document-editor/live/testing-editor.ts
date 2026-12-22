@@ -6,6 +6,7 @@ import { BaseListPlugin, toggleList } from "@platejs/list"
 import { MarkdownPlugin } from "@platejs/markdown"
 import { BaseTablePlugin } from "@platejs/table"
 import { createSlateEditor, createSlatePlugin, type SlateEditor } from "platejs"
+import { countItems, countsOneItem } from "../list-numbers"
 import { documentRemarkPlugins } from "../remark"
 
 /** Creates the document editor without a browser, for tests. */
@@ -14,7 +15,7 @@ export function headlessEditor(): SlateEditor {
     plugins: [
       BaseBlockquotePlugin, BaseBoldPlugin, BaseCodePlugin, BaseItalicPlugin, BaseStrikethroughPlugin,
       BaseH1Plugin, BaseH2Plugin, BaseH3Plugin, BaseH4Plugin, BaseH5Plugin, BaseH6Plugin,
-      BaseCodeBlockPlugin, BaseIndentPlugin, BaseLinkPlugin, BaseListPlugin, BaseTablePlugin,
+      BaseCodeBlockPlugin, BaseIndentPlugin, BaseLinkPlugin, BaseListPlugin.configure({ options: { getSiblingListOptions: countsOneItem } }).overrideEditor(countItems), BaseTablePlugin,
       createSlatePlugin({ key: "img", node: { isElement: true, isVoid: true } }),
       MarkdownPlugin.configure({ options: { remarkPlugins: documentRemarkPlugins } }),
     ],

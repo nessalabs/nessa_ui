@@ -1,5 +1,5 @@
 import { TextApi, type Descendant, type Point, type SlateEditor, type TElement } from "platejs"
-import { sourceMapping, type SourceMapping, type SourceNode } from "../source-map"
+import { alignTexts, sourceMapping, type SourceMapping, type SourceNode } from "../source-map"
 import { endOfLine, readMarkdown, startOfLine, type MarkdownNode } from "./markdown"
 
 interface Leaf {
@@ -117,5 +117,54 @@ export function caretMap(editor: SlateEditor, nodes: readonly Descendant[], text
       const point = map.pointAt(after, after > 0)
       return point && { path: point.path, offset: point.offset }
     },
+  }
+}
+
+interface Letters {
+  readonly path: readonly number[]
+  readonly start: number
+  readonly text: string
+  readonly kind: string
+}
+
+/** Lists every text of some nodes with where it begins when they are read as one text, each block on a line of its own. O(n). */
+function lettersOf(editor: SlateEditor, nodes: readonly Descendant[]): Letters[] {
+  const found: Letters[] = []
+  let next = 0
+  const visit = (children: readonly Descendant[], path: readonly number[], kind: string) => children.forEach((node, index) => {
+    const at = [...path, index]
+    if (TextApi.isText(node)) {
+      const { text, ...marks } = node
+      found.push({ path: at, start: next, text, kind: kind + JSON.stringify(marks) })
+      next += text.length
+      return
+    }
+    const inline = editor.api.isInline(node)
+    if (!inline && found.length) next++
+    visit(node.children as Descendant[], at, inline ? kind + node.type : "")
+  })
+  visit(nodes, [], "")
+  return found
+}
+
+/** Finds the same place between the same letters after some nodes were drawn anew. O(n + d²) for d letters that differ. */
+export function amongLetters(editor: SlateEditor, before: readonly Descendant[], after: readonly Descendant[]) {
+  const [old, now] = [before, after].map(nodes => lettersOf(editor, nodes))
+  const [from, to] = [old, now].map(all => all.reduce((text, letters) => text + "\n".repeat(letters.start - text.length) + letters.text, ""))
+  const partners = from === to ? undefined : alignTexts(from, to).leftToRight
+  const moved = (index: number) => {
+    if (!partners) return index
+    if (index && partners[index - 1] >= 0) return partners[index - 1] + 1
+    if (partners[index] >= 0) return partners[index]
+    for (let back = index - 1; back >= 0; back--) if (partners[back] >= 0) return partners[back] + 1
+    return 0
+  }
+  return ({ path, offset }: Point): Point | undefined => {
+    const leaf = old.find(letters => letters.path.join() === path.join())
+    if (!leaf) return undefined
+    const place = moved(leaf.start + offset)
+    const fitting = now.filter(letters => letters.start <= place && letters.start + letters.text.length >= place)
+    const found = fitting.find(letters => letters.kind === leaf.kind) ?? fitting[0]
+    return found && { path: [...found.path], offset: place - found.start }
   }
 }

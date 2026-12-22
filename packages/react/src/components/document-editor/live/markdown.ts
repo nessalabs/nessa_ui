@@ -1,5 +1,5 @@
 import { getMergedOptionsDeserialize, getMergedOptionsSerialize, markdownToAstProcessor, mdastToSlate, serializeMd } from "@platejs/markdown"
-import { ElementApi, TextApi, type Descendant, type SlateEditor, type TElement } from "platejs"
+import { ElementApi, TextApi, type Descendant, type SlateEditor, type TElement, type TText } from "platejs"
 import remarkGfm from "remark-gfm"
 import { softened } from "../remark"
 import { covered, uncovered } from "./covered"
@@ -84,6 +84,7 @@ const emptyBox = /^\[([ xX])\]$/
 
 /** Stands for the words that are still to come where Markdown would drop an empty item or paragraph. Other apps show nothing for it. */
 const filler = "&#8203;"
+const noWidth = "\u200b"
 
 const writtenAs = ({ position }: MarkdownNode, source: string, shift: number) => source.slice((position?.start.offset ?? 0) - shift, (position?.end.offset ?? 0) - shift)
 
@@ -112,6 +113,7 @@ function shown(node: MarkdownNode, source: string, shift: number): MarkdownNode 
   if (!node.children) return node
   const within = node.type === "listItem" || node.type === "blockquote"
   const children = node.children.map(child => within && child.type === "paragraph" && writtenAs(child, source, shift).trim() === filler ? { type: "paragraph", children: spacesAfter(child, source, shift) } : shown(child, source, shift))
+    .map((child, index) => index && child.type === "text" && child.value?.includes(noWidth) ? { ...child, value: child.value.replaceAll(noWidth, "") } : child)
     .map(child => child.type === "html" && within ? { type: "paragraph", children: [child] } : child)
   if (node.type === "listItem" && children.length && children[0].type !== "paragraph") children.unshift({ type: "paragraph", children: [] })
   const box = node.type === "listItem" && typeof node.checked !== "boolean" && node.children[0]?.type === "paragraph" ? emptyBox.exec(writtenAs(node.children[0], source, shift).trimEnd()) : null
@@ -287,11 +289,17 @@ const noWords = "\uFDD3"
 const standIn = "\uFDD5"
 const cellEdge = "\uFDD6"
 const heldMark = "\uFDD7"
+const itemBreak = "\uFDD8"
+const headingBreak = "\uFDD9"
+const inBrackets = "\uFDDA"
 const noMarker = "\uFDD4"
 const markerless = new RegExp(`^([ \\t>]*)[-*+] ${noMarker}(\\d+(?=[.)](?:[\\s\uFDD0]|$)))?`, "gm")
 const startsBlock = /^(?:(?:[-+*]|#{1,6})(?:[\s\uFDD0]|$)|>|`{3}|~{3}|[-*_]{3})/
 const withoutMarker = (found: string, lead: string, number: string | undefined, at: number, text: string) =>
   `\n${lead}${number ?? ""}${number || startsBlock.test(text.slice(at + found.length, at + found.length + 8)) ? "\\" : ""}`
+
+/** Marks a space before the first word, which stands after a marker that is taken away again. */
+const spaceFirst = ([first, ...rest]: readonly Descendant[]) => TextApi.isText(first) && !first.code && first.text.startsWith(" ") ? [{ ...first, text: cellEdge + first.text.slice(1) }, ...rest] : [first, ...rest]
 
 const holdable = new Set(["blockquote", "code_block", "table"])
 
@@ -311,14 +319,56 @@ function asItems(nodes: readonly Descendant[], heldAt: (index: number) => string
     }
     if (element.listStyleType) above = indent
     else if (element.type !== "p" || !indent) { if (element.type === "p") above = 0 }
-    else if (above && indent <= above + 1) return { ...element, listStyleType: "disc", children: [{ text: noMarker }, ...element.children] }
+    else if (above && indent <= above + 1) return { ...element, listStyleType: "disc", children: [{ text: noMarker }, ...spaceFirst(element.children as Descendant[])] }
     return node
   })
 }
 /** Text that becomes a list or a heading once the spaces after it are written. */
 const almostMarker = /^((?:[ \t>]|[-*+] |\d+[.)] )*)(\d+(?=[.)]\uFDD0)|(?=(?:[-+*]|#{1,6})\uFDD0))/gm
 
-const wordsOf = (nodes: readonly Descendant[]): string => nodes.map(node => TextApi.isText(node) ? node.text : wordsOf(node.children as Descendant[])).join("")
+/** Reads what is written in nodes, spaces and line breaks included. */
+export const wordsOf = (nodes: readonly Descendant[]): string => nodes.map(node => TextApi.isText(node) ? node.text : wordsOf(node.children as Descendant[])).join("")
+
+/** Marks line breaks where the writer has no form for them: in items, headings and links, before HTML, and after the last word. O(n). */
+function withBreaks(node: TElement, texts: readonly Descendant[], cell: boolean, inLink = false): Descendant[] {
+  const oneLine = cell || /^h[1-6]$/.test(node.type)
+  const inItem = !!node.listStyleType || !!node.indent
+  return texts.map((child, index) => {
+    if (!TextApi.isText(child)) return child.type === "a" ? { ...child, children: withBreaks({ ...node, ...!oneLine && { indent: 1 } }, child.children as Descendant[], cell, true) } : child
+    if (child.code || !child.text.includes("\n")) return child
+    const next = texts[index + 1]
+    const tagged = (breaks: string) => headingBreak.repeat(breaks.length)
+    const end = !next && !inLink && child.text.endsWith("\n") ? standIn : ""
+    if (child.rawHtml) return { ...child, text: child.text.replace(/^\n+|(?<=>)\n+$/g, tagged) + end }
+    if (oneLine) return { ...child, text: child.text.replace(/\n+/g, tagged) }
+    const atEdge = spanning.some(mark => child[mark])
+    const beside = (other: Descendant | undefined) => atEdge || !!other && (TextApi.isText(other) ? !!other.rawHtml : other.type === "a")
+    let text = child.text
+    if (beside(texts[index - 1])) text = text.replace(/^\n+/, tagged)
+    if (beside(next)) text = text.replace(/\n+$/, tagged)
+    return { ...child, text: (inItem ? text.replaceAll("\n", `${itemBreak}\n`) : text) + end }
+  })
+}
+
+/** The marks that hold a run of words. */
+export const spanning = ["bold", "italic", "strikethrough", "code"] as const
+
+/** Marks spaces at the edges of bold, italic, struck or code words, which the writer would move out of them. */
+function withEdges(child: TText, before: Descendant | undefined, after: Descendant | undefined): TText {
+  if (child.rawHtml || !child.text.trim()) return child
+  const ends = (beside: Descendant | undefined) => spanning.some(mark => child[mark] && !(beside && TextApi.isText(beside) && beside[mark]))
+  const space = child.code ? endSpace : cellSpace
+  let { text } = child
+  if (ends(after)) text = text.replace(/ +$/, spaces => space.repeat(spaces.length))
+  if (ends(before)) text = text.replace(/^ +/, spaces => space.repeat(spaces.length))
+  return text === child.text ? child : { ...child, text }
+}
+
+/** Marks a bare address, so that it is written as a link in brackets, which may stand beside any letter. */
+function bracketed(link: TElement): TElement {
+  const children = link.children as Descendant[]
+  return wordsOf(children) === link.url ? { ...link, children: [...children, { text: inBrackets }] } : link
+}
 
 /** Marks spaces at the edges of a text block, which Markdown would otherwise drop, and leaves only paragraphs in table cells. */
 function prepared(editor: SlateEditor, node: Descendant, inCell: boolean, filled: boolean, inQuote = false): Descendant {
@@ -329,12 +379,16 @@ function prepared(editor: SlateEditor, node: Descendant, inCell: boolean, filled
   const cell = inCell || node.type === "td" || node.type === "th"
   const children = node.children as Descendant[]
   if (!children.every(child => TextApi.isText(child) || child.type === "a")) return { ...node, children: children.map(child => prepared(editor, child, cell, filled, inQuote || node.type === "blockquote")) }
-  const texts = children.map(child => TextApi.isText(child) ? prepared(editor, child, cell, filled) : child)
+  let texts = children.map(child => TextApi.isText(child) ? prepared(editor, child, cell, filled) : child)
+  texts = withBreaks(node, texts, cell)
+  const end = texts.at(-1)
+  if (cell && texts.at(-2)?.type === "a" && TextApi.isText(end) && /^ +$/.test(end.text)) return { ...node, children: [...texts.slice(0, -1), { ...end, text: endSpace.repeat(end.text.length) + standIn }] }
+  if (filled) texts = texts.map((child, index) => TextApi.isText(child) ? withEdges(child, texts[index - 1], texts[index + 1]) : bracketed(child))
   if (node.listStyleType === "todo") node = { ...node, checked: !!node.checked }
   if (node.listStyleType === "todo" && !wordsOf(texts).trim()) return { ...node, children: [{ text: noWords + endSpace.repeat(wordsOf(texts).length) }] }
   if (filled && !cell && node.type === "p" && (inQuote || node.listStyleType || node.indent) && !wordsOf(texts).trim()) return { ...node, children: [{ text: standIn + endSpace.repeat(wordsOf(texts).length) }] }
   const first = texts[0]
-  if (cell && first && TextApi.isText(first) && !first.code && first.text.trim() && first.text.startsWith(" ")) texts[0] = { ...first, text: cellEdge + first.text.slice(1) }
+  if (cell && first && TextApi.isText(first) && !first.code && (first.text.trim() || texts.length > 1) && first.text.startsWith(" ")) texts[0] = { ...first, text: cellEdge + first.text.slice(1) }
   const last = texts.at(-1)
   if (!last || !TextApi.isText(last) || last.rawHtml) return { ...node, children: texts }
   const spaces = spacesAtEnd(last.text).length
@@ -362,7 +416,7 @@ export function habitsOf(source: string) {
 }
 
 /** One of the marks above, written as a number because it stood beside emphasis. */
-const encodedMark = /&#xFDD[0-6];/gi
+const encodedMark = /&#xFDD[0-9A];/gi
 
 /** One half of a character beside its other half. The writer writes only that half as a number when it stands beside emphasis. */
 const halfWritten = /&#x(D[89AB][0-9A-F]{2});([\udc00-\udfff])|([\ud800-\udbff])&#x(D[C-F][0-9A-F]{2});/gi
@@ -401,7 +455,7 @@ export function writeMarkdown(editor: SlateEditor, nodes: readonly Descendant[],
   }, held)
   const written = serializeMd(editor, {
     value, preserveEmptyParagraphs: false, remarkPlugins: livePlugins, remarkStringifyOptions: { ...habits, incrementListMarker: numbered }, rules: rulesFor(editor),
-  }).replace(/\n$/, "").replace(encodedMark, mark => String.fromCharCode(parseInt(mark.slice(3, -1), 16))).replaceAll(` ${noWords}`, "").replaceAll(noWords, "").replace(markerless, withoutMarker).replace(almostMarker, "$1$2\\").replaceAll(endSpace, " ").replaceAll(cellSpace, "&#x20;").replaceAll(cellEdge, "&#x20;").replaceAll(standIn, filler).replaceAll(backslash, "\\\\")
+  }).replace(/\n$/, "").replace(encodedMark, mark => String.fromCharCode(parseInt(mark.slice(3, -1), 16))).replaceAll(` ${noWords}`, "").replaceAll(noWords, "").replace(markerless, withoutMarker).replace(almostMarker, "$1$2\\").replaceAll(endSpace, " ").replaceAll(cellSpace, "&#x20;").replaceAll(cellEdge, "&#x20;").replaceAll(inBrackets, "").replaceAll(itemBreak, "\\").replaceAll(headingBreak, "<br />").replaceAll(standIn, filler).replaceAll(backslash, "\\\\")
     .replace(halfWritten, wholeWritten)
   const whole = inside.length ? written.replace(/^([ \t>]*)\uFDD7(\d+)$/gm, (_, lead: string, index: string) => inside[Number(index)].replace(/^(?=.)/gm, lead) + "\n") : written
   return whole.replaceAll("\n", lines)

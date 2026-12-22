@@ -27,6 +27,7 @@ import { DocumentTableActions, documentTablePlugins, type DocumentTableAction } 
 import { DocumentToolButton } from "./document-editor/tool-button"
 import { safeImageSource } from "./document-editor/image-source"
 import { MAX_SPREADSHEET_CELLS, spreadsheetFragment } from "./document-editor/clipboard"
+import { countItems, countsOneItem } from "./document-editor/list-numbers"
 import { documentRemarkPlugins } from "./document-editor/remark"
 import { shownToSource, sourceMapping, sourceToShown, type SourceMapping, type SourceNode, type SourceSpan } from "./document-editor/source-map"
 
@@ -194,6 +195,7 @@ function DocumentCode(props: PlateElementProps) {
 }
 
 const documentList = ListPlugin.configure({
+  options: { getSiblingListOptions: countsOneItem },
   inputRules: [BulletedListRules.markdown(), OrderedListRules.markdown(), TaskListRules.markdown()],
   handlers: {
     onKeyDown: ({ editor, event }) => {
@@ -212,7 +214,7 @@ const documentList = ListPlugin.configure({
     },
   },
   render: { belowNodes: ({ element }) => element.listStyleType ? props => <DocumentList {...props} /> : undefined },
-})
+}).overrideEditor(countItems)
 
 /** Lists what the editor can show, for one Markdown syntax. */
 export const pluginsWith = (remarkPlugins: typeof documentRemarkPlugins) => [

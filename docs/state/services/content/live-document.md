@@ -16,6 +16,9 @@ sources:
     "packages/react/src/components/document-editor/live/rewrite.ts",
     "packages/react/src/components/document-editor/live/blocks.ts",
     "packages/react/src/components/document-editor/live/markdown.ts",
+    "packages/react/src/components/document-editor/live/splices.ts",
+    "packages/react/src/components/document-editor/live/carets.ts",
+    "packages/react/src/components/document-editor/list-numbers.ts",
     "packages/react/src/components/document-editor/live/covered.ts",
     "packages/react/src/components/document-editor/live/browser-caret.ts",
     "packages/react/src/components/document-editor/live/memory-session.ts",
@@ -69,7 +72,7 @@ sequenceDiagram
 
 ## How an edit is written
 
-The editor tries several ways to write a change, and keeps the first one that reads back as what the person sees. It compares the words, what each block is, how deep it hangs, and its marks.
+The editor tries several ways to write a change, and keeps the first one that reads back as what the person sees. It compares the words with their spaces and line breaks, what each block is, how deep it hangs, and its marks. When Markdown reads as other nodes than those on the screen, the editor draws them and puts the caret back between the same letters.
 
 ```mermaid
 flowchart LR
@@ -89,6 +92,9 @@ Markdown has no spelling for some things that a person has only just started:
 
 - A checklist item without words is written as `- [ ]`. Other apps show those brackets until something is typed.
 - An item just hung under another one, and an empty paragraph in a quote or an item, are written with `&#8203;`, a space without width. It goes away with the first word. Other apps show nothing for it.
+- A space at the end of bold, italic or struck text, at the start of a paragraph, or beside a link in a table cell is written as `&#x20;`. At the end of a mark it becomes a plain space with the next word.
+- A line break is written as `\` at the end of the line. In a heading and a table cell, and at the edge of a link or a mark, it is written as `<br />`.
+- Words typed at the edge of a bare address stand beside the link, not in it. When Markdown would read the address and the words as one, the address is written as `[https://x.y](https://x.y)`.
 - An empty paragraph anywhere else is not written. Only the person who made it sees it, until it holds a word.
 
 A new item in a numbered list gets the next number. The numbers of the other items stay as they are written, even when two are then the same, because a list counts by itself and someone else may be typing in those lines.
@@ -137,6 +143,6 @@ When two people change the same marks at once, the result can be Markdown that d
 
 `@nessalabs/ui/document-session-memory` exports MemoryRoom, MemorySession and MemoryWriter. A room takes the function that carries each message, so a host's tests can delay, reorder or drop them, cut a connection, and take access away.
 
-A key is written by reading its own block again, so its cost follows the size of that block and not of the document. An item of a list is a block of its own. A table is one block: with about 100 rows a key takes about 50 ms, which is more than one frame. A code block of 2,000 lines takes about as long.
+A key is written by reading its own block again, so its cost follows the size of that block and not of the document. An item of a list is a block of its own. A table is one block: with about 100 rows a key takes about 100 ms, and a new row more, which is several frames. A code block of 2,000 lines takes about as long.
 
 `pnpm measure:live-document` types into a long document in a production build, alone and beside five other people, and prints the frame times.

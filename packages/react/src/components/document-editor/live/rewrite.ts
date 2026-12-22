@@ -1,9 +1,8 @@
-import { TextApi, type Descendant, type SlateEditor, type TElement } from "platejs"
-import { habitsOf, isBlank, readBlocks, writeMarkdown, type Habits } from "./markdown"
+import { TextApi, type Descendant, type SlateEditor, type TElement, type TText } from "platejs"
+import { habitsOf, isBlank, readBlocks, wordsOf, writeMarkdown, type Habits } from "./markdown"
 import { keyOf } from "./merge-nodes"
 import { ontoSource, spliced, splicesBetween, type Splice } from "./splices"
 
-const wordsOf = (nodes: readonly Descendant[]): string => nodes.map(node => TextApi.isText(node) ? node.text.replace(/\s+/g, "") : wordsOf(node.children as Descendant[])).join("")
 
 interface Shape {
   readonly key: string
@@ -25,6 +24,7 @@ export function shapesOf(nodes: readonly Descendant[]): Shape[] {
   })
 }
 
+const withoutSpaces = (words: string) => words.replace(/\s+/g, "")
 const same = (left: Shape, right: Shape) => left.key === right.key && left.begins === right.begins
 
 /** Weighs how far one reading is from another: lost or moved words most, then what the blocks are, how deep, and their marks. */
@@ -38,7 +38,7 @@ export function distance(left: readonly Shape[], right: readonly Shape[]) {
   let far = 100 * Math.abs(ours.length - theirs.length)
   for (let index = 0; index < Math.min(ours.length, theirs.length); index++) {
     const [one, other] = [ours[index], theirs[index]]
-    if (one.words !== other.words) far += 100
+    if (one.words !== other.words) far += withoutSpaces(one.words) === withoutSpaces(other.words) ? 3 : 100
     if (one.kind !== other.kind) far += 20
     if (one.indent !== other.indent) far += 5
     if (one.begins !== other.begins) far += 2
@@ -81,6 +81,36 @@ function asLines(text: string, splices: readonly Splice[]) {
   })
 }
 
+/** Joins texts of equal marks that stand side by side. O(n). */
+const joined = (nodes: readonly Descendant[]) => nodes.reduce<Descendant[]>((all, node) => {
+  const last = all.at(-1)
+  if (last && TextApi.isText(last) && TextApi.isText(node) && (!node.text || !last.text || TextApi.equals(last, node, { loose: true }))) all[all.length - 1] = { ...last.text ? last : node, text: last.text + node.text }
+  else all.push(node)
+  return all
+}, [])
+
+/** Takes words that were typed at the edge of a bare address out of it, since such a link shows nothing but its address. O(n). */
+export function freed(nodes: readonly Descendant[], before: readonly Descendant[]): Descendant[] {
+  const known = new Set(before)
+  const bare = new Set<unknown>()
+  const visit = (node: Descendant) => {
+    if (TextApi.isText(node)) return
+    if (node.type === "a" && wordsOf([node]) === node.url) bare.add(node.url)
+    else (node.children as Descendant[]).forEach(visit)
+  }
+  before.forEach(visit)
+  const free = (node: Descendant): Descendant | Descendant[] => {
+    if (TextApi.isText(node) || known.has(node)) return node
+    if (node.type !== "a" || !bare.has(node.url)) return { ...node, children: joined((node.children as Descendant[]).flatMap(free)) } as TElement
+    const words = wordsOf([node])
+    const at = words.indexOf(String(node.url))
+    if (at < 0 || words === node.url) return node
+    const { text, ...marks } = (node.children as TText[])[0]
+    return [{ ...marks, text: words.slice(0, at) }, { ...node, children: [{ ...marks, text: String(node.url) }] }, { ...marks, text: words.slice(at + String(node.url).length) }]
+  }
+  return bare.size ? nodes.flatMap(free) : [...nodes]
+}
+
 const orderedLine = /^([ \t>]*)(\d+)([.)])(?=[ \t]|$)/
 
 /** Numbers the items that splices added, or hung elsewhere, after the item before them. The lines of others keep the numbers they have. O(n). */
@@ -118,6 +148,9 @@ const withoutStart = (nodes: readonly Descendant[]) => nodes.map(node => {
   return rest as TElement
 })
 
+/** What stands for spaces and missing words. It goes away once words make it needless. */
+const standsIn = /&#(?:x20|8203);/
+
 export interface Change {
   /** The Markdown that the group was read from. */
   readonly source: string
@@ -143,13 +176,14 @@ export function rewrite(editor: SlateEditor, { source, style, before, after, hea
   const goal = shapesOf(after)
   const counts = before.some(node => (node as TElement).listStyleType === "decimal")
   const plain = (nodes: readonly Descendant[]) => counts ? withoutStart(nodes) : nodes
-  const written = writeMarkdown(editor, plain(before), habits, { numbered: false, held: false })
-  const moved = (filled: boolean) => {
-    const splices = ontoSource(source, written, asLines(written, splicesBetween(written, writeMarkdown(editor, plain(after), habits, { numbered: false, held: false, filled }))))
+  const written = writeMarkdown(editor, plain(before), habits, { numbered: false, held: false, filled: standsIn.test(source) })
+  const moved = (filled: boolean, every = false) => {
+    const splices = ontoSource(source, written, asLines(written, splicesBetween(written, writeMarkdown(editor, plain(after), habits, { numbered: false, held: false, filled }))), every)
     return [...new Set([numberAdded(source, splices), spliced(source, splices)])]
   }
   const ways = [false, true].flatMap(filled => [
     () => moved(filled),
+    () => moved(filled, true),
     () => between(head, writeMarkdown(editor, touched, habits, { filled }), tail, habits),
     () => [writeMarkdown(editor, after, habits, { filled })],
   ])

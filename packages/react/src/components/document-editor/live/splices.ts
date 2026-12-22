@@ -80,11 +80,17 @@ export function splicesBetween(before: string, after: string): Splice[] {
 const nearLines = 200
 const indentAt = (text: string, index: number) => /^[ \t]*/.exec(text.slice(index ? text.lastIndexOf("\n", index - 1) + 1 : 0))?.[0] ?? ""
 
-/** Moves changes of a rewritten text onto the source it was written from. O(n + d²). */
-export function ontoSource(source: string, rewritten: string, changes: readonly Splice[]): Splice[] {
+/** Moves changes of a rewritten text onto the source it was written from. What is removed takes along how the source says it, such as another number. A line that is not indented stays so, unless `every` line goes as deep as those beside it. O(n + d²). */
+export function ontoSource(source: string, rewritten: string, changes: readonly Splice[], every = false): Splice[] {
   if (source === rewritten) return [...changes]
   const partners = alignTexts(rewritten, source).leftToRight
   const place = (index: number) => {
+    const line = index ? rewritten.slice(rewritten.lastIndexOf("\n", index - 1) + 1, index) : ""
+    if (line && !line.trim() && partners[index] >= 0 && /\S/.test(rewritten[index])) return partners[index]
+    if (line && !line.trim() && (index === rewritten.length || rewritten[index] === "\n") && partners[index - 1] >= 0) {
+      const end = /^[ \t]*(?=\r?\n|$)/.exec(source.slice(partners[index - 1] + 1))
+      if (end) return partners[index - 1] + 1 + end[0].length
+    }
     if (rewritten[index - 1] === "\n" && index < partners.length && partners[index] >= 0) return partners[index]
     for (let back = index - 1; back >= 0; back--) {
       if (partners[back] >= 0) return partners[back] + 1
@@ -94,11 +100,11 @@ export function ontoSource(source: string, rewritten: string, changes: readonly 
   }
   /** Indents a new line as the source indents the nearest line that was rewritten as deep. */
   const indented = (line: string, at: number) => {
-    const lead = /^[ \t]*/.exec(line)![0]
-    if (!lead || !line.trim()) return line
+    const lead = line.trim() ? /^[ \t]*/.exec(line)![0] : ""
+    if (!every && (!lead || !line.trim())) return line
     const known = (start: number) => {
       const from = start + lead.length
-      return indentAt(rewritten, start) === lead && partners[from] >= 0 ? indentAt(source, partners[from]) + line.slice(lead.length) : undefined
+      return indentAt(rewritten, start) === lead && partners[from] >= 0 && rewritten[from] !== "\n" ? indentAt(source, partners[from]) + line.slice(lead.length) : undefined
     }
     let start = rewritten.lastIndexOf("\n", at - 1) + 1
     for (let tries = 0, back = start; tries < nearLines; tries++) {
@@ -129,6 +135,12 @@ export function ontoSource(source: string, rewritten: string, changes: readonly 
     }
     let from = first < 0 ? place(at) : first
     let to = first < 0 ? from : last + 1
+    if (remove) {
+      const start = at ? partners[at - 1] + 1 : 0
+      const end = at + remove < partners.length ? partners[at + remove] : source.length
+      if (partners[at] < 0 && (!at || start) && start < from && !source.slice(start, from).includes("\n")) from = start
+      if (partners[at + remove - 1] < 0 && end > to && !source.slice(to, end).includes("\n")) to = end
+    }
     if (insideCharacter(source, from)) from--
     if (insideCharacter(source, to)) to++
     from = Math.max(from, done)

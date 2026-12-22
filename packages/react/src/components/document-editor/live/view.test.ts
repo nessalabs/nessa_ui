@@ -27,6 +27,9 @@ const outlines = (nodes: Descendant[]) => {
 }
 const strip = (nodes: unknown) => (nodes as Descendant[]).map(keyOf)
 
+const textPoints = (editor: SlateEditor) => [...editor.api.nodes({ at: [], match: node => typeof (node as { text?: unknown }).text === "string" })]
+  .flatMap(([leaf, path]) => Array.from({ length: (leaf as { text: string }).text.length + 1 }, (_, offset) => ({ path, offset })))
+
 function open(text: string) {
   const editor = headlessEditor()
   const view = new LiveView(editor)
@@ -139,7 +142,7 @@ test("LIVE-EDIT-006 what is only just started keeps its place in the list or quo
     ["1. a\n2. Book\n", "Book", [enter, tab, type], ["1. a\n2. Book\n3.\n", "1. a\n2. Book\n   1. &#8203;\n", "1. a\n2. Book\n   1. Q\n"]],
     ["- a\n    - deep\n- b\n", "deep", [enter, type], ["- a\n    - deep\n    -\n- b\n", "- a\n    - deep\n    - Q\n- b\n"]],
     ["> said\n\nafter\n", "said", [enter, type], ["> said\n>\n> &#8203;\n\nafter\n", "> said\n>\n> Q\n\nafter\n"]],
-    ["- one\n\n  more\n\n- two\n", "more", [enter, type], ["- one\n\n  more\n\n  &#8203;\n\n- two\n", "- one\n\n  more\n\n  Q\n- two\n"]],
+    ["- one\n\n  more\n\n- two\n", "more", [enter, type], ["- one\n\n  more\n\n  &#8203;\n\n- two\n", "- one\n\n  more\n\n  Q\n\n- two\n"]],
     [steps, "two", [type], [steps.replace("two", "twoQ")]],
     [steps, "one", [type], [steps.replace("one", "oneQ")]],
     ["1. one\n   > said\n2. two\n", "two", [tab], ["1. one\n\n   > said\n\n   2. two\n"]],
@@ -160,6 +163,127 @@ test("LIVE-EDIT-006 what is only just started keeps its place in the list or quo
       assert.deepEqual(view.problems(), [])
     })
   }
+})
+
+/** Returns everything that is shown as one text, each block on a line of its own, and where the caret stands in it. */
+function whole(editor: SlateEditor) {
+  let text = ""
+  let caret = -1
+  const point = editor.selection!.focus
+  const visit = (nodes: readonly Descendant[], path: number[]) => nodes.forEach((node, index) => {
+    const at = [...path, index]
+    if (typeof node.text === "string") {
+      if (at.join() === point.path.join()) caret = text.length + point.offset
+      text += node.text
+      return
+    }
+    if (!editor.api.isInline(node as TElement) && text) text += "\n"
+    visit(node.children as Descendant[], at)
+  })
+  visit(editor.children as Descendant[], [])
+  return { text, caret }
+}
+
+test("LIVE-EDIT-006 words typed key by key stand where they were typed, spaces and line breaks included", () => {
+  const more = [
+    "a **bold** b _it_ and `npm` ~~gone~~\n\n- **Key:** value\n\n| **a** | `b` |\n| - | - |\n| c d | https://x.y |\n",
+    "https://x.y is good, see https://x.y ok\n\n- https://x.y\n\n## See https://x.y\n",
+    "Hi there <!-- c --> and <b>raw</b> <kbd>K</kbd>\n\n### Three\n\n> said\n",
+    "End\\\nbreak\n\n- one\\\n  two\n\n  more words\n",
+  ]
+  const failures: string[] = []
+  for (let seed = 1; seed <= seeds * 3; seed++) {
+    const random = chance(seed)
+    const { editor, view } = open(random.pick([...more, ...more, ...sampleDocuments.filter(text => text && !text.includes("<div"))]))
+    editor.tf.select(random.pick(textPoints(editor).filter(({ path, offset }) => {
+      const leaf = editor.api.node(path)![0] as { rawHtml?: boolean; text: string }
+      return !leaf.rawHtml || !offset || offset === leaf.text.length
+    })))
+    const from = view.text
+    for (const key of random.pick(["hello ", " two words", "see  it", "x y", "a\nb", "\n", " \nq r"])) {
+      const { text, caret } = whole(editor)
+      if (key === "\n") editor.tf.insertSoftBreak()
+      else editor.tf.insertText(key)
+      const typed = whole(editor)
+      view.take()
+      const now = whole(editor)
+      const problems = view.problems()
+      if (now.text === typed.text && now.caret === typed.caret && !problems.length) continue
+      failures.push(`${seed} ${problems} ${JSON.stringify(key)} in ${JSON.stringify(text.slice(0, caret) + "|" + text.slice(caret))}\n   from ${JSON.stringify(from)}\n   text ${JSON.stringify(view.text)}\n   now  ${JSON.stringify(now.text.slice(0, now.caret) + "|" + now.text.slice(now.caret))}`)
+      break
+    }
+  }
+  assert.equal(failures.length, 0, `${failures.length}\n${failures.slice(0, 12).join("\n")}`)
+})
+
+test("LIVE-EDIT-006 a phrase, a line break and code come out as the plainest Markdown that says them", () => {
+  const bold = (editor: SlateEditor) => editor.tf.toggleMark("bold")
+  const bullet = (editor: SlateEditor) => toggleList(editor, { listStyleType: "disc" })
+  const cases: [text: string, chosen: string, keys: (string | ((editor: SlateEditor) => void))[], written: string][] = [
+    ["a **bold** b\n", "bold", [" more"], "a **bold more** b\n"],
+    ["Use `npm` now\n", "npm", [" i"], "Use `npm i` now\n"],
+    ["one\n", "one", [" ", bold, "two three", bold, " five"], "one **two three** five\n"],
+    ["one\n", "one", [bold, " two ", bold, "three"], "one **two** three\n"],
+    ["- a\n- b\n", "b", ["\ntwo"], "- a\n- b\\\n  two\n"],
+    ["# aa\n\nx\n", "aa", ["\ntwo"], "# aa<br />two\n\nx\n"],
+    ["one\n", "one", ["\ntwo"], "one\\\ntwo\n"],
+    ["End\\\nbreak\n", "End", [bullet], "- End\\\n  break\n"],
+    ["x<br>y\n", "x", [bullet], "- x\\\n  y\n"],
+    ["Text\n\n    code one\n    code two\n\nmore\n", "Text", [bullet], "- Text\n\n```\ncode one\ncode two\n```\n\nmore\n"],
+    ["- a\n\n  ```js\n  x\n  ```\n- b\n", "x", [editor => editor.tf.insertBreak(), "  y"], "- a\n\n  ```js\n  x\n    y\n  ```\n- b\n"],
+    ["- a\n\n  ```js\n  x\n  y\n  ```\n- b\n", "y", [editor => editor.tf.move({ distance: 1, reverse: true }), " ", editor => editor.tf.insertBreak()], "- a\n\n  ```js\n  x\n    \n  y\n  ```\n- b\n"],
+    ["1. a\n2. b\n\n   ```sh\n   x\n   ```\n\n3. c\n", "b", [bullet], "- a\n- b\n\n   ```sh\n   x\n   ```\n\n3. c\n"],
+    ["https://x.y is good.\n", "", ["See "], "See [https://x.y](https://x.y) is good.\n"],
+    ["- https://x.y\n", "https://x.y", [" ok"], "- https://x.y ok\n"],
+    ["See [docs](https://x.y) now\n", "docs", [" here"], "See [docs here](https://x.y) now\n"],
+  ]
+  for (const [text, chosen, keys, written] of cases) {
+    const { editor, view } = open(text)
+    const [leaf, path] = [...editor.api.nodes({ at: [], match: node => !!(node as { text?: string }).text?.includes(chosen) })][0]
+    editor.tf.select({ path, offset: (leaf as { text: string }).text.indexOf(chosen) + chosen.length })
+    for (const key of keys.flatMap((key): typeof keys => typeof key === "string" ? [...key] : [key])) {
+      if (typeof key !== "string") key(editor)
+      else if (key === "\n") editor.tf.insertSoftBreak()
+      else editor.tf.insertText(key)
+      view.take()
+      assert.deepEqual(view.problems(), [])
+    }
+    assert.equal(view.text, written)
+  }
+})
+
+test("LIVE-EDIT-006 a list of some hundred numbered items is counted, written and kept like a short one", () => {
+  const items = Array.from({ length: 700 }, (_, index) => `${index + 1}. item ${index + 1}`)
+  const { editor, view } = open(`${items.join("\n")}\n`)
+  editor.tf.select(editor.api.end([1])!)
+  view.show([{ at: 0, remove: 0, insert: "1. first\n" }])
+  assert.deepEqual(editor.selection!.focus, editor.api.end([2]))
+  assert.equal((editor.children[700] as TElement).listStart, 701)
+  editor.tf.insertBreak()
+  editor.tf.insertText("Q")
+  view.take()
+  assert.match(view.text, /^1\. first\n1\. item 1\n2\. item 2\n3\. Q\n3\. item 3\n/)
+  assert.deepEqual(editor.selection!.focus, editor.api.end([3]))
+  assert.deepEqual(view.problems(), [])
+})
+
+test("LIVE-EDIT-008 a text that is shown anew leaves the caret between the same letters", () => {
+  const { editor, view } = open("# Plan\n\nBuy bread and milk\n")
+  editor.tf.select({ path: [1, 0], offset: 9 })
+  view.reset("Intro\n\n# Plan\n\nBuy **bread** and milk\n")
+  assert.deepEqual(whole(editor), { text: "Intro\nPlan\nBuy bread and milk", caret: 20 })
+  view.reset("")
+  assert.equal(whole(editor).caret, 0)
+})
+
+test("LIVE-EDIT-006 an item hangs one step under the item it belongs to, and a paragraph under none stands by itself", () => {
+  const item = (indent: number) => ({ type: "p", indent, listStyleType: "disc", children: [{ text: "x" }] })
+  const paragraph = (indent?: number) => ({ type: "p", ...indent && { indent }, children: [{ text: "x" }] })
+  const depths = (nodes: TElement[]) => hung(nodes).map(node => (node as TElement).indent ?? 0)
+  assert.deepEqual(depths([item(1), item(2), item(4), item(2), item(1)]), [1, 2, 3, 2, 1])
+  assert.deepEqual(depths([item(3), item(3), item(2)]), [1, 1, 1])
+  assert.deepEqual(depths([item(1), paragraph(2), item(2), paragraph(1), item(2)]), [1, 2, 2, 0, 1])
+  assert.deepEqual(depths([paragraph(1), paragraph(), item(1)]), [0, 0, 1])
 })
 
 test("LIVE-EDIT-006 items under one that leaves its list hang from what is above them", () => {
@@ -198,9 +322,6 @@ test("LIVE-EDIT-007 what others write shows as if the document had been opened w
   }
   assert.equal(failures.length, 0, `${failures.length}\n${failures.slice(0, 4).join("\n")}`)
 })
-
-const textPoints = (editor: SlateEditor) => [...editor.api.nodes({ at: [], match: node => typeof (node as { text?: unknown }).text === "string" })]
-  .flatMap(([leaf, path]) => Array.from({ length: (leaf as { text: string }).text.length + 1 }, (_, offset) => ({ path, offset })))
 
 test("LIVE-EDIT-008 a caret keeps its place in the text and comes back to the same words", () => {
   for (const text of sampleDocuments) {

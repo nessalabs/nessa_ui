@@ -1,9 +1,9 @@
 import { TextApi, type Descendant, type Point, type SlateEditor, type TElement } from "platejs"
 import { reread, touches } from "./blocks"
-import { caretMap, type CaretMap } from "./carets"
-import { definitionsOf, habitsOf, isBlank, readDocument, writeMarkdown, type Block } from "./markdown"
+import { amongLetters, caretMap, type CaretMap } from "./carets"
+import { definitionsOf, habitsOf, isBlank, readDocument, spanning, writeMarkdown, type Block } from "./markdown"
 import { keyOf, mergeNodes } from "./merge-nodes"
-import { hung, rewrite } from "./rewrite"
+import { freed, hung, rewrite } from "./rewrite"
 import { differing, movedAcross, spliced, type Splice } from "./splices"
 
 const blankParagraph = (): TElement => ({ type: "p", children: [{ text: "" }] })
@@ -25,18 +25,18 @@ export class LiveView {
     return this.editor.children !== this.held
   }
 
-  /** Shows a whole new text. O(n). */
+  /** Shows a whole new text, with the caret between the same letters if they are still there. O(n). */
   reset(text: string) {
     const blocks = readDocument(this.editor, text)
     this.text = text
     this.blocks = blocks
     this.trailing = this.blocks.length ? 0 : 1
     const value = this.blocks.length ? structuredClone(this.blocks.flatMap(block => block.nodes)) : [blankParagraph()]
-    this.editor.tf.withoutSaving(() => {
-      this.editor.tf.deselect()
-      this.editor.tf.setValue(value)
-    })
-    this.held = this.editor.children
+    const shown = this.editor.children
+    const select = this.carrying(0, shown, value)
+    this.editor.tf.deselect()
+    this.replaceNodes(0, shown, shown, value)
+    select()
   }
 
   /** Writes what the person changed as the smallest changes of the text. O(b + r) for b blocks and r changed characters. */
@@ -55,18 +55,18 @@ export class LiveView {
     if (first > 0 && Number(firstShown?.indent) > 1 && blocks[first - 1].nodes[0].listStyleType) first--
     const nodeEnd = last < blocks.length ? starts[last] : held.length
     const before = held.slice(starts[first], nodeEnd)
-    const after = children.slice(starts[first], nodeEnd + grown)
+    const after = hung(freed(children.slice(starts[first], nodeEnd + grown), before))
     const offset = first < last ? blocks[first].start : 0
     const source = first < last ? this.text.slice(offset, blocks[last - 1].end) : ""
     const style = this.text.slice(Math.max(0, offset - 2_000), offset) + "\n" + source + "\n" + this.text.slice(0, 2_000)
     const splices = first < last
-      ? rewrite(editor, { source, style, before, after: hung(after), definitions: definitionsOf(blocks), ...this.apart(first, last, change, starts, after, grown) })
+      ? rewrite(editor, { source, style, before, after, definitions: definitionsOf(blocks), ...this.apart(first, last, change, starts, after, grown) })
         .map(splice => ({ ...splice, at: splice.at + offset }))
       : this.added(after, style)
     const next = spliced(this.text, splices)
     const covering = differing(this.text, next)
     if (!covering) {
-      this.settle(first, last, starts[first], after)
+      this.settle(first, last, starts[first], children.slice(starts[first], nodeEnd + grown))
       return []
     }
     this.text = next
@@ -186,13 +186,13 @@ export class LiveView {
       if (first > 0) first--
       else if (last < blocks.length) last++
     }
-    const joined = (index: number) => index > 0 && index < blocks.length && (blocks[index].follows || /[ \t]/.test(this.text[blocks[index].start - 1]) || touches(this.text, blocks[index - 1].end, blocks[index].start))
+    const joined = (index: number) => index > 0 && index < blocks.length && (blocks[index].follows || /[ \t]/.test(this.text.slice(blocks[index].start - 1, blocks[index].start + 1)) || touches(this.text, blocks[index - 1].end, blocks[index].start))
     return [joined(first) ? first - 1 : first, joined(last) ? last + 1 : last]
   }
 
   /** Writes the first words of a document that has none. */
   private added(after: readonly Descendant[], style: string): Splice[] {
-    const written = writeMarkdown(this.editor, hung(after), habitsOf(style), { filled: true })
+    const written = writeMarkdown(this.editor, after, habitsOf(style), { filled: true })
     return written ? [{ at: 0, remove: 0, insert: this.text ? `${written}\n\n` : written }] : []
   }
 
@@ -228,10 +228,7 @@ export class LiveView {
     if (!fits || !rest.every(isBlank)) {
       for (const block of blocks) block.blanks = 0
       this.leaveBlanks(to, 0, from === 0 && to === this.blocks.length)
-      const selection = this.editor.selection
-      this.replaceNodes(nodeFrom, shown, shown, blocks.flatMap(block => block.nodes))
-      this.keepOneParagraph()
-      if (selection && !this.editor.selection) this.editor.tf.select(this.editor.api.start([]))
+      this.drawAnew(nodeFrom, shown, blocks.flatMap(block => block.nodes))
       return
     }
     let at = 0
@@ -241,7 +238,35 @@ export class LiveView {
       return [...shown.slice(at - block.nodes.length - block.blanks, at - block.nodes.length), ...block.nodes]
     })
     this.leaveBlanks(to, rest.length, true)
-    if (read.some((node, index) => keyOf(node) !== keyOf(shown[index]))) this.replaceNodes(nodeFrom, shown.slice(0, at), shown.slice(0, at), read)
+    if (read.some((node, index) => keyOf(node) !== keyOf(shown[index]))) this.drawAnew(nodeFrom, shown.slice(0, at), read)
+  }
+
+  /** Shows what the person's own change reads as, with their caret between the same letters. */
+  private drawAnew(at: number, shown: readonly Descendant[], read: readonly Descendant[]) {
+    const select = this.carrying(at, shown, read)
+    this.replaceNodes(at, shown, shown, read)
+    this.keepOneParagraph()
+    select()
+  }
+
+  /** Returns what puts the caret back between the same letters once some nodes are drawn anew. */
+  private carrying(at: number, shown: readonly Descendant[], read: readonly Descendant[]): () => void {
+    const { editor } = this
+    if (!editor.selection) return () => {}
+    const { selection } = editor
+    const marks = Object.fromEntries(spanning.map(mark => [mark, editor.api.marks()?.[mark]]).filter(([, on]) => on))
+    const placed = amongLetters(editor, shown, read)
+    const ends = [selection.anchor, selection.focus].map(({ path: [node, ...path], offset }) => {
+      const point = node >= at && node < at + shown.length ? placed({ path: [node - at, ...path], offset }) : { path: [node - at - (node < at ? 0 : shown.length - read.length), ...path], offset }
+      return point && { path: [point.path[0] + at, ...point.path.slice(1)], offset: point.offset }
+    })
+    return () => {
+      const [anchor, focus] = ends.map(point => point && editor.api.hasPath(point.path) ? point : editor.api.start([]))
+      if (!anchor || !focus) return
+      editor.tf.select({ anchor, focus })
+      const now = editor.api.marks()
+      if (editor.api.isCollapsed() && spanning.some(mark => !!marks[mark] !== !!now?.[mark])) editor.marks = marks
+    }
   }
 
   /** Records blank paragraphs that follow a run of blocks. */
@@ -290,8 +315,15 @@ export class LiveView {
     this.keepOneParagraph()
   }
 
+  /** A last paragraph stands by while many nodes change, since Plate looks for the node after each, and takes O(n) to find there is none. */
   private replaceNodes(at: number, shown: readonly Descendant[], before: readonly Descendant[], after: readonly Descendant[]) {
-    this.editor.tf.withoutSaving(() => this.editor.tf.withoutNormalizing(() => mergeNodes(this.editor, [], at, shown, before, after)))
+    this.editor.tf.withoutSaving(() => this.editor.tf.withoutNormalizing(() => {
+      const { editor } = this
+      const many = shown.length + after.length > 20
+      if (many) editor.tf.insertNodes(blankParagraph(), { at: [editor.children.length] })
+      mergeNodes(editor, [], at, shown, before, after)
+      if (many) editor.tf.removeNodes({ at: [editor.children.length - 1] })
+    }))
     this.held = this.editor.children
   }
 
