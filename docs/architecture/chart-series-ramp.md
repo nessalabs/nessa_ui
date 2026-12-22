@@ -41,6 +41,8 @@ per-component decision:
 - **Sparkline** — one series, so it names no slot: the line takes the current
   text colour, and a host that wants a ramp hue sets a text utility to a
   `-strong` step.
+- **BarChart** — one series, so it names no slot: bars are a foreground mix,
+  and the bar being read takes the full foreground ink.
 
 Both steps are tokens, so each theme carries its own pair. **The ramp is pastel
 in both themes**: soft, low-chroma tints, stepped in lightness, on the light

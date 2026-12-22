@@ -1,0 +1,22 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "plugin-tile",
+  "title": "Plugin tile",
+  "description": "One plugin in a gallery as a single button: its mark, name and line, with a chevron when it is installed and a plus when it can be added.",
+  "dependencies": [
+    "lucide-react"
+  ],
+  "registryDependencies": [
+    "nessalabs/nessa_ui/nessa-base",
+    "nessalabs/nessa_ui/utils"
+  ],
+  "files": [
+    {
+      "path": "packages/react/src/components/plugin-tile.tsx",
+      "content": "\"use client\"\n\n/** @responsibility Renders one plugin in a gallery as a single button: its mark, name and line, and whether pressing it opens or adds it. */\n\nimport * as React from \"react\"\nimport { ChevronRight, Plus } from \"lucide-react\"\n\nimport { cn } from \"@/lib/utils\"\n\n/** Properties accepted by the PluginTile. */\nexport interface PluginTileProps\n  extends Omit<React.ComponentProps<\"button\">, \"children\" | \"name\"> {\n  /** The plugin's mark, a glyph or logo. Decorative; the name says it. */\n  icon: React.ReactNode\n  /** The plugin's name. */\n  name: string\n  /** One short line: what it does, or its state. */\n  description?: string\n  /** Draws the line in the destructive colour, for a plugin that needs a person. */\n  problem?: boolean\n  /** Whether the plugin is already here: a chevron opens it, a plus adds it. */\n  installed: boolean\n  /** Names the button of a plugin that is not here yet. Defaults to \"Add GitHub\". */\n  addLabel?: (name: string) => string\n}\n\nconst plainAddLabel = (name: string) => `Add ${name}`\n\n/**\n * One plugin in a gallery. The whole tile is one button and holds no other\n * control, so what else can be done with a plugin belongs on its own page.\n *\n * The name and line truncate. The hover wash reaches 10px past the mark, so a\n * host that lines the mark up with its heading gives the tile's grid a\n * matching negative inline margin.\n */\nfunction PluginTile({\n  icon,\n  name,\n  description,\n  problem = false,\n  installed,\n  addLabel = plainAddLabel,\n  className,\n  ...props\n}: PluginTileProps) {\n  const descriptionId = React.useId()\n  const Trailing = installed ? ChevronRight : Plus\n  return (\n    <button\n      type=\"button\"\n      data-slot=\"plugin-tile\"\n      data-installed={installed || undefined}\n      aria-label={installed ? name : addLabel(name)}\n      aria-describedby={description ? descriptionId : undefined}\n      className={cn(\n        \"flex w-full min-w-0 cursor-pointer select-none items-center gap-3 rounded-lg border-0 bg-transparent p-2.5 text-start font-sans text-foreground outline-none transition-colors duration-(--nessa-motion-duration-fast) hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-foreground/8 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none\",\n        className,\n      )}\n      {...props}\n    >\n      <span\n        data-slot=\"plugin-tile-icon\"\n        aria-hidden=\"true\"\n        className=\"grid size-8 shrink-0 place-items-center overflow-hidden rounded-md bg-foreground/5 [&_img]:size-4 [&_svg]:size-4\"\n      >\n        {icon}\n      </span>\n      <span className=\"flex min-w-0 flex-1 flex-col\">\n        <span data-slot=\"plugin-tile-name\" className=\"truncate nessa-text-3\">\n          {name}\n        </span>\n        {description ? (\n          <span\n            id={descriptionId}\n            data-slot=\"plugin-tile-description\"\n            className={cn(\n              \"truncate nessa-text-2\",\n              problem\n                ? \"text-[color-mix(in_oklab,var(--destructive),var(--foreground)_18%)]\"\n                : \"text-muted-foreground\",\n            )}\n          >\n            {description}\n          </span>\n        ) : null}\n      </span>\n      <Trailing aria-hidden=\"true\" className=\"size-3.75 shrink-0 text-muted-foreground rtl:-scale-x-100\" />\n    </button>\n  )\n}\n\nexport { PluginTile }\n",
+      "type": "registry:ui",
+      "target": "components/ui/plugin-tile.tsx"
+    }
+  ],
+  "type": "registry:ui"
+}

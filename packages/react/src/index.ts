@@ -45,6 +45,9 @@ export {
 export { Delta, type DeltaProps, type DeltaTone } from "./components/delta"
 export { Meter, type MeterProps, type MeterTone } from "./components/meter"
 export { Stat, type StatProps, type StatSize } from "./components/stat"
+export { UsageMeter, type UsageMeterProps } from "./components/usage-meter"
+export { FolderTile, type FolderTileProps } from "./components/folder-tile"
+export { PluginTile, type PluginTileProps } from "./components/plugin-tile"
 export {
   StatusLabel,
   type StatusLabelProps,
@@ -1221,6 +1224,11 @@ export {
   type SparklinePlace,
   type SparklineProps,
 } from "./components/sparkline"
+export {
+  BarChart,
+  type BarChartBar,
+  type BarChartProps,
+} from "./components/bar-chart"
 export {
   ChartTooltip,
   type ChartTooltipBoundary,
