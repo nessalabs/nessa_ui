@@ -83,6 +83,23 @@ test("LIVE-EDIT-021 every small document of lists, quotes and empty paragraphs h
   report(unsaid)
 })
 
+test("LIVE-EDIT-021 every line has a spelling in a heading, an item, a quote and a table cell too", () => {
+  const unsaid: string[] = []
+  const places: readonly ((children: Descendant[]) => TElement)[] = [
+    children => ({ type: "h2", children }), children => ({ type: "p", indent: 1, listStyleType: "disc", children }), children => ({ type: "p", indent: 1, listStyleType: "todo", checked: false, children }),
+    children => ({ type: "blockquote", children: [{ type: "p", children }] }),
+    children => ({ type: "table", children: [cell("th"), { type: "tr", children: [{ type: "td", children: [{ type: "p", children }] }] }] }),
+  ]
+  const hard = ["a", "a:", "C:\\", "C:\\\nb", "C:\\\\\nb", "\\\n", "a\nb", "a\\  b", "a\\  ", "🎉"]
+  let lines = 0
+  for (const line of everyLine([], hard)) if (!line.children.some(child => child.code && String(child.text).includes("\n"))) for (const place of places) {
+    if (seeds <= 100 && lines++ % 29) continue
+    const { fits, written } = said([place(line.children as Descendant[])])
+    if (!fits) unsaid.push(`${JSON.stringify(line.children)}\n   ${JSON.stringify(written)}`)
+  }
+  report(unsaid)
+})
+
 test("LIVE-EDIT-021 the listing finds what the plain spellings can't say", () => {
   const lines = [...everyLine(["a", "a:"])].filter((_, index) => index % 20 === 0)
   for (const ways of [spellingsFor("").slice(0, 1), spellingsFor("").slice(0, 2)]) assert.ok(lines.some(line => !said([line], ways).fits))

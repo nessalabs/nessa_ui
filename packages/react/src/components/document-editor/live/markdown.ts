@@ -450,6 +450,9 @@ export function habitsOf(source: string) {
   }
 }
 
+/** A backslash before something that stands for a sign. The writer sees no sign after it, so it leaves the backslash as it is, and it would escape that sign. */
+const beforeSign = /(?<!\\)((?:\\\\)*)\\(?=[\uFDD1\uFDD5\uFDD6\uFDD8-\uFDDB])/g
+
 /** One of the marks above, written as a number because it stood beside emphasis. */
 const encodedMark = /&#xFDD[0-9A-B];/gi
 
@@ -500,7 +503,7 @@ export function writeMarkdown(editor: SlateEditor, nodes: readonly Descendant[],
   }, held)
   const written = serializeMd(editor, {
     value, preserveEmptyParagraphs: false, remarkPlugins: livePlugins, remarkStringifyOptions: { ...habits, ...careful && { emphasis: "*", strong: "*" }, incrementListMarker: numbered }, rules: rulesFor(editor),
-  }).replace(/\n$/, "").replace(encodedMark, mark => String.fromCharCode(parseInt(mark.slice(3, -1), 16))).replaceAll(` ${noWords}`, "").replaceAll(noWords, "").replace(markerless, withoutMarker).replace(almostMarker, "$1$2\\").replaceAll(endSpace, " ").replaceAll(cellSpace, "&#x20;").replaceAll(cellEdge, "&#x20;").replaceAll(inBrackets, "").replaceAll(itemBreak, "\\").replaceAll(headingBreak, "<br />").replaceAll(standIn, filler).replaceAll(joiner, filler).replaceAll(backslash, "\\\\")
+  }).replace(/\n$/, "").replace(encodedMark, mark => String.fromCharCode(parseInt(mark.slice(3, -1), 16))).replace(beforeSign, "$1\\\\").replaceAll(` ${noWords}`, "").replaceAll(noWords, "").replace(markerless, withoutMarker).replace(almostMarker, "$1$2\\").replaceAll(endSpace, " ").replaceAll(cellSpace, "&#x20;").replaceAll(cellEdge, "&#x20;").replaceAll(inBrackets, "").replaceAll(itemBreak, "\\").replaceAll(headingBreak, "<br />").replaceAll(standIn, filler).replaceAll(joiner, filler).replaceAll(backslash, "\\\\")
     .replace(halfWritten, wholeWritten)
   const whole = inside.length ? written.replace(/^([ \t>]*)\uFDD7(\d+)$/gm, (_, lead: string, index: string) => inside[Number(index)].replace(/^(?=.)/gm, lead) + "\n") : written
   return whole.replaceAll("\n", lines)
