@@ -157,6 +157,39 @@ test("LIVE-EDIT-015 no stretch of words holds more marks than can be paired in a
   assert.ok(most > 200)
 })
 
+test("LIVE-EDIT-015 words that would take the square of their length to read are shown as written", () => {
+  const long = [
+    `[ ${"lorem ipsum ".repeat(20_000)}`, `[${"lorem ipsum ".repeat(20_000)}](https://a.b)`, "a <!-- ".repeat(20_000), "\\``` ".repeat(20_000),
+    `https://a.b/c${".".repeat(100_000)}`, `https://a.b/c${"&a;".repeat(40_000)}`, "- - {\\".repeat(20_000), "a&\\&".repeat(20_000),
+  ]
+  for (const text of long) {
+    const from = performance.now()
+    const blocks = readDocument(editor, `before\n\n${text}\n\nafter\n`)
+    assert.ok(performance.now() - from < 5_000, text.slice(0, 20))
+    assert.ok(covered(text).lines.length > 0)
+    assert.equal(blocks.length, 3)
+    assert.ok(JSON.stringify(blocks[1].nodes).includes(JSON.stringify(text.slice(20, 220).trim()).slice(1, -1)), text.slice(0, 20))
+  }
+  for (const text of ["lorem ipsum ".repeat(3_000), `[a](b) ${"lorem ipsum ".repeat(1_500)}`, `${"see `a` and <b>c</b> ".repeat(80)}`, `a${".".repeat(400)}`]) assert.deepEqual(covered(text).lines, [])
+})
+
+test("LIVE-EDIT-015 covering words keeps where every block begins and ends", () => {
+  const starts = ["", "", "- ", "1. ", "> ", "# ", "  ", "    ", "<div>", "</div>", "<b>", "<!-- ", "<pre>", "<?a ", "``` ", "~~~ ", "- <div>", "> <!-- "]
+  const rows = ["", "", "```", "~~~", "```js", "-->", "</pre>", "?>", "<div>", "</div>", "<b>", "---", "- a", "word"]
+  const places = (text: string) => (markdownToAstProcessor(editor, text, { remarkPlugins: livePlugins }) as unknown as MarkdownNode).children!.map(node => [node.type, node.position!.start.offset, node.position!.end.offset])
+  let hidden = 0
+  for (let seed = 1; seed <= seeds; seed++) {
+    const random = chance(seed)
+    const words = random.pick(["`a` <b> ", "`a ", "a <!-- ", "a <b ", "[a "]).repeat(130)
+    const text = Array.from({ length: 14 }, () => random.next() < 0.5 ? random.pick(rows) : random.pick(starts) + words).join("\n")
+    const { flat, lines } = covered(text)
+    hidden += lines.length
+    assert.equal(flat.length, text.length)
+    assert.deepEqual(places(flat), places(text), `seed ${seed}: ${JSON.stringify(text.replaceAll(words, "WORDS"))}`)
+  }
+  assert.ok(hidden > 50)
+})
+
 test("LIVE-EDIT-015 lines that go on without the mark of their list are shown as written once there are too many", () => {
   for (const line of ["and on it goes\n", "[a]:\n"]) {
     const text = "- item\n" + line.repeat(1_200)
