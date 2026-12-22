@@ -48,6 +48,22 @@ export function differing(before: string, after: string): Splice | undefined {
   return { at: head, remove: before.length - head - tail, insert: after.slice(head, after.length - tail) }
 }
 
+/**
+ * Says which of the same letters came or went, from where the caret stands after it. "ant " put before "apple" may as well read as "nt a" put after its first letter.
+ * What `differing` finds is as far right as it can be, so only places to its left are left to try. O(r) for r changed characters and those stepped over.
+ */
+export function endingAt(before: string, splice: Splice, caret: number): Splice {
+  const { at, remove, insert } = splice
+  if (remove && insert) return splice
+  const back = at + insert.length - caret
+  if (back <= 0 || back > at) return splice
+  const between = before.slice(at - back, at)
+  const moved = between + (insert || before.slice(at, at + remove))
+  const width = moved.length - back
+  if (moved.slice(width) !== between || insideCharacter(before, at - back)) return splice
+  return { at: at - back, remove, insert: insert && moved.slice(0, width) }
+}
+
 /** Lists the smallest stretches that turn one text into another. O(n + d²) for d differing characters, at most 1024. */
 export function splicesBetween(before: string, after: string): Splice[] {
   const whole = differing(before, after)

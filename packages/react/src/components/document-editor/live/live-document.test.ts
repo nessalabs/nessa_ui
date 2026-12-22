@@ -184,6 +184,33 @@ test("LIVE-EDIT-008 a caret between two changes that arrive together stays betwe
   assert.equal(live.view.placeOf(editor.selection!.anchor), 11)
 })
 
+test("LIVE-EDIT-003 words put beside a word with the same letters stay whole when someone removes that word", () => {
+  const cases = [
+    { typed: "ant ", at: 4, removed: [4, 6], left: "say ant now\n" },
+    { typed: " ape", at: 9, removed: [3, 6], left: "say ape now\n" },
+    { typed: "ant apple ", at: 4, removed: [4, 6], left: "say ant apple now\n" },
+  ]
+  for (const { typed, at, removed: [from, length], left } of cases) {
+    const { live, type, pass, listener, elsewhere } = alone("say apple now\n")
+    type(typed, at)
+    pass(20)
+    listener.changed(elsewhere(from, "", length))
+    pass(20)
+    assert.equal(live.markdown, left)
+  }
+})
+
+test("LIVE-EDIT-003 removing words leaves what someone puts beside them where they put it", () => {
+  const { editor, live, pass, listener, elsewhere } = alone("say ant apple now\n")
+  editor.tf.select({ anchor: live.view.pointAt(4)!, focus: live.view.pointAt(8)! })
+  editor.tf.deleteFragment()
+  live.changed()
+  pass(20)
+  listener.changed(elsewhere(8, "red "))
+  pass(20)
+  assert.equal(live.markdown, "say red apple now\n")
+})
+
 test("LIVE-EDIT-011 undo takes back only what the person wrote, and puts the caret where it was", () => {
   const { type, listener, live, editor, pass, elsewhere } = alone()
   type("X", 5)
