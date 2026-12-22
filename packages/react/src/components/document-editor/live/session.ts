@@ -41,7 +41,7 @@ export interface DocJoined {
   /** The Yjs client id to write under. Nobody may have used it before for this document. */
   readonly writer: number
   readonly canWrite: boolean
-  /** The Yjs update the editor lacks, or the whole state. */
+  /** The Yjs update the editor lacks, or the whole state. When `have` gave nothing, it also holds what was typed here and is not saved yet. */
   readonly update: Uint8Array
   /** Replaces the whole text with `update` and drops what was typed and not saved. */
   readonly startOver: boolean

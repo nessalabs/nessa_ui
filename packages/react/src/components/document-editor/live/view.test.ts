@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { toggleList } from "@platejs/list"
 import type { Descendant, SlateEditor } from "platejs"
 import { keyOf } from "./merge-nodes"
 import { readDocument } from "./markdown"
@@ -13,6 +14,7 @@ const holds = (text: string, letters: string) => {
   let at = 0
   return [...letters].every(letter => (at = text.indexOf(letter, at) + 1) > 0)
 }
+const visible = (nodes: unknown) => letters(nodes).replace(/\s+/g, "")
 const strip = (nodes: unknown) => (nodes as Descendant[]).map(keyOf)
 
 function open(text: string) {
@@ -33,6 +35,7 @@ test("LIVE-EDIT-005 the editor keeps the nodes a document was read as", () => {
 
 test("LIVE-EDIT-006 what a person edits is written, and the editor shows what was written", () => {
   const failures: string[] = []
+  const reworded: string[] = []
   let changed = 0
   for (let seed = 1; seed <= seeds; seed++) {
     const random = chance(seed)
@@ -42,12 +45,16 @@ test("LIVE-EDIT-006 what a person edits is written, and the editor shows what wa
       randomEdit(editor, random)
       const raw = editor.selection && [editor.selection.anchor, editor.selection.focus].some(point => (editor.api.node(point.path)?.[0] as { rawHtml?: boolean })?.rawHtml)
       const shown = strip(editor.children)
+      const seen = visible(editor.children)
       const typed = lettersIn(editor.children)
       const splices = view.take()
       assert.equal(spliced(text, splices), view.text)
       const problems = view.problems()
       const now = strip(editor.children)
       if (now.join() !== shown.join()) changed++
+      const besideAddress = /https?:\/\/\S*[*_~`[\]]/.test(seen)
+      const backslash = seen.includes("\\")
+      if (!raw && !besideAddress && !backslash && seen !== visible(editor.children)) reworded.push(`${seed}/${step} ${JSON.stringify(text)} -> ${JSON.stringify(view.text)}\n   shown ${seen}\n   now   ${visible(editor.children)}`)
       if (!raw && !holds(lettersIn(editor.children), typed)) problems.push("letters")
       if (problems.length) {
         failures.push(`${seed}/${step} ${problems} ${JSON.stringify(text)} -> ${JSON.stringify(view.text)}\n   shown ${shown}\n   now ${strip(editor.children)}`)
@@ -56,7 +63,51 @@ test("LIVE-EDIT-006 what a person edits is written, and the editor shows what wa
     }
   }
   assert.equal(failures.length, 0, `${failures.length}\n${failures.slice(0, 4).join("\n")}`)
+  assert.equal(reworded.length, 0, `${reworded.length}\n${reworded.slice(0, 12).join("\n")}`)
   assert.ok(changed < seeds * 1.5, `${changed} of ${seeds * 10} edits showed differently once written`)
+})
+
+test("LIVE-EDIT-006 a change to one item or word leaves everything beside it as it was", () => {
+  const list = "- Pack\n- Book\n  - Line 28\n- [ ] Ask Maya\n"
+  const heading = (editor: SlateEditor) => editor.tf.setNodes({ type: "h2" })
+  const type = (editor: SlateEditor) => editor.tf.insertText("Q")
+  const enter = (editor: SlateEditor) => { editor.tf.collapse({ edge: "end" }); editor.tf.insertBreak() }
+  const back = (editor: SlateEditor) => { editor.tf.collapse({ edge: "start" }); editor.tf.deleteBackward("character") }
+  const as = (listStyleType: string) => (editor: SlateEditor) => toggleList(editor, { listStyleType })
+  const cases: [text: string, chosen: string, change: (editor: SlateEditor) => void, written: string][] = [
+    ["- a\n- b\n- [ ] c\n", "b", as("todo"), "- a\n- [ ] b\n- [ ] c\n"],
+    ["- a\n- [ ] c\n", "a", as("decimal"), "1. a\n- [ ] c\n"],
+    [list, "Line 28", heading, "- Pack\n- Book\n\n## Line 28\n- [ ] Ask Maya\n"],
+    [list, "Ask Maya", back, "- Pack\n- Book\n  - Line 28\n\nAsk Maya\n"],
+    ["x &amp; y\n", "x &", type, "Q y\n"],
+    ["one &amp; two\n", "one &", editor => editor.tf.toggleMark("bold"), "**one &** two\n"],
+    ["A&nbsp;b **bold** word\n", "bo", enter, "A&nbsp;b **bo**\n\n**ld** word\n"],
+    ["Para &copy; two\nsecond\n", "Para", heading, "## Para © two second\n"],
+  ]
+  for (const [text, chosen, change, written] of cases) {
+    const { editor, view } = open(text)
+    const [leaf, path] = [...editor.api.nodes({ at: [], match: node => String((node as { text?: unknown }).text).includes(chosen) })].at(-1)!
+    const offset = (leaf as { text: string }).text.indexOf(chosen)
+    editor.tf.select({ anchor: { path, offset }, focus: { path, offset: offset + chosen.length } })
+    change(editor)
+    const seen = visible(editor.children)
+    view.take()
+    assert.equal(view.text, written)
+    assert.equal(visible(editor.children), seen)
+    assert.deepEqual(view.problems(), [])
+  }
+})
+
+test("LIVE-EDIT-006 a new item of a checklist keeps its box before anything is typed in it", () => {
+  const { editor, view } = open("- [x] a\n  - [ ] b\n")
+  editor.tf.select(editor.api.end([0])!)
+  editor.tf.insertBreak()
+  view.take()
+  assert.equal(view.text, "- [x] a\n- [ ]\n  - [ ] b\n")
+  editor.tf.insertText("Q")
+  view.take()
+  assert.equal(view.text, "- [x] a\n- [ ] Q\n  - [ ] b\n")
+  assert.deepEqual(editor.children.map(node => node.listStyleType), ["todo", "todo", "todo"])
 })
 
 test("LIVE-EDIT-007 what others write shows as if the document had been opened with it", () => {

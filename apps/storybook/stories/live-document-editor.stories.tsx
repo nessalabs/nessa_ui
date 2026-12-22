@@ -74,6 +74,11 @@ async function ready(canvasElement: HTMLElement) {
   return { canvas, text }
 }
 
+/** Waits until every name has shrunk away, so nothing moves after the story. */
+const rested = (canvasElement: HTMLElement) => waitFor(() => {
+  for (const name of canvasElement.querySelectorAll(".nessa-live-name")) if (getComputedStyle(name).opacity !== "0") throw new Error("a name still shows")
+}, { timeout: 5_000 })
+
 /** Puts the caret after some words with a real selection. */
 async function caretAfter(text: HTMLElement, words: string) {
   const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT)
@@ -107,6 +112,7 @@ export const Together: Story = {
     await expect(caretOf(canvasElement, "Maya")).toHaveAttribute("data-talking")
     await waitFor(() => expect(caretOf(canvasElement, "Maya")).not.toHaveAttribute("data-talking"), { timeout: 4_000 })
     await expect(caretOf(canvasElement, "Me")).toBeNull()
+    await rested(canvasElement)
   },
 }
 
@@ -124,6 +130,7 @@ export const Undo: Story = {
     await waitFor(() => expect(current.room.markdown).toBe(markdown.replace("to Lisbon", "to Lisbon in May")))
     fireEvent.keyDown(text, { key: "z", code: "KeyZ", keyCode: 90, ctrlKey: true, shiftKey: true })
     await waitFor(() => expect(current.room.markdown).toContain("The end is near."))
+    await rested(canvasElement)
   },
 }
 
@@ -147,6 +154,7 @@ export const MovingAndTyping: Story = {
       await userEvent.keyboard(letter)
     }
     await waitFor(() => expect(current.room.markdown).toMatch(new RegExp(`The end!{40}\\.${letters}\n$`)))
+    await rested(canvasElement)
   },
 }
 
@@ -162,6 +170,7 @@ export const Composing: Story = {
     await expect(text).not.toHaveTextContent("in May")
     text.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "" }))
     await waitFor(() => expect(text).toHaveTextContent("in May"))
+    await rested(canvasElement)
   },
 }
 
@@ -177,6 +186,7 @@ export const LookOnly: Story = {
     await expect(canvas.queryByRole("group", { name: "Document formatting" })).toBeNull()
     current.session.allow(true)
     await waitFor(() => expect(text).toHaveAttribute("contenteditable", "true"))
+    await rested(canvasElement)
   },
 }
 
@@ -238,6 +248,7 @@ export const Everyone: Story = {
     await userEvent.click(list.getByRole("menuitem", { name: /Inês/ }))
     await waitFor(() => expect(caretOf(canvasElement, ines.name)).toHaveAttribute("data-talking"))
     await waitFor(() => expect(within(canvasElement.ownerDocument.body).queryByRole("menu")).toBeNull())
+    await rested(canvasElement)
   },
 }
 
@@ -252,5 +263,6 @@ export const Phone: Story = {
     await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth)
     const name = caretOf(canvasElement, ines.name)!.firstElementChild!
     await waitFor(() => expect(name.getBoundingClientRect().right).toBeLessThanOrEqual(page.getBoundingClientRect().right + 24))
+    await rested(canvasElement)
   },
 }

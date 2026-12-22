@@ -2,6 +2,7 @@ import { getMergedOptionsDeserialize, getMergedOptionsSerialize, markdownToAstPr
 import { ElementApi, TextApi, type Descendant, type SlateEditor, type TElement } from "platejs"
 import remarkGfm from "remark-gfm"
 import { softened } from "../remark"
+import { covered, hiddenLines } from "./covered"
 
 export interface MarkdownNode {
   type: string
@@ -39,10 +40,6 @@ function remarkAsWritten(this: { data(): object }) {
 export const livePlugins = [[remarkGfm, { tablePipeAlign: false }], remarkAsWritten] as never
 
 const deepest = 60
-const nestedLine = new RegExp(`^(?:[ \\t]*(?:>|(?:[-+*]|\\d{1,9}[.)])(?=[ \\t]))){${deepest / 2},}.*$`, "gm")
-
-const tangledLine = /^(?:[^\r\n*_~[\]]*[*_~[\]]){500,}.*$/gm
-
 /** Tells whether something is nested deeper than an editor can draw. O(n). */
 function tooDeep(node: MarkdownNode) {
   let level: MarkdownNode[] = [node]
@@ -61,14 +58,17 @@ function asWritten(text: string, start: number, end: number): MarkdownNode {
 
 /** Reads Markdown with the syntax a live document shows. Anyone may write it, so lines that would take too long to read or draw stay text. O(n). */
 export function readMarkdown(editor: SlateEditor, text: string): MarkdownNode {
-  const nested: number[] = []
-  const plain = (line: string, at: number) => { nested.push(at); return "x".repeat(line.length) }
-  const flat = text.replace(nestedLine, plain).replace(tangledLine, plain)
+  const { flat, lines } = covered(text)
   const tree = markdownToAstProcessor(editor, flat, { remarkPlugins: livePlugins }) as unknown as MarkdownNode
   const kept = (node: MarkdownNode): MarkdownNode => {
     const start = node.position?.start.offset ?? 0
     const end = node.position?.end.offset ?? 0
-    if (!nested.some(at => at >= start && at < end) && !tooDeep(node)) return node
+    const inside = lines.filter(({ at }) => at >= start && at < end)
+    if (!inside.length && !tooDeep(node)) return node
+    if (node.type === "code" || node.type === "html") {
+      let next = 0
+      return { ...node, value: node.value?.replace(hiddenLines, () => inside[next++]?.text ?? "") }
+    }
     if (node.type === "list") return { ...node, children: node.children?.map(kept) }
     if (node.type !== "listItem") return asWritten(text, start, end)
     return { ...node, children: [asWritten(text, node.children?.[0]?.position?.start.offset ?? start, end)] }
@@ -81,6 +81,17 @@ const showsNothing = ({ type, value, children }: MarkdownNode): boolean =>
   !value && !["image", "imageReference", "break"].includes(type) && !children?.some(child => !showsNothing(child))
 
 const lineBreak = /^<br\s*\/?>$/i
+
+/** A checklist item without words. Markdown reads its box as words, so that a new item would lose it. */
+const emptyBox = /^\[([ xX])\]$/
+
+const writtenAs = ({ position }: MarkdownNode, source: string, shift: number) => source.slice((position?.start.offset ?? 0) - shift, (position?.end.offset ?? 0) - shift)
+
+function spacesAtEnd(text: string) {
+  let from = text.length
+  while (from > 0 && text[from - 1] === " ") from--
+  return text.slice(from)
+}
 
 /** Prepares one parsed block for the editor without losing any of its text. */
 function shown(node: MarkdownNode, source: string, shift: number): MarkdownNode {
@@ -96,10 +107,17 @@ function shown(node: MarkdownNode, source: string, shift: number): MarkdownNode 
   const children = node.children.map(child => shown(child, source, shift))
     .map(child => child.type === "html" && (node.type === "listItem" || node.type === "blockquote") ? { type: "paragraph", children: [child] } : child)
   if (node.type === "listItem" && children.length && children[0].type !== "paragraph") children.unshift({ type: "paragraph", children: [] })
+  const box = node.type === "listItem" && typeof node.checked !== "boolean" && node.children[0]?.type === "paragraph" ? emptyBox.exec(writtenAs(node.children[0], source, shift).trimEnd()) : null
+  if (box) {
+    const end = endOfLine(source, (node.children[0].position?.start.offset ?? shift) - shift)
+    const spaces = spacesAtEnd(source.slice(0, end))
+    const words = spaces ? [{ type: "text", value: spaces }] : []
+    return { ...node, checked: box[1] !== " ", children: [{ type: "paragraph", children: words }, ...children.slice(1)] }
+  }
   if (node.type === "paragraph" || node.type === "heading") {
     const rest = source.slice(to, endOfLine(source, to))
-    const spaces = rest.trim() ? undefined : / +$/.exec(source.slice(from, to) + rest)
-    if (spaces && children.length) children.push({ type: "text", value: spaces[0] })
+    const spaces = rest.trim() ? undefined : spacesAtEnd(source.slice(from, to) + rest)
+    if (spaces && children.length) children.push({ type: "text", value: spaces })
   }
   return { ...node, children }
 }
@@ -162,10 +180,15 @@ function tidy(editor: SlateEditor, nodes: readonly Descendant[], inline: boolean
   return result
 }
 
+const definitionsUsed = (node: MarkdownNode, definitions: ReadonlyMap<unknown, MarkdownNode>): MarkdownNode[] => [
+  ...node.type.endsWith("Reference") && definitions.has(node.identifier) ? [definitions.get(node.identifier)!] : [],
+  ...node.children?.flatMap(child => definitionsUsed(child, definitions)) ?? [],
+]
+
 /** Turns one parsed block into editor nodes. A block the editor has no form for shows as its own text. */
-function nodesOf(editor: SlateEditor, { node, start, end, follows }: Piece, definitions: readonly MarkdownNode[], source: string, shift: number): TElement[] {
+function nodesOf(editor: SlateEditor, { node, start, end, follows }: Piece, definitions: ReadonlyMap<unknown, MarkdownNode>, source: string, shift: number): TElement[] {
   const options = getMergedOptionsDeserialize(editor, { remarkPlugins: livePlugins })
-  const root = { type: "root", children: [...definitions, shown(node, source, shift)] }
+  const root = { type: "root", children: [...definitionsUsed(node, definitions), shown(node, source, shift)] }
   const nodes = mdastToSlate(root as never, options) as Descendant[]
   const blocks = nodes.map(each => TextApi.isText(each) ? { type: "p", children: [each] } : each as TElement)
   if (follows) delete (blocks[0] as Partial<TElement> | undefined)?.listRestartPolite
@@ -197,13 +220,26 @@ export function endOfLine(text: string, index: number) {
   return text.length
 }
 
+const plainLabel = (label: string) => label.replace(/\s+/g, " ").trim().toLowerCase().toUpperCase()
+
+/** Keeps the definitions whose name stands in brackets in a stretch. O(n). */
+function definitionsNamed(source: string, definitions: string) {
+  if (!definitions || !source.includes("[")) return ""
+  const names = new Set(Array.from(source.matchAll(/\[([^[\]]+)(?=\])/g), ([, name]) => plainLabel(name)))
+  return definitions.split("\n\n").filter(line => {
+    const name = /^\[([^[\]\\]+)\]:/.exec(line)?.[1]
+    return line && (!name || names.has(plainLabel(name)))
+  }).map(line => line + "\n\n").join("")
+}
+
 /** Reads the blocks of one stretch that begins at the start of a line and outside any block. O(n) in the stretch. */
 export function readBlocks(editor: SlateEditor, text: string, from: number, to: number, definitions: string): Block[] {
   const source = text.slice(from, to)
-  const parsed = readMarkdown(editor, definitions + source).children ?? []
-  const shift = definitions.length
+  const named = definitionsNamed(source, definitions)
+  const parsed = readMarkdown(editor, named + source).children ?? []
+  const shift = named.length
   const at = (node: MarkdownNode) => node.position?.start.offset ?? 0
-  const known = parsed.filter(node => at(node) < shift)
+  const known = new Map(parsed.filter(node => at(node) < shift).reverse().map(node => [node.identifier, node]))
   return parsed.filter(node => at(node) >= shift).flatMap(piecesOf).map(piece => ({
     start: from + piece.start - shift,
     end: from + piece.end - shift,
@@ -221,13 +257,6 @@ export function readDocument(editor: SlateEditor, text: string): Block[] {
   return definitions ? readBlocks(editor, text, 0, text.length, definitions) : blocks
 }
 
-/** Names how Markdown is built, without its words. Texts with one shape differ only in how they are written. O(n). */
-export function shapeOf(editor: SlateEditor, text: string, definitions: string): string {
-  const name = ({ type, children, depth, ordered, lang }: MarkdownNode): string =>
-    `${type.replace("Reference", "")}${depth ?? ""}${ordered ?? ""}${lang ?? ""}${children ? `(${children.filter(child => child.type !== "text").map(name).join()})` : ""}`
-  return name({ type: "root", children: readMarkdown(editor, definitions + text).children?.filter(node => node.type !== "definition") })
-}
-
 export const definitionsOf = (blocks: readonly Block[]) => blocks.map(block => block.definitions).join("")
 
 /** Tells whether a node is an empty paragraph, which Markdown has no way to write. */
@@ -239,8 +268,11 @@ export function isBlank(node: Descendant) {
 const endSpace = "\uFDD0"
 const cellSpace = "\uFDD1"
 const backslash = "\uFDD2"
+const noWords = "\uFDD3"
 /** Text that becomes a list or a heading once the spaces after it are written. */
 const almostMarker = /^((?:[ \t>]|[-*+] |\d+[.)] )*)(\d+(?=[.)]\uFDD0)|(?=(?:[-+*]|#{1,6})\uFDD0))/gm
+
+const wordsOf = (nodes: readonly Descendant[]): string => nodes.map(node => TextApi.isText(node) ? node.text : wordsOf(node.children as Descendant[])).join("")
 
 /** Marks spaces at the edges of a text block, which Markdown would otherwise drop, and leaves only paragraphs in table cells. */
 function prepared(editor: SlateEditor, node: Descendant, inCell: boolean): Descendant {
@@ -252,10 +284,11 @@ function prepared(editor: SlateEditor, node: Descendant, inCell: boolean): Desce
   const children = node.children as Descendant[]
   if (!children.every(child => TextApi.isText(child) || child.type === "a")) return { ...node, children: children.map(child => prepared(editor, child, cell)) }
   const texts = children.map(child => TextApi.isText(child) ? prepared(editor, child, cell) : child)
+  if (node.listStyleType === "todo" && !wordsOf(texts).trim()) return { ...node, children: [{ text: noWords + endSpace.repeat(wordsOf(texts).length) }] }
   const last = texts.at(-1)
   if (!last || !TextApi.isText(last) || last.rawHtml) return { ...node, children: texts }
-  const kept = last.text.replace(/ +$/, "")
-  const spaces = last.text.length - kept.length
+  const spaces = spacesAtEnd(last.text).length
+  const kept = last.text.slice(0, last.text.length - spaces)
   if (!spaces) return { ...node, children: texts }
   return { ...node, children: [...texts.slice(0, -1), { ...last, text: kept }, { text: (cell ? cellSpace : endSpace).repeat(spaces) }] }
 }
@@ -278,6 +311,14 @@ export function habitsOf(source: string) {
   }
 }
 
+/** One of the marks above, written as a number because it stood beside emphasis. */
+const encodedMark = /&#xFDD[0-3];/gi
+
+/** One half of a character beside its other half. The writer writes only that half as a number when it stands beside emphasis. */
+const halfWritten = /&#x(D[89AB][0-9A-F]{2});([\udc00-\udfff])|([\ud800-\udbff])&#x(D[C-F][0-9A-F]{2});/gi
+const wholeWritten = (_: string, high: string | undefined, lowUnit: string | undefined, highUnit: string | undefined, low: string | undefined) =>
+  `&#x${((high ? String.fromCharCode(parseInt(high, 16)) : highUnit!) + (low ? String.fromCharCode(parseInt(low, 16)) : lowUnit!)).codePointAt(0)!.toString(16).toUpperCase()};`
+
 const unusedMarks = new WeakMap<SlateEditor, Record<string, { mark: false }>>()
 
 /** Turns off marks that the editor has no form for. Looking for them in every word is most of the cost of writing. */
@@ -296,6 +337,7 @@ export function writeMarkdown(editor: SlateEditor, nodes: readonly Descendant[],
   if (!value.length) return ""
   const written = serializeMd(editor, {
     value, preserveEmptyParagraphs: false, remarkPlugins: livePlugins, remarkStringifyOptions: habits, rules: rulesFor(editor),
-  }).replace(/\n$/, "").replace(almostMarker, "$1$2\\").replaceAll(endSpace, " ").replaceAll(cellSpace, "&#x20;").replaceAll(backslash, "\\\\")
+  }).replace(/\n$/, "").replace(encodedMark, mark => String.fromCharCode(parseInt(mark.slice(3, -1), 16))).replaceAll(` ${noWords}`, "").replaceAll(noWords, "").replace(almostMarker, "$1$2\\").replaceAll(endSpace, " ").replaceAll(cellSpace, "&#x20;").replaceAll(backslash, "\\\\")
+    .replace(halfWritten, wholeWritten)
   return written.replaceAll("\n", lines)
 }

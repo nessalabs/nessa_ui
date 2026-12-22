@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { reread } from "./blocks"
-import { habitsOf, readDocument, writeMarkdown } from "./markdown"
+import { markdownToAstProcessor } from "@platejs/markdown"
+import type { TElement } from "platejs"
+import { covered } from "./covered"
+import { habitsOf, livePlugins, readDocument, writeMarkdown, type MarkdownNode } from "./markdown"
 import { ontoSource, spliced, splicesBetween, type Splice } from "./splices"
 import { LiveView } from "./view"
 import { chance, headlessEditor, sampleDocuments, seeds } from "./testing-editor"
@@ -80,7 +83,7 @@ test("LIVE-EDIT-004 every block that is read keeps its letters when it is writte
 test("LIVE-EDIT-015 what is nested or tangled too deep to draw is shown as its own text", () => {
   const depthOf = (nodes: readonly unknown[]): number => 1 + Math.max(0, ...nodes.map(node => depthOf((node as { children?: unknown[] }).children ?? [])))
   const steps = Array.from({ length: 80 }, (_, index) => `${"  ".repeat(index)}- word`).join("\n")
-  const hostile = [">".repeat(5_000) + " word", "- ".repeat(5_000) + "word", "1. > ".repeat(3_000) + "word", "*".repeat(9_999) + "word", "[".repeat(9_999) + "word", "*a _b ".repeat(5_000) + "word", steps]
+  const hostile = [">".repeat(5_000) + " word", "- ".repeat(5_000) + "word", "1. > ".repeat(3_000) + "word", "*".repeat(9_999) + "word", "[".repeat(9_999) + "word", "*a _b ".repeat(5_000) + "word", `${"**a ".repeat(240)}\n`.repeat(20) + "word", `a${" ".repeat(80_000)}word`, steps]
   for (const text of hostile) {
     const blocks = readDocument(editor, `before\n\n${text}\n\nafter\n`)
     const nodes = blocks.flatMap(block => block.nodes)
@@ -101,4 +104,39 @@ test("LIVE-EDIT-005 a picture inside a link is shown, and stays a link when the 
   view.take()
   assert.equal(view.text, "Status [![build](https://a.b/c.svg)](https://a.b) today!\n")
   assert.deepEqual(view.problems(), [])
+})
+
+test("LIVE-EDIT-015 no stretch of words holds more marks than can be paired in a moment", () => {
+  const starts = ["", "", "", "- ", "* ", "1. ", "2. ", "2) ", "  - ", "    - ", "     1. ", "   2. ", "> ", "> - ", ">> ", "> 2. ", "# ", "#", "| ", "a | ", "-", "\t- ", "  ", "[a]: b\n", "[a]: "]
+  const rows = ["| - |", "| - | - |", "- | -", "", ">", "---", "```", "-", "1.", "> | - |"]
+  const marks = "**a ".repeat(100)
+  let most = 0
+  for (let seed = 1; seed <= seeds * 3; seed++) {
+    const random = chance(seed)
+    const text = Array.from({ length: 12 }, () => random.next() < 0.25 ? random.pick(rows) : random.pick(starts) + marks + random.pick(["", "|", "| b"])).join("\n")
+    const visit = (node: MarkdownNode) => {
+      if (["paragraph", "heading", "tableCell"].includes(node.type)) {
+        const written = covered(text).flat.slice(node.position!.start.offset, node.position!.end.offset)
+        const found = written.match(/[*_~[\]]/g)?.length ?? 0
+        most = Math.max(most, found)
+        assert.ok(found <= 700, `seed ${seed}: ${found} in ${JSON.stringify(text.replaceAll(marks, "MARKS"))}`)
+      } else node.children?.forEach(visit)
+    }
+    visit(markdownToAstProcessor(editor, covered(text).flat, { remarkPlugins: livePlugins }) as unknown as MarkdownNode)
+  }
+  assert.ok(most > 200)
+})
+
+test("LIVE-EDIT-015 long lists, tables, code and changelogs are read as what they are", () => {
+  const many = (count: number, line: (index: number) => string) => Array.from({ length: count }, (_, index) => line(index)).join("\n")
+  const nodesOf = (text: string) => readDocument(editor, text).flatMap(block => block.nodes)
+  for (const line of [() => "- **a** and [b](c)", (index: number) => `${index + 1}. **a** and [b](c)`, (index: number) => index % 2 ? "  - **a** [b](c)" : "- **a** [b](c)"])
+    assert.ok(nodesOf(many(400, line)).every(node => node.listStyleType))
+  assert.equal(nodesOf(`| a | b |\n| - | - |\n${many(300, () => "| **a** | [b](c) |")}`)[0].type, "table")
+  const code = `\`\`\`json\n${"[1,2],".repeat(400)}\n  ${"[3],".repeat(400)}\n\`\`\``
+  const [block] = nodesOf(code)
+  assert.equal(block.type, "code_block")
+  assert.deepEqual(block.children.map(line => (line as TElement).children[0].text), code.split("\n").slice(1, -1))
+  const changelog = `${many(800, index => `- Fix [#${index}]`)}\n\n${many(800, index => `[#${index}]: https://a.b/${index}`)}\n`
+  assert.equal(nodesOf(changelog).filter(node => JSON.stringify(node).includes('"type":"a"')).length, 800)
 })

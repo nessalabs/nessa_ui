@@ -93,7 +93,7 @@ export class MemorySession implements DocSession {
     if (startOver) this.unsaved.clear()
     listener.joined({
       writer: room.nextWriter(), canWrite: this.canWrite, startOver,
-      update: Y.encodeStateAsUpdate(room.doc, startOver ? undefined : listener.have()),
+      update: Y.mergeUpdates([Y.encodeStateAsUpdate(room.doc, startOver ? undefined : listener.have()), ...this.unsaved]),
     })
     for (const update of this.unsaved) this.send(update)
     room.tellPeople()
@@ -105,9 +105,9 @@ export class MemorySession implements DocSession {
   }
 
   end(reason: DocEnded) {
+    this.listener?.ended(reason)
     this.connection++
     this.room.members.delete(this)
-    this.listener?.ended(reason)
     this.listener = undefined
     this.room.tellPeople()
   }

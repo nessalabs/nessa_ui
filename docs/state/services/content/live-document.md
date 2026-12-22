@@ -15,6 +15,7 @@ sources:
     "packages/react/src/components/document-editor/live/view.ts",
     "packages/react/src/components/document-editor/live/blocks.ts",
     "packages/react/src/components/document-editor/live/markdown.ts",
+    "packages/react/src/components/document-editor/live/covered.ts",
     "packages/react/src/components/document-editor/live/browser-caret.ts",
     "packages/react/src/components/document-editor/live/memory-session.ts",
   ]
@@ -65,6 +66,14 @@ sequenceDiagram
   Tom->>Tom: Change only the nodes that differ
 ```
 
+## How an edit is written
+
+The editor first moves the person's change onto the source, so that everything beside it keeps its spelling. It then reads the result. If that is not what the person sees, it writes only the changed blocks anew between their untouched neighbours, and if that does not read back either, it writes the whole group in the editor's own spelling. So a stray mark is never sent. The price is that a block written anew loses what the editor does not show, such as the title of a link or `&nbsp;` as a spelling.
+
+Markdown has no checklist item without words. The editor writes one as `- [ ]` and reads it back as an empty item. Other apps show those brackets until something is typed.
+
+When the content can't be read, or a new editor opens the same session, the editor holds nothing. The session then includes what was typed and is not saved yet in the next `joined`, because only the session still has it.
+
 ## Rules and their checks
 
 Every rule is a test in `packages/react/src/components/document-editor/live`, except LIVE-EDIT-019, which needs a browser and is the story MovingAndTyping. LIVE-EDIT-001 visits every state the pure transition function can reach. The rules that say "whatever" run random documents and edits; `LIVE_EDIT_SEEDS` sets how many.
@@ -76,7 +85,7 @@ Every rule is a test in `packages/react/src/components/document-editor/live`, ex
 | LIVE-EDIT-003 | Written changes are the smallest that turn one text into the other, and never split a character.       |
 | LIVE-EDIT-004 | Writing a block that was read loses none of its letters.                                               |
 | LIVE-EDIT-005 | The editor holds the nodes the document reads as.                                                      |
-| LIVE-EDIT-006 | After an edit is written, the editor shows what the text now reads as.                                 |
+| LIVE-EDIT-006 | An edit is written so that it reads back as the words the person saw, and leaves its neighbours alone.  |
 | LIVE-EDIT-007 | Someone else's change shows as if the document had been opened with it.                                |
 | LIVE-EDIT-008 | A caret stays between the same words while others write elsewhere.                                     |
 | LIVE-EDIT-009 | Everyone ends with the same bytes, whatever the network delayed, repeated, reordered or cut.           |
@@ -97,7 +106,8 @@ When two people change the same marks at once, the result can be Markdown that d
 
 - Picture files can't be added or pasted. A picture written as Markdown shows when its address starts with `https:`, or holds the picture itself.
 - Footnotes and link definitions show as the text they are written in. Links that use a definition work.
-- A line that nests 30 or more lists or quotes, or holds 500 or more emphasis and link marks, shows as the text it is written in. So does anything that nests deeper than 60 levels.
+- A block shows as the text it is written in when one of its lines nests 30 or more lists or quotes, when it nests deeper than 60 levels, or when one paragraph, item or cell row in it holds more than 500 emphasis and link marks. Code is not affected.
+- An emphasis mark typed straight after a bare address, or emphasis that begins at a backslash inside a word, can show an extra mark. Markdown has no spelling for them that the editor uses.
 - A list or heading pasted into a table cell becomes plain text, because a Markdown table can't hold it.
 
 ## Trying it without a server

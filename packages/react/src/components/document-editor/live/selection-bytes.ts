@@ -1,4 +1,5 @@
 import * as Y from "yjs"
+import { markdownRoot } from "./session"
 
 /** Writes a selection as bytes that hold while the text around it changes. */
 export function selectionBytes(text: Y.Text, from: number, to: number): Uint8Array {
@@ -11,8 +12,10 @@ export function selectionPlaces(text: Y.Text, at: Uint8Array): [number, number] 
   if (!text.doc) return undefined
   try {
     const [length] = at
-    const [anchor, head] = [at.subarray(1, 1 + length), at.subarray(1 + length)].map(bytes =>
-      Y.createAbsolutePositionFromRelativePosition(Y.decodeRelativePosition(bytes), text.doc!))
+    const [anchor, head] = [at.subarray(1, 1 + length), at.subarray(1 + length)].map(bytes => {
+      const place = Y.decodeRelativePosition(bytes)
+      return place.tname && place.tname !== markdownRoot ? null : Y.createAbsolutePositionFromRelativePosition(place, text.doc!)
+    })
     return anchor?.type === text && head?.type === text ? [anchor.index, head.index] : undefined
   } catch {
     return undefined

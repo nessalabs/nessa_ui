@@ -4,6 +4,7 @@ import * as Y from "yjs"
 import { LiveDocument, type LiveClock } from "./live-document"
 import type { DocConnection, DocPerson, DocSessionListener } from "./session"
 import { chance, headlessEditor, randomEdit, sampleDocuments, seeds } from "./testing-editor"
+import { selectionBytes } from "./selection-bytes"
 import { MemoryRoom, MemoryWriter } from "./memory-session"
 
 /** Time that stands still until a test moves it. */
@@ -78,8 +79,7 @@ test("LIVE-EDIT-009 everyone ends with the same text, whatever the network did",
       const editor = headlessEditor()
       const live = new LiveDocument({ editor, clock: time.clock })
       const session = room.session(person(`p${index}`))
-      live.join(session)
-      return { editor, live, session }
+      return { editor, live, session, leave: live.join(session) }
     })
     const carry = (index: number, twice = false) => {
       const [run] = mail.splice(index, 1)
@@ -87,9 +87,14 @@ test("LIVE-EDIT-009 everyone ends with the same text, whatever the network did",
       if (twice) run()
     }
     for (let step = 0; step < 40; step++) {
-      const { editor, live, session } = random.pick(people)
-      const kind = random.below(20)
-      if (kind < 9) {
+      const index = random.below(people.length)
+      const { editor, live, session, leave } = people[index]
+      const kind = random.below(21)
+      if (kind === 20) {
+        leave()
+        const next = new LiveDocument({ editor, clock: time.clock })
+        people[index] = { editor, live: next, session, leave: next.join(session) }
+      } else if (kind < 9) {
         randomEdit(editor, random)
         live.changed()
       } else if (kind < 14 && mail.length) carry(random.below(mail.length), random.next() < 0.1)
@@ -312,6 +317,43 @@ test("LIVE-EDIT-015 content that can't be read waits, unchanged, until the docum
   assert.deepEqual([live.status.phase, sent.length], ["open", 1])
 })
 
+test("LIVE-EDIT-009 what was typed and not saved comes back when the content can be read again", () => {
+  const mail: (() => void)[] = []
+  const carry = () => { while (mail.length) mail.shift()!() }
+  const room = new MemoryRoom("Hello world\n", run => mail.push(run))
+  const time = handClock()
+  const editor = headlessEditor()
+  const live = new LiveDocument({ editor, clock: time.clock })
+  const session = room.session(person("a"))
+  live.join(session)
+  const text = room.doc.getText("markdown")
+  text.insertEmbed(0, { picture: 1 })
+  session.listener!.changed(Y.encodeStateAsUpdate(room.doc))
+  editor.tf.select(live.view.pointAt(5)!)
+  editor.tf.insertText("X")
+  live.changed()
+  time.pass(20)
+  assert.equal(live.status.phase, "joining")
+  text.delete(0, 1)
+  session.rejoin()
+  carry()
+  time.pass(20)
+  assert.equal(room.markdown, "HelloX world\n")
+  assert.equal(live.markdown, "HelloX world\n")
+})
+
+test("LIVE-EDIT-016 what was typed last reaches the others when the session ends", () => {
+  const room = new MemoryRoom("Hello\n", run => run())
+  const editor = headlessEditor()
+  const live = new LiveDocument({ editor, clock: handClock().clock })
+  const session = room.session(person("a"))
+  live.join(session)
+  editor.tf.select(editor.api.end([])!)
+  editor.tf.insertText("!")
+  session.end("signed_out")
+  assert.equal(room.markdown, "Hello!\n")
+})
+
 test("LIVE-EDIT-015 bytes that are no update or no caret do no harm", () => {
   const { live, listener, pass, elsewhere } = alone()
   const random = chance(7)
@@ -322,6 +364,9 @@ test("LIVE-EDIT-015 bytes that are no update or no caret do no harm", () => {
     pass(20)
     live.carets()
   }
+  listener.people([{ ...person("a"), at: selectionBytes(new Y.Doc().getText("made up"), 0, 0) }])
+  assert.equal(live.carets().length, 0)
+  assert.deepEqual([...(live as unknown as { doc: Y.Doc }).doc.share.keys()], ["markdown"])
   const good = elsewhere(0, "Oh! ")
   listener.changed(good.slice(0, -3))
   listener.changed(good)

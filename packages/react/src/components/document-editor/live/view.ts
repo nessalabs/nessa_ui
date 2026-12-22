@@ -1,26 +1,17 @@
 import { TextApi, type Descendant, type Point, type SlateEditor, type TElement } from "platejs"
 import { reread, touches } from "./blocks"
 import { caretMap, type CaretMap } from "./carets"
-import { definitionsOf, habitsOf, isBlank, readBlocks, readDocument, shapeOf, writeMarkdown, type Block, type Habits } from "./markdown"
+import { definitionsOf, habitsOf, isBlank, readBlocks, readDocument, writeMarkdown, type Block, type Habits } from "./markdown"
 import { keyOf, mergeNodes } from "./merge-nodes"
 import { differing, movedAcross, ontoSource, spliced, splicesBetween, type Splice } from "./splices"
 
 const blankParagraph = (): TElement => ({ type: "p", children: [{ text: "" }] })
-const lettersOf = (nodes: readonly Descendant[]): string => nodes.map(node => TextApi.isText(node)
-  ? node.text.replace(/[^\p{L}\p{N}]/gu, "") : lettersOf(node.children as Descendant[])).join("")
+/** Returns the words a person sees, without their spaces. */
+const visible = (nodes: readonly Descendant[]): string => nodes.map(node => TextApi.isText(node)
+  ? node.text.replace(/\s+/g, "") : visible(node.children as Descendant[])).join("")
 
-const markers = /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t>]+)+/gm
-
-/** Tells whether every letter and digit of one text is in the other, in order. Items may be numbered again. O(n). */
-function keepsLetters(source: string, written: string) {
-  let at = 0
-  for (const [letter] of source.replace(markers, "").matchAll(/[\p{L}\p{N}]/gu)) {
-    at = written.indexOf(letter, at)
-    if (at < 0) return false
-    at += letter.length
-  }
-  return true
-}
+/** Returns the words of each block a person sees, one block to a line. */
+const visibleLines = (nodes: readonly Descendant[]) => nodes.map(node => visible([node])).filter(Boolean).join("\n")
 
 /**
  * Keeps an editor and one Markdown text showing the same thing.
@@ -78,7 +69,7 @@ export class LiveView {
     const wanted = this.write(after, habits)
 
     const splices = written === wanted ? [] : first < last
-      ? this.rewrite(source, written, wanted, habits, after).map(splice => ({ ...splice, at: splice.at + offset }))
+      ? this.rewrite({ source, written, wanted, habits, after, apart: () => this.apart(first, last, change, starts, after, grown, habits) }).map(splice => ({ ...splice, at: splice.at + offset }))
       : [{ at: 0, remove: 0, insert: this.text ? `${wanted}\n\n` : wanted }]
     const next = spliced(this.text, splices)
     const covering = differing(this.text, next)
@@ -217,21 +208,44 @@ export class LiveView {
   }
 
   /**
-   * Moves a rewritten group onto its source. When that does not read back as what the person sees, the group is written
-   * whole, unless its source says more than the editor shows and the words are right without it.
+   * Chooses how a changed group is written: the least change of its source that reads back as what the person sees.
+   * When none does, because Markdown can't say it, the words decide.
    */
-  private rewrite(source: string, written: string, wanted: string, habits: Habits, after: readonly Descendant[]): Splice[] {
-    const splices = ontoSource(source, written, splicesBetween(written, wanted))
-    if (source === written) return splices
-    const result = spliced(source, splices)
+  private rewrite({ source, written, wanted, habits, after, apart }: Rewrite): Splice[] {
+    const moved = ontoSource(source, written, splicesBetween(written, wanted))
+    if (source === written) return moved
     const definitions = definitionsOf(this.blocks)
-    const read = readBlocks(this.editor, result, 0, result.length, definitions)
-    const nodes = read.flatMap(block => block.nodes)
-    if (writeMarkdown(this.editor, nodes, habits) === wanted) return splices
-    if (!keepsLetters(source, written)) return splices
-    const keepsWords = lettersOf(nodes) === lettersOf(after)
-    const sameShape = shapeOf(this.editor, source, definitions) === shapeOf(this.editor, written, definitions)
-    return keepsWords && !sameShape ? splices : splicesBetween(source, wanted)
+    const lines = visibleLines(after)
+    let sameLines: string | undefined
+    let sameWords: string | undefined
+    for (const candidates of [() => [spliced(source, moved)], apart, () => [wanted]]) for (const text of candidates()) {
+      const nodes = readBlocks(this.editor, text, 0, text.length, definitions).flatMap(block => block.nodes)
+      if (writeMarkdown(this.editor, nodes, habits) === wanted) return splicesBetween(source, text)
+      const shown = visibleLines(nodes)
+      if (shown === lines) sameLines ??= text
+      else if (shown.replaceAll("\n", "") === lines.replaceAll("\n", "")) sameWords ??= text
+    }
+    return splicesBetween(source, sameLines ?? sameWords ?? wanted)
+  }
+
+  /** Writes only the blocks that changed and keeps the source of their neighbours, with and without blank lines between. */
+  private apart(first: number, last: number, change: { from: number; to: number }, starts: readonly number[], after: readonly Descendant[], grown: number, habits: Habits): string[] {
+    const { blocks, text } = this
+    const endOf = (index: number) => starts[index] + blocks[index].blanks + blocks[index].nodes.length
+    let from = first
+    while (from < last && endOf(from) <= change.from) from++
+    let to = last
+    while (to > from && starts[to - 1] >= change.to) to--
+    const nodeFrom = (from < last ? starts[from] : endOf(last - 1)) - starts[first]
+    const nodeTo = (to > first ? endOf(to - 1) : starts[first]) - starts[first] + grown
+    const middle = writeMarkdown(this.editor, after.slice(nodeFrom, nodeTo), habits)
+    const head = from > first ? text.slice(blocks[first].start, blocks[from - 1].end) : ""
+    const tail = to < last ? text.slice(blocks[to].start, blocks[last - 1].end) : ""
+    const { lines } = habits
+    const join = (parts: readonly string[], gaps: readonly string[]) => parts.reduce((all, part, index) => all + gaps[index - 1] + part)
+    const parts = [head, middle, tail].filter(Boolean)
+    if (parts.length < 2) return parts
+    return [[lines, lines], [lines + lines, lines], [lines, lines + lines], [lines + lines, lines + lines]].map(gaps => join(parts, gaps))
   }
 
   /** Gives the nodes the person sees to the blocks that were read, or shows what was read when they differ in shape. */
@@ -349,6 +363,16 @@ export class LiveView {
     this.maps.set(block, { nodes, start: block.start, map })
     return map
   }
+}
+
+interface Rewrite {
+  readonly source: string
+  /** How the group would be written before the change, and after it. */
+  readonly written: string
+  readonly wanted: string
+  readonly habits: Habits
+  readonly after: readonly Descendant[]
+  readonly apart: () => readonly string[]
 }
 
 /** Finds the run of top-level nodes that differ. Slate keeps the identity of nodes it did not touch. */
