@@ -4,7 +4,7 @@ import { reread } from "./blocks"
 import { markdownToAstProcessor } from "@platejs/markdown"
 import type { TElement } from "platejs"
 import { covered } from "./covered"
-import { habitsOf, livePlugins, readDocument, writeMarkdown, type MarkdownNode } from "./markdown"
+import { habitsOf, livePlugins, readDocument, wordsOf, writeMarkdown, type MarkdownNode } from "./markdown"
 import { differing, endingAt, ontoSource, spliced, splicesBetween, type Splice } from "./splices"
 import { LiveView } from "./view"
 import { chance, headlessEditor, sampleDocuments, seeds } from "./testing-editor"
@@ -160,7 +160,7 @@ test("LIVE-EDIT-015 no stretch of words holds more marks than can be paired in a
 test("LIVE-EDIT-015 words that would take the square of their length to read are shown as written", () => {
   const long = [
     `[ ${"lorem ipsum ".repeat(20_000)}`, `[${"lorem ipsum ".repeat(20_000)}](https://a.b)`, "a <!-- ".repeat(20_000), "\\``` ".repeat(20_000),
-    `https://a.b/c${".".repeat(100_000)}`, `https://a.b/c${"&a;".repeat(40_000)}`, "- - {\\".repeat(20_000), "a&\\&".repeat(20_000),
+    `https://a.b/c${".".repeat(100_000)}`, `https://a.b/c${"&a;".repeat(40_000)}`, "- - {\\".repeat(20_000), "a&\\&".repeat(20_000), `a ${"<!-- word\n11. ".repeat(12_000)}`,
   ]
   for (const text of long) {
     const from = performance.now()
@@ -168,20 +168,21 @@ test("LIVE-EDIT-015 words that would take the square of their length to read are
     assert.ok(performance.now() - from < 5_000, text.slice(0, 20))
     assert.ok(covered(text).lines.length > 0)
     assert.equal(blocks.length, 3)
-    assert.ok(JSON.stringify(blocks[1].nodes).includes(JSON.stringify(text.slice(20, 220).trim()).slice(1, -1)), text.slice(0, 20))
+    assert.ok(wordsOf(blocks[1].nodes).replace(/\s/g, "").includes(text.slice(20, 220).replace(/\s/g, "")), text.slice(0, 20))
   }
   for (const text of ["lorem ipsum ".repeat(3_000), `[a](b) ${"lorem ipsum ".repeat(1_500)}`, `${"see `a` and <b>c</b> ".repeat(80)}`, `a${".".repeat(400)}`]) assert.deepEqual(covered(text).lines, [])
 })
 
 test("LIVE-EDIT-015 covering words keeps where every block begins and ends", () => {
-  const starts = ["", "", "- ", "1. ", "> ", "# ", "  ", "    ", "<div>", "</div>", "<b>", "<!-- ", "<pre>", "<?a ", "``` ", "~~~ ", "- <div>", "> <!-- "]
-  const rows = ["", "", "```", "~~~", "```js", "-->", "</pre>", "?>", "<div>", "</div>", "<b>", "---", "- a", "word"]
+  const starts = ["", "", "- ", "1. ", "> ", "# ", "  ", "    ", "<div>", "</div>", "<b>", "<!-- ", "<pre>", "<?a ", "``` ", "~~~ ", "- <div>", "> <!-- ", "## "]
+  const ends = ["", "", "", "", "</pre>", "-->", "?>", "</b>", "\\"]
+  const rows = ["", "", "```", "~~~", "```js", "-->", "</pre>", "?>", "<div>", "</div>", "<b>", "---", "===", "- a", "word", "a </pre> b", "a --> b", "| - |"]
   const places = (text: string) => (markdownToAstProcessor(editor, text, { remarkPlugins: livePlugins }) as unknown as MarkdownNode).children!.map(node => [node.type, node.position!.start.offset, node.position!.end.offset])
   let hidden = 0
   for (let seed = 1; seed <= seeds; seed++) {
     const random = chance(seed)
-    const words = random.pick(["`a` <b> ", "`a ", "a <!-- ", "a <b ", "[a "]).repeat(130)
-    const text = Array.from({ length: 14 }, () => random.next() < 0.5 ? random.pick(rows) : random.pick(starts) + words).join("\n")
+    const words = random.next() < 0.3 ? random.pick(["a\\\\b & ", "word "]).repeat(random.pick([2_000, 13_000])) : random.pick(["`a` <b> ", "`a ", "a <!-- ", "a <b ", "[a "]).repeat(130)
+    const text = Array.from({ length: 14 }, () => random.next() < 0.5 ? random.pick(rows) : random.pick(starts) + words + random.pick(ends)).join("\n")
     const { flat, lines } = covered(text)
     hidden += lines.length
     assert.equal(flat.length, text.length)

@@ -1,6 +1,7 @@
 const deepestLine = 30
 const nestedLine = new RegExp(`^(?:[ \\t]*(?:>|(?:[-+*]|\\d{1,9}[.)])(?=[ \\t]))){${deepestLine},}`)
-const mark = /[*_~[\]<`]/g
+/** What ends a block of HTML in the middle of a line stays. */
+const mark = /[*_~[\]`]|<(?!\/(?:pre|script|style|textarea)>)/gi
 /** Marks whose other end is looked for through all the words that follow. */
 const lookingAhead = /[[<`]/
 /** Pairing marks takes the square of how many there are in one stretch of words. */
@@ -9,6 +10,7 @@ const mostMarks = 500
 const mostAhead = 20_000
 /** So does every stretch that is cut into many small pieces, whatever cuts it. */
 const longestStretch = 50_000
+const cut = new RegExp(`${mark.source}|[\\\\&]`, "gi")
 /** Each mark that may end an address is read together with all that follow it, which takes the square of how many there are. */
 const longEnding = /(?:[!"'),.:;<?_~\]]|&[a-z]+;){500,}/gi
 /** Lines that go on without the mark of their quote or item take the square of how many there are too. So do unfinished definitions. */
@@ -22,8 +24,11 @@ const definition = /^ {0,3}\[[^[\]\\]+\]:[ \t]*[^\s<>()]+(?:[ \t]+"[^"]*")?[ \t]
 const heading = /^ {0,3}#{1,6}[ \t]/
 const ruler = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
 
-/** The marks that hold a line in quotes and lists, and the one that begins HTML. */
-const markers = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(?:<(?=[!?/a-z]))?/i
+/** The marks that hold a line in quotes and lists. */
+const markers = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*/
+/** They, and the mark that begins HTML. In the middle of a stretch a number is a word, and HTML can't begin after it. */
+const htmlInItem = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*<(?=[!?/a-z])/i
+const htmlInLine = /^[ \t>]*<(?=[!?/a-z])/i
 /** Lines that are no words: rulers and the ends of code. */
 const ownLine = /^[ \t>]*(?:~{3,}|`{3,}[^`]*$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$)/
 
@@ -93,7 +98,7 @@ export function covered(text: string): { flat: string; lines: number[] } {
   const lines = new Set<number>()
   const stretches = new Stretches()
   let at = 0
-  let stretch: { index: number; at: number }[] = []
+  let stretch: { index: number; at: number; begins: boolean }[] = []
   let marks = 0
   let ahead = false
   let length = 0
@@ -107,8 +112,12 @@ export function covered(text: string): { flat: string; lines: number[] } {
     parts[index] = lead + flat
   }
   const hideMarks = () => {
-    const pattern = length > longestStretch ? /[^]/g : mark
-    for (const each of stretch) if (!ownLine.test(parts[each.index])) hide(each.index, each.at, pattern, markers.exec(parts[each.index])![0])
+    const pattern = length > longestStretch ? cut : mark
+    for (const { index, at, begins } of stretch) {
+      const line = parts[index]
+      const lead = (begins ? htmlInItem : htmlInLine).exec(line) ?? markers.exec(line)!
+      if (!ownLine.test(line)) hide(index, at, pattern, lead[0])
+    }
     stretch = []
   }
   const endRun = () => {
@@ -120,7 +129,8 @@ export function covered(text: string): { flat: string; lines: number[] } {
     const line = parts[index]
     const spaces = /^[ \t]*/.exec(line)![0]
     const nested = nestedLine.test(line)
-    if (stretches.begins(nested ? spaces + hidden : line)) {
+    const begins = stretches.begins(nested ? spaces + hidden : line)
+    if (begins) {
       stretch = []
       marks = 0
       ahead = false
@@ -135,7 +145,7 @@ export function covered(text: string): { flat: string; lines: number[] } {
       marks += line.match(mark)?.length ?? 0
       ahead ||= lookingAhead.test(line)
       length += line.length
-      stretch.push({ index, at })
+      stretch.push({ index, at, begins })
       if (marks > mostMarks || ahead && length > mostAhead || length > longestStretch) hideMarks()
     }
     at += line.length + (parts[index + 1]?.length ?? 0)
