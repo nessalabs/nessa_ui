@@ -1,6 +1,6 @@
 import { BaseBlockquotePlugin, BaseBoldPlugin, BaseCodePlugin, BaseH1Plugin, BaseH2Plugin, BaseH3Plugin, BaseH4Plugin, BaseH5Plugin, BaseH6Plugin, BaseItalicPlugin, BaseStrikethroughPlugin } from "@platejs/basic-nodes"
 import { BaseCodeBlockPlugin } from "@platejs/code-block"
-import { BaseIndentPlugin } from "@platejs/indent"
+import { BaseIndentPlugin, setIndent } from "@platejs/indent"
 import { BaseLinkPlugin } from "@platejs/link"
 import { BaseListPlugin, toggleList } from "@platejs/list"
 import { MarkdownPlugin } from "@platejs/markdown"
@@ -43,6 +43,7 @@ export const sampleDocuments = [
   "- a\n\n  ```js\n  x\n  y\n  ```\n\n  | h | i |\n  | - | - |\n  | c |  |\n- b\n\n  second\n\n1. ```\n   z\n   ```\n2. - deep\n3. > said\n",
   "[![badge](https://a.b/c.svg)](https://a.b) and [text ![pic](https://a.b/d.png) more](https://a.b)\n\n1. one\n1. two\n\n   more\n7. three\n\n    code after a list\n\ntext\n",
   "- [ ] done\n- [ ]\n- [x]\n  - [ ] below\n",
+  "- Pack\n- Book\n  - &#8203;\n\n> said\n>\n> &#8203;\n\n3. one\n\n   ```sh\n   run\n   ```\n\n4. two\n   > quoted\n5. three\n   - under\n",
   "Windows\r\nlines\r\n\r\n- a\r\n- b\r\n",
 ]
 
@@ -59,7 +60,7 @@ export function randomEdit(editor: SlateEditor, random: ReturnType<typeof chance
   const [leaf, path] = random.pick(leaves)
   const offset = random.below((leaf as { text: string }).text.length + 1)
   editor.tf.select({ path, offset })
-  const kind = random.below(12)
+  const kind = random.below(14)
   if (kind < 6) editor.tf.insertText(random.pick(words))
   else if (kind === 6) editor.tf.insertBreak()
   else if (kind === 7) editor.tf.deleteBackward("character")
@@ -70,5 +71,6 @@ export function randomEdit(editor: SlateEditor, random: ReturnType<typeof chance
     if (random.next() < 0.5) editor.tf.toggleMark(random.pick(["bold", "italic", "code"]))
     else if (random.next() < 0.4) editor.tf.deleteFragment()
   } else if (kind === 10) editor.tf.setNodes({ type: random.pick(["p", "h2", "h3"]) }, { match: node => (node as { type?: string }).type === "p" })
+  else if (kind > 11) setIndent(editor, { offset: kind === 12 ? 1 : -1 })
   else toggleList(editor, { listStyleType: random.pick(["disc", "decimal", "todo"]) })
 }

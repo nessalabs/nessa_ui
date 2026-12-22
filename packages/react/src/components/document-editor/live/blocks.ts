@@ -1,5 +1,5 @@
-import type { SlateEditor, TElement } from "platejs"
-import { definitionsOf, endOfLine, readBlocks, readDocument, startOfLine, type Block } from "./markdown"
+import type { SlateEditor } from "platejs"
+import { definitionsOf, endOfLine, numberedAfter, readBlocks, readDocument, startOfLine, type Block } from "./markdown"
 import type { Splice } from "./splices"
 
 /** Blocks `from` up to `from + removed` were read again as `added`. */
@@ -50,14 +50,14 @@ export function reread(editor: SlateEditor, blocks: Block[], text: string, splic
       blocks[index].start += moved
       blocks[index].end += moved
     }
-    numberItems(blocks, from, from + kept.length)
-    return { from, removed, added: kept }
+    const end = Math.max(from + kept.length, numberItems(blocks, from, from + kept.length))
+    return { from, removed: removed + end - from - kept.length, added: blocks.slice(from, end) }
   }
 }
 
 /** Tells whether two blocks show the same, whatever number a list gives them. */
 function sameNodes(left: Block, right: Block) {
-  const unnumbered = ({ follows, nodes: [first, ...rest] }: Block) => JSON.stringify(follows && first ? [{ ...first, listStart: undefined }, ...rest] : [first, ...rest])
+  const unnumbered = ({ follows, nodes: [first, ...rest] }: Block) => JSON.stringify(follows && first ? [{ ...first, listStart: undefined, listRestartPolite: undefined }, ...rest] : [first, ...rest])
   return unnumbered(left) === unnumbered(right)
 }
 
@@ -71,18 +71,21 @@ export function touches(text: string, end: number, start: number) {
   return !/\n[ \t]*\r?\n|\r[ \t]*\r/.test(text.slice(end, start))
 }
 
-/** Numbers the items of an ordered list from `from` on, until one after `to` already has its number. */
-function numberItems(blocks: readonly Block[], from: number, to: number) {
+/** Numbers the items of an ordered list from `from` on, until one after `to` already has its number. Returns the end of the last item that shows it by itself. */
+function numberItems(blocks: Block[], from: number, to: number) {
+  let end = from
   for (let index = Math.max(1, from); index < blocks.length; index++) {
     const block = blocks[index]
     const before = blocks[index - 1].nodes[0]?.listStart
     if (block.follows && typeof before === "number") {
-      const { listRestartPolite, ...item } = block.nodes[0]
-      if (listRestartPolite !== undefined || item.listStart !== before + 1) {
-        block.nodes = [{ ...item, listStart: before + 1 } as TElement, ...block.nodes.slice(1)]
+      const item = numberedAfter(blocks[index - 1], block.nodes[0], before + 1)
+      if (item.listStart !== block.nodes[0].listStart || item.listRestartPolite !== block.nodes[0].listRestartPolite) {
+        blocks[index] = { ...block, nodes: [item, ...block.nodes.slice(1)] }
+        if (item.listRestartPolite !== block.nodes[0].listRestartPolite) end = index + 1
         continue
       }
     }
-    if (index > to) return
+    if (index > to) break
   }
+  return end
 }

@@ -119,6 +119,32 @@ test("LIVE-EDIT-009 everyone ends with the same text, whatever the network did",
   }
 })
 
+test("LIVE-EDIT-009 two people in one numbered list change only their own items", () => {
+  const steps = "1. one\n\n   ```sh\n   run\n   ```\n\n2. two\n3. three\n"
+  let mail: (() => void)[] = []
+  const room = new MemoryRoom(steps, run => { mail.push(run) })
+  const time = handClock()
+  const people = ["two", "three"].map(chosen => {
+    const editor = headlessEditor()
+    const live = new LiveDocument({ editor, clock: time.clock })
+    live.join(room.session(person(chosen)))
+    return { editor, live, chosen }
+  })
+  const arrive = () => { while (mail.length) mail.shift()!(); time.pass(1_000) }
+  arrive()
+  for (const { editor, live, chosen } of people) {
+    const [[leaf, path]] = editor.api.nodes({ at: [], match: node => (node as { text?: unknown }).text === chosen })
+    editor.tf.select({ path, offset: (leaf as { text: string }).text.length })
+    editor.tf.insertText("!")
+    live.changed()
+  }
+  time.pass(20)
+  arrive()
+  arrive()
+  assert.equal(room.markdown, steps.replace("two", "two!").replace("three", "three!"))
+  for (const { live } of people) assert.equal(live.markdown, room.markdown)
+})
+
 test("LIVE-EDIT-010 nothing of the old text is handed over once a document starts over", () => {
   const { type, sent, listener, live, editor, pass, elsewhere, state } = alone()
   type("typed ", 0)

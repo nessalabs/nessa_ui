@@ -1,9 +1,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { setIndent } from "@platejs/indent"
 import { toggleList } from "@platejs/list"
-import type { Descendant, SlateEditor } from "platejs"
+import type { Descendant, SlateEditor, TElement } from "platejs"
 import { keyOf } from "./merge-nodes"
-import { readDocument } from "./markdown"
+import { isBlank, readDocument } from "./markdown"
+import { hung } from "./rewrite"
 import { spliced, type Splice } from "./splices"
 import { chance, headlessEditor, randomEdit, sampleDocuments, seeds, words } from "./testing-editor"
 import { LiveView } from "./view"
@@ -15,6 +17,14 @@ const holds = (text: string, letters: string) => {
   return [...letters].every(letter => (at = text.indexOf(letter, at) + 1) > 0)
 }
 const visible = (nodes: unknown) => letters(nodes).replace(/\s+/g, "")
+/** What each block is and how deep it hangs, without its words. */
+const outline = (nodes: unknown) => (nodes as TElement[]).filter(node => !isBlank(node))
+  .map(({ type, listStyleType, checked, indent }) => [type, listStyleType, listStyleType === "todo" && !!checked, indent].join(" "))
+/** Lifts each item under the one it can hang from. A quote, table or code may stand in a list or end it. */
+const outlines = (nodes: Descendant[]) => {
+  const ends = nodes.map((node, index) => ["code_block", "blockquote", "table"].includes((node as TElement).type) ? index + 1 : 0).filter(Boolean)
+  return [outline(hung(nodes)), [0, ...ends].flatMap((from, index) => outline(hung(nodes.slice(from, ends[index]))))].map(lines => lines.join("\n"))
+}
 const strip = (nodes: unknown) => (nodes as Descendant[]).map(keyOf)
 
 function open(text: string) {
@@ -36,6 +46,7 @@ test("LIVE-EDIT-005 the editor keeps the nodes a document was read as", () => {
 test("LIVE-EDIT-006 what a person edits is written, and the editor shows what was written", () => {
   const failures: string[] = []
   const reworded: string[] = []
+  const reshaped: string[] = []
   let changed = 0
   for (let seed = 1; seed <= seeds; seed++) {
     const random = chance(seed)
@@ -43,15 +54,17 @@ test("LIVE-EDIT-006 what a person edits is written, and the editor shows what wa
     for (let step = 0; step < 10; step++) {
       const text = view.text
       randomEdit(editor, random)
-      const raw = editor.selection && [editor.selection.anchor, editor.selection.focus].some(point => (editor.api.node(point.path)?.[0] as { rawHtml?: boolean })?.rawHtml)
+      const raw = editor.selection && [editor.selection.anchor, editor.selection.focus].some(point => JSON.stringify(editor.children[point.path[0]]).includes("rawHtml"))
       const shown = strip(editor.children)
       const seen = visible(editor.children)
+      const planned = outlines(editor.children)
       const typed = lettersIn(editor.children)
       const splices = view.take()
       assert.equal(spliced(text, splices), view.text)
       const problems = view.problems()
       const now = strip(editor.children)
       if (now.join() !== shown.join()) changed++
+      if (!raw && !planned.includes(outline(editor.children).join("\n"))) reshaped.push(`${seed}/${step} ${JSON.stringify(text)} -> ${JSON.stringify(view.text)}\n   shown ${planned[0].replaceAll("\n", " | ")}\n   now   ${outline(editor.children).join(" | ")}`)
       const besideAddress = /https?:\/\/\S*[*_~`[\]]/.test(seen)
       const backslash = seen.includes("\\")
       if (!raw && !besideAddress && !backslash && seen !== visible(editor.children)) reworded.push(`${seed}/${step} ${JSON.stringify(text)} -> ${JSON.stringify(view.text)}\n   shown ${seen}\n   now   ${visible(editor.children)}`)
@@ -64,6 +77,7 @@ test("LIVE-EDIT-006 what a person edits is written, and the editor shows what wa
   }
   assert.equal(failures.length, 0, `${failures.length}\n${failures.slice(0, 4).join("\n")}`)
   assert.equal(reworded.length, 0, `${reworded.length}\n${reworded.slice(0, 12).join("\n")}`)
+  assert.equal(reshaped.length, 0, `${reshaped.length}\n${reshaped.slice(0, 12).join("\n")}`)
   assert.ok(changed < seeds * 1.5, `${changed} of ${seeds * 10} edits showed differently once written`)
 })
 
@@ -108,6 +122,54 @@ test("LIVE-EDIT-006 a new item of a checklist keeps its box before anything is t
   view.take()
   assert.equal(view.text, "- [x] a\n- [ ] Q\n  - [ ] b\n")
   assert.deepEqual(editor.children.map(node => node.listStyleType), ["todo", "todo", "todo"])
+})
+
+test("LIVE-EDIT-006 what is only just started keeps its place in the list or quote", () => {
+  const at = (chosen: string) => (editor: SlateEditor) => {
+    const [leaf, path] = [...editor.api.nodes({ at: [], match: node => String((node as { text?: unknown }).text).includes(chosen) })].at(-1)!
+    editor.tf.select({ path, offset: (leaf as { text: string }).text.indexOf(chosen) + chosen.length })
+  }
+  const enter = (editor: SlateEditor) => editor.tf.insertBreak()
+  const tab = (editor: SlateEditor) => setIndent(editor, { offset: 1 })
+  const type = (editor: SlateEditor) => editor.tf.insertText("Q")
+  const steps = "1. one\n\n   ```sh\n   run\n   ```\n\n2. two\n3. three\n"
+  const stories: [text: string, chosen: string, changes: ((editor: SlateEditor) => void)[], written: string[]][] = [
+    ["- a\n- Book\n", "Book", [enter, tab, type], ["- a\n- Book\n-\n", "- a\n- Book\n  - &#8203;\n", "- a\n- Book\n  - Q\n"]],
+    ["* a\n* Book\n", "Book", [enter, tab, type], ["* a\n* Book\n*\n", "* a\n* Book\n  * &#8203;\n", "* a\n* Book\n  * Q\n"]],
+    ["1. a\n2. Book\n", "Book", [enter, tab, type], ["1. a\n2. Book\n3.\n", "1. a\n2. Book\n   1. &#8203;\n", "1. a\n2. Book\n   1. Q\n"]],
+    ["- a\n    - deep\n- b\n", "deep", [enter, type], ["- a\n    - deep\n    -\n- b\n", "- a\n    - deep\n    - Q\n- b\n"]],
+    ["> said\n\nafter\n", "said", [enter, type], ["> said\n>\n> &#8203;\n\nafter\n", "> said\n>\n> Q\n\nafter\n"]],
+    ["- one\n\n  more\n\n- two\n", "more", [enter, type], ["- one\n\n  more\n\n  &#8203;\n\n- two\n", "- one\n\n  more\n\n  Q\n- two\n"]],
+    [steps, "two", [type], [steps.replace("two", "twoQ")]],
+    [steps, "one", [type], [steps.replace("one", "oneQ")]],
+    ["1. one\n   > said\n2. two\n", "two", [tab], ["1. one\n\n   > said\n\n   2. two\n"]],
+    ["1. one\n2. two\n3. three\n", "two", [tab, type], ["1. one\n   1. two\n3. three\n", "1. one\n   1. twoQ\n3. three\n"]],
+    ["1. one\n1. two\n1. three\n", "two", [type], ["1. one\n1. twoQ\n1. three\n"]],
+    ["1. one\n2. two\n3. three\n", "one", [enter, type], ["1. one\n2.\n2. two\n3. three\n", "1. one\n2. Q\n2. two\n3. three\n"]],
+    ["text\n", "text", [enter, editor => editor.tf.insertText(" "), type], ["text\n", "text\n", "text\n\n&#x20;Q\n"]],
+  ]
+  for (const [text, chosen, changes, written] of stories) {
+    const { editor, view } = open(text)
+    at(chosen)(editor)
+    changes.forEach((change, index) => {
+      change(editor)
+      const planned = outline(editor.children)
+      view.take()
+      assert.equal(view.text, written[index])
+      assert.deepEqual(outline(editor.children), planned)
+      assert.deepEqual(view.problems(), [])
+    })
+  }
+})
+
+test("LIVE-EDIT-006 items under one that leaves its list hang from what is above them", () => {
+  const { editor, view } = open("1. First\n   - under\n     - deeper\n2. Second\n")
+  editor.tf.select(editor.api.start([0])!)
+  editor.tf.deleteBackward("character")
+  view.take()
+  assert.deepEqual(outline(editor.children), ["p  false ", "p disc false 1", "p disc false 2", "p decimal false 1"])
+  assert.match(view.text, /^First\n\n *- under\n *- deeper\n[^]*2\. Second\n$/)
+  assert.deepEqual(view.problems(), [])
 })
 
 test("LIVE-EDIT-007 what others write shows as if the document had been opened with it", () => {

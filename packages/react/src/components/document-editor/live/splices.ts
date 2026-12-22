@@ -77,7 +77,8 @@ export function splicesBetween(before: string, after: string): Splice[] {
   return splices
 }
 
-const indentAt = (text: string, index: number) => /^[ \t]*/.exec(text.slice(text.lastIndexOf("\n", index - 1) + 1))?.[0] ?? ""
+const nearLines = 200
+const indentAt = (text: string, index: number) => /^[ \t]*/.exec(text.slice(index ? text.lastIndexOf("\n", index - 1) + 1 : 0))?.[0] ?? ""
 
 /** Moves changes of a rewritten text onto the source it was written from. O(n + d²). */
 export function ontoSource(source: string, rewritten: string, changes: readonly Splice[]): Splice[] {
@@ -91,11 +92,30 @@ export function ontoSource(source: string, rewritten: string, changes: readonly 
     }
     return index < partners.length && partners[index] >= 0 ? partners[index] : 0
   }
-  /** Returns how much deeper the source indents a line, so that a new line goes as deep. */
-  const deeper = (at: number, from: number) => {
-    const own = indentAt(source, from)
-    const other = indentAt(rewritten, at)
-    return own.endsWith(other) ? own.slice(0, own.length - other.length) : ""
+  /** Indents a new line as the source indents the nearest line that was rewritten as deep. */
+  const indented = (line: string, at: number) => {
+    const lead = /^[ \t]*/.exec(line)![0]
+    if (!lead || !line.trim()) return line
+    const known = (start: number) => {
+      const from = start + lead.length
+      return indentAt(rewritten, start) === lead && partners[from] >= 0 ? indentAt(source, partners[from]) + line.slice(lead.length) : undefined
+    }
+    let start = rewritten.lastIndexOf("\n", at - 1) + 1
+    for (let tries = 0, back = start; tries < nearLines; tries++) {
+      const found = known(back)
+      if (found !== undefined) return found
+      if (!back) break
+      back = rewritten.lastIndexOf("\n", back - 2) + 1
+    }
+    for (let tries = 0; tries < nearLines && (start = rewritten.indexOf("\n", start) + 1); tries++) {
+      const found = known(start)
+      if (found !== undefined) return found
+    }
+    return line
+  }
+  const placed = (insert: string, at: number) => {
+    const [first, ...rest] = insert.split("\n")
+    return [!at || rewritten[at - 1] === "\n" ? indented(first, at) : first, ...rest.map(line => indented(line, at))].join("\n")
   }
   const splices: Splice[] = []
   let done = 0
@@ -113,7 +133,7 @@ export function ontoSource(source: string, rewritten: string, changes: readonly 
     if (insideCharacter(source, to)) to++
     from = Math.max(from, done)
     to = Math.max(to, from)
-    if (to > from || insert) splices.push({ at: from, remove: to - from, insert: insert.includes("\n") ? insert.replaceAll("\n", `\n${deeper(at, from)}`) : insert })
+    if (to > from || insert) splices.push({ at: from, remove: to - from, insert: placed(insert, at) })
     done = to
   }
   return splices

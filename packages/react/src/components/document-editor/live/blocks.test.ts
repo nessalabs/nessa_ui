@@ -72,7 +72,7 @@ test("LIVE-EDIT-003 a change to rewritten text lands beside the same words in th
 })
 
 test("LIVE-EDIT-004 every block that is read keeps its letters when it is written", () => {
-  const letters = (text: string) => text.replace(/^ *\d+[.)]\s/gm, "").match(/[\p{L}\p{N}]/gu)?.join("") ?? ""
+  const letters = (text: string) => text.replaceAll("&#8203;", "").replace(/^ *\d+[.)]\s/gm, "").match(/[\p{L}\p{N}]/gu)?.join("") ?? ""
   for (const text of sampleDocuments) for (const block of readDocument(editor, text)) {
     const source = text.slice(block.start, block.end)
     if (source.includes("[ref]") && !source.includes("]:") || source.includes("[text ![pic]")) continue
@@ -113,18 +113,30 @@ test("LIVE-EDIT-015 no stretch of words holds more marks than can be paired in a
   let most = 0
   for (let seed = 1; seed <= seeds * 3; seed++) {
     const random = chance(seed)
-    const text = Array.from({ length: 12 }, () => random.next() < 0.25 ? random.pick(rows) : random.pick(starts) + marks + random.pick(["", "|", "| b"])).join("\n")
+    const again = random.pick([1, 12])
+    const some = Array.from({ length: again > 1 ? 2 + random.below(4) : 12 }, () => random.next() < 0.25 ? random.pick(rows) : random.pick(starts) + marks + random.pick(["", "|", "| b"]))
+    const text = Array(again).fill(some.join("\n")).join("\n")
     const visit = (node: MarkdownNode) => {
       if (["paragraph", "heading", "tableCell"].includes(node.type)) {
         const written = covered(text).flat.slice(node.position!.start.offset, node.position!.end.offset)
         const found = written.match(/[*_~[\]]/g)?.length ?? 0
         most = Math.max(most, found)
-        assert.ok(found <= 700, `seed ${seed}: ${found} in ${JSON.stringify(text.replaceAll(marks, "MARKS"))}`)
+        assert.ok(found <= 900, `seed ${seed}: ${found} in ${JSON.stringify(text.replaceAll(marks, "MARKS"))}`)
       } else node.children?.forEach(visit)
     }
     visit(markdownToAstProcessor(editor, covered(text).flat, { remarkPlugins: livePlugins }) as unknown as MarkdownNode)
   }
   assert.ok(most > 200)
+})
+
+test("LIVE-EDIT-015 lines that go on without the mark of their list are shown as written once there are too many", () => {
+  for (const line of ["and on it goes\n", "[a]:\n"]) {
+    const text = "- item\n" + line.repeat(1_200)
+    assert.equal(covered(text).flat.length, text.length)
+    assert.ok(covered(text).lines.length > 1_000)
+    assert.equal(readDocument(editor, text).flatMap(block => block.nodes).length, 1)
+  }
+  assert.deepEqual(covered("- item\n" + "and on it goes\n".repeat(900)).lines, [])
 })
 
 test("LIVE-EDIT-015 long lists, tables, code and changelogs are read as what they are", () => {

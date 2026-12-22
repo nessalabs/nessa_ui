@@ -67,10 +67,13 @@ class CaretPlacer {
     this.layer = layer
     const soon = () => { this.frame ||= requestAnimationFrame(() => this.place()) }
     const stop = this.live.subscribe(soon)
+    const page = this.editor.api.toDOMNode(this.editor)
+    page?.addEventListener("scroll", soon, true)
     const unobserve = observeSize(layer, soon, { ignoreMutation: () => true })
     return () => {
       stop()
       unobserve()
+      page?.removeEventListener("scroll", soon, true)
       cancelAnimationFrame(this.frame)
       this.frame = 0
       for (const { timer } of this.said.values()) clearTimeout(timer)

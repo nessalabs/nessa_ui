@@ -43,8 +43,8 @@ type Room = ReturnType<typeof useRoom>
 let current: Room & { editor: React.RefObject<LiveDocumentEditorHandle | null> }
 
 /** One window on the document, with everyone else in its header. */
-function LiveWindow({ others = [maya, tom, scout], width, onStart }: { others?: readonly DocPerson[]; width?: number; onStart?: (room: Room) => () => void }) {
-  const room = useRoom(others)
+function LiveWindow({ others = [maya, tom, scout], text, width, onStart }: { others?: readonly DocPerson[]; text?: string; width?: number; onStart?: (room: Room) => () => void }) {
+  const room = useRoom(others, text)
   const editor = React.useRef<LiveDocumentEditorHandle>(null)
   const [people, setPeople] = React.useState<readonly LivePerson[]>([])
   const [status, setStatus] = React.useState<LiveStatus>()
@@ -154,6 +154,52 @@ export const MovingAndTyping: Story = {
       await userEvent.keyboard(letter)
     }
     await waitFor(() => expect(current.room.markdown).toMatch(new RegExp(`The end!{40}\\.${letters}\n$`)))
+    await rested(canvasElement)
+  },
+}
+
+export const Nesting: Story = {
+  render: () => <LiveWindow others={[maya]} />,
+  parameters: storyDocumentation("A new item can be hung under the one above it before it holds a word, while someone else writes in the same list."),
+  play: async ({ canvasElement }) => {
+    const { text } = await ready(canvasElement)
+    await caretAfter(text, "Book the tram")
+    await userEvent.keyboard("{Enter}")
+    await waitFor(() => expect(current.room.markdown).toContain("- Book the tram\n-\n"))
+    await userEvent.keyboard("{Tab}")
+    await waitFor(() => expect(current.room.markdown).toContain("- Book the tram\n  - &#8203;\n"))
+    current.writers[0].type("Pack flat shoes", "!")
+    await waitFor(() => expect(text).toHaveTextContent("flat shoes!"))
+    await userEvent.keyboard("Line 28")
+    await waitFor(() => expect(current.room.markdown).toBe(markdown.replace("flat shoes", "flat shoes!").replace("Book the tram", "Book the tram\n  - Line 28")))
+    await rested(canvasElement)
+  },
+}
+
+const wide = `| ${Array.from({ length: 12 }, (_, index) => `Column number ${index}`).join(" | ")} |\n|${" - |".repeat(12)}\n| ${Array.from({ length: 12 }, (_, index) => `cell ${index}`).join(" | ")} |\n`
+
+export const WideTable: Story = {
+  render: () => <LiveWindow others={[maya]} text={wide} width={500} />,
+  tags: ["!autodocs"],
+  parameters: {
+    ...storyDocumentation("A caret in a table that scrolls stays with its words."),
+    // axe sees no keyboard access here: moving the text caret is what scrolls the table.
+    a11y: { config: { rules: [{ id: "scrollable-region-focusable", enabled: false }] } },
+  },
+  play: async ({ canvasElement }) => {
+    const { text } = await ready(canvasElement)
+    current.writers[0].type("cell 1", "")
+    await waitFor(() => expect(caretOf(canvasElement, "Maya")).not.toBeNull())
+    const cell = [...text.querySelectorAll("td")][1]
+    const between = () => caretOf(canvasElement, "Maya")!.getBoundingClientRect().left - cell.getBoundingClientRect().left
+    await waitFor(() => expect(between()).toBeGreaterThan(0))
+    const before = between()
+    let scroller: HTMLElement = cell
+    while (scroller.scrollWidth <= scroller.clientWidth || getComputedStyle(scroller).overflowX === "visible") scroller = scroller.parentElement!
+    await expect(text.contains(scroller)).toBe(true)
+    scroller.scrollLeft = 60
+    await waitFor(() => expect(Math.abs(between() - before)).toBeLessThan(1))
+    await expect(scroller.scrollLeft).toBe(60)
     await rested(canvasElement)
   },
 }

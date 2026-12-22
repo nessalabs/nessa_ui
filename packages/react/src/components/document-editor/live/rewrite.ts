@@ -1,0 +1,173 @@
+import { TextApi, type Descendant, type SlateEditor, type TElement } from "platejs"
+import { habitsOf, isBlank, readBlocks, writeMarkdown, type Habits } from "./markdown"
+import { keyOf } from "./merge-nodes"
+import { ontoSource, spliced, splicesBetween, type Splice } from "./splices"
+
+const wordsOf = (nodes: readonly Descendant[]): string => nodes.map(node => TextApi.isText(node) ? node.text.replace(/\s+/g, "") : wordsOf(node.children as Descendant[])).join("")
+
+interface Shape {
+  readonly key: string
+  readonly kind: string
+  readonly indent: unknown
+  readonly words: string
+  /** The number a list within an item begins with. */
+  readonly begins: unknown
+}
+
+/** Describes what a person sees of each block. Further numbers are left out, since a list works them out. */
+export function shapesOf(nodes: readonly Descendant[]): Shape[] {
+  const shown = nodes.filter(node => !isBlank(node)) as TElement[]
+  return shown.map((node, index) => {
+    const { type, listStyleType, checked, indent } = node
+    const above = shown[index - 1]
+    const nested = listStyleType === "decimal" && Number(indent) > 1 && (!above?.indent || above.indent < indent!)
+    return { key: keyOf({ ...node, listRestartPolite: undefined, checked: listStyleType === "todo" ? !!checked : undefined }), kind: [type, listStyleType, listStyleType === "todo" && !!checked].join(), indent, words: wordsOf([node]), begins: nested ? node.listStart ?? 1 : undefined }
+  })
+}
+
+const same = (left: Shape, right: Shape) => left.key === right.key && left.begins === right.begins
+
+/** Weighs how far one reading is from another: lost or moved words most, then what the blocks are, how deep, and their marks. */
+export function distance(left: readonly Shape[], right: readonly Shape[]) {
+  let head = 0
+  while (head < left.length && head < right.length && same(left[head], right[head])) head++
+  let tail = 0
+  while (tail < Math.min(left.length, right.length) - head && same(left[left.length - 1 - tail], right[right.length - 1 - tail])) tail++
+  const ours = left.slice(head, left.length - tail)
+  const theirs = right.slice(head, right.length - tail)
+  let far = 100 * Math.abs(ours.length - theirs.length)
+  for (let index = 0; index < Math.min(ours.length, theirs.length); index++) {
+    const [one, other] = [ours[index], theirs[index]]
+    if (one.words !== other.words) far += 100
+    if (one.kind !== other.kind) far += 20
+    if (one.indent !== other.indent) far += 5
+    if (one.begins !== other.begins) far += 2
+    if (one.key !== other.key) far += 1
+  }
+  return far
+}
+
+/** Hangs items and paragraphs right under the item they belong to, as Markdown can write them. A paragraph under none stands by itself. O(n · d) at depth d. */
+export function hung(nodes: readonly Descendant[]): Descendant[] {
+  const indentOf = (node: TElement) => typeof node.indent === "number" ? node.indent : 0
+  let open: { was: number; is: number }[] = []
+  return nodes.map(node => {
+    const element = node as TElement
+    const indent = indentOf(element)
+    if (!indent && ["code_block", "blockquote", "table"].includes(element.type)) return node
+    const parents = open.filter(item => item.was < indent)
+    const under = parents.at(-1)
+    const is = element.listStyleType || under ? (under?.is ?? 0) + 1 : undefined
+    if (element.listStyleType) open = [...parents, { was: indent, is: is! }]
+    else if (!under && !isBlank(node)) open = []
+    return is === element.indent ? node : { ...element, indent: is }
+  })
+}
+
+/** Moves added lines that could stand at more than one place to the end of the line before them, so that the lines beside them stay as they are. O(n). */
+function asLines(text: string, splices: readonly Splice[]) {
+  let done = 0
+  return splices.map(splice => {
+    let { at, insert } = splice
+    const least = done
+    done = splice.at + splice.remove
+    if (splice.remove || !insert.includes("\n")) return splice
+    const fits = () => insert.startsWith("\n") && (at === text.length || text[at] === "\n")
+    while (!fits() && at > least && text[at - 1] === insert.at(-1)) {
+      insert = text[at - 1] + insert.slice(0, -1)
+      at--
+    }
+    return fits() ? { at, insert, remove: 0 } : splice
+  })
+}
+
+const orderedLine = /^([ \t>]*)(\d+)([.)])(?=[ \t]|$)/
+
+/** Numbers the items that splices added, or hung elsewhere, after the item before them. The lines of others keep the numbers they have. O(n). */
+function numberAdded(source: string, splices: readonly Splice[]) {
+  const text = spliced(source, splices)
+  const lines = text.split("\n")
+  const added: [number, number][] = []
+  let moved = 0
+  for (const { at, remove, insert } of splices) {
+    added.push([at + moved, at + moved + insert.length])
+    moved += insert.length - remove
+  }
+  let start = 0
+  const last: { lead: string; number: number; step: number }[] = []
+  return lines.map(line => {
+    const found = orderedLine.exec(line)
+    const at = start + (found?.[1].length ?? 0)
+    start += line.length + 1
+    const indent = /^[ \t>]*/.exec(line)![0]
+    if (line.trim()) while (last.length && last.at(-1)!.lead.length > indent.length) last.pop()
+    if (!found) return line
+    const before = last.at(-1)?.lead === found[1] ? last.pop() : undefined
+    const own = Number(found[2])
+    const isHung = added.some(([from, to]) => from < at && to <= at && to > at - found[1].length)
+    const isNew = isHung || added.some(([from, to]) => at >= from && at + found[2].length <= to)
+    const number = isNew && before ? before.number + before.step : isHung && last.length ? 1 : own
+    last.push({ lead: found[1], number, step: isNew && before ? before.step : before && own === before.number ? 0 : 1 })
+    return number === own ? line : `${found[1]}${number}${line.slice(found[1].length + found[2].length)}`
+  }).join("\n")
+}
+
+const withoutStart = (nodes: readonly Descendant[]) => nodes.map(node => {
+  if (!(node as TElement).listStart) return node
+  const { listStart, listRestartPolite, ...rest } = node as TElement
+  return rest as TElement
+})
+
+export interface Change {
+  /** The Markdown that the group was read from. */
+  readonly source: string
+  /** Everything around it that says how this document is written. */
+  readonly style: string
+  /** What the group showed, and what the person made of it. */
+  readonly before: readonly Descendant[]
+  readonly after: readonly Descendant[]
+  /** The source of the untouched blocks at both ends, and the nodes between them. */
+  readonly head: string
+  readonly touched: readonly Descendant[]
+  readonly tail: string
+  readonly definitions: string
+}
+
+/**
+ * Chooses how a changed group is written: with the least change of its source that reads back as what the person sees.
+ * What Markdown can't say at all is written the way that comes closest.
+ * O(n) in the group for each way that is tried. The first one nearly always fits.
+ */
+export function rewrite(editor: SlateEditor, { source, style, before, after, head, touched, tail, definitions }: Change): Splice[] {
+  const habits = habitsOf(style)
+  const goal = shapesOf(after)
+  const counts = before.some(node => (node as TElement).listStyleType === "decimal")
+  const plain = (nodes: readonly Descendant[]) => counts ? withoutStart(nodes) : nodes
+  const written = writeMarkdown(editor, plain(before), habits, { numbered: false, held: false })
+  const moved = (filled: boolean) => {
+    const splices = ontoSource(source, written, asLines(written, splicesBetween(written, writeMarkdown(editor, plain(after), habits, { numbered: false, held: false, filled }))))
+    return [...new Set([numberAdded(source, splices), spliced(source, splices)])]
+  }
+  const ways = [false, true].flatMap(filled => [
+    () => moved(filled),
+    () => between(head, writeMarkdown(editor, touched, habits, { filled }), tail, habits),
+    () => [writeMarkdown(editor, after, habits, { filled })],
+  ])
+  let closest = source
+  let far = Infinity
+  for (const way of ways) for (const text of way()) {
+    const read = readBlocks(editor, text, 0, text.length, definitions).flatMap(block => block.nodes)
+    const away = distance(shapesOf(read), goal)
+    if (away < far) [closest, far] = [text, away]
+    if (!far) return splicesBetween(source, text)
+  }
+  return splicesBetween(source, closest)
+}
+
+/** Joins new text to the untouched source around it, with and without blank lines. */
+function between(head: string, middle: string, tail: string, { lines }: Habits): string[] {
+  const parts = [head, middle, tail].filter(Boolean)
+  if (parts.length < 2) return [parts.join("")]
+  const gaps = [[lines, lines], [lines + lines, lines], [lines, lines + lines], [lines + lines, lines + lines]]
+  return [...new Set(gaps.map(gap => parts.reduce((all, part, index) => all + gap[index - 1] + part)))]
+}

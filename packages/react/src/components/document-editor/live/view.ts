@@ -1,18 +1,12 @@
 import { TextApi, type Descendant, type Point, type SlateEditor, type TElement } from "platejs"
 import { reread, touches } from "./blocks"
 import { caretMap, type CaretMap } from "./carets"
-import { definitionsOf, habitsOf, isBlank, readBlocks, readDocument, writeMarkdown, type Block, type Habits } from "./markdown"
+import { definitionsOf, habitsOf, isBlank, readDocument, writeMarkdown, type Block } from "./markdown"
 import { keyOf, mergeNodes } from "./merge-nodes"
-import { differing, movedAcross, ontoSource, spliced, splicesBetween, type Splice } from "./splices"
+import { hung, rewrite } from "./rewrite"
+import { differing, movedAcross, spliced, type Splice } from "./splices"
 
 const blankParagraph = (): TElement => ({ type: "p", children: [{ text: "" }] })
-/** Returns the words a person sees, without their spaces. */
-const visible = (nodes: readonly Descendant[]): string => nodes.map(node => TextApi.isText(node)
-  ? node.text.replace(/\s+/g, "") : visible(node.children as Descendant[])).join("")
-
-/** Returns the words of each block a person sees, one block to a line. */
-const visibleLines = (nodes: readonly Descendant[]) => nodes.map(node => visible([node])).filter(Boolean).join("\n")
-
 /**
  * Keeps an editor and one Markdown text showing the same thing.
  * Every top-level node belongs to the block that wrote it, or is a blank paragraph the Markdown does not hold.
@@ -22,7 +16,6 @@ export class LiveView {
   private blocks: Block[] = []
   private trailing = 1
   private held: Descendant[] = []
-  private last?: { readonly nodes: readonly Descendant[]; readonly habits: Habits; readonly text: string }
   private readonly maps = new WeakMap<Block, { nodes: readonly Descendant[]; start: number; map: CaretMap }>()
 
   constructor(private readonly editor: SlateEditor) {}
@@ -57,20 +50,19 @@ export class LiveView {
 
     const grown = children.length - held.length
     const starts = blocks.length ? this.nodeStarts() : [0]
-    const [first, last] = this.group(starts, change.from, change.to, grown !== 0)
+    let [first, last] = this.group(starts, change.from, change.to, grown !== 0)
+    const firstShown = children.slice(starts[first], (last < blocks.length ? starts[last] : held.length) + grown).find(node => !isBlank(node)) as TElement | undefined
+    if (first > 0 && Number(firstShown?.indent) > 1 && blocks[first - 1].nodes[0].listStyleType) first--
     const nodeEnd = last < blocks.length ? starts[last] : held.length
     const before = held.slice(starts[first], nodeEnd)
     const after = children.slice(starts[first], nodeEnd + grown)
     const offset = first < last ? blocks[first].start : 0
     const source = first < last ? this.text.slice(offset, blocks[last - 1].end) : ""
     const style = this.text.slice(Math.max(0, offset - 2_000), offset) + "\n" + source + "\n" + this.text.slice(0, 2_000)
-    const habits = habitsOf(style)
-    const written = this.write(before, habits)
-    const wanted = this.write(after, habits)
-
-    const splices = written === wanted ? [] : first < last
-      ? this.rewrite({ source, written, wanted, habits, after, apart: () => this.apart(first, last, change, starts, after, grown, habits) }).map(splice => ({ ...splice, at: splice.at + offset }))
-      : [{ at: 0, remove: 0, insert: this.text ? `${wanted}\n\n` : wanted }]
+    const splices = first < last
+      ? rewrite(editor, { source, style, before, after: hung(after), definitions: definitionsOf(blocks), ...this.apart(first, last, change, starts, after, grown) })
+        .map(splice => ({ ...splice, at: splice.at + offset }))
+      : this.added(after, style)
     const next = spliced(this.text, splices)
     const covering = differing(this.text, next)
     if (!covering) {
@@ -182,15 +174,6 @@ export class LiveView {
     })
   }
 
-  /** Writes nodes as Markdown. The next change usually starts from what the last one wrote. */
-  private write(nodes: readonly Descendant[], habits: Habits) {
-    const { last } = this
-    if (last && last.nodes.length === nodes.length && nodes.every((node, index) => node === last.nodes[index]) && JSON.stringify(last.habits) === JSON.stringify(habits)) return last.text
-    const text = writeMarkdown(this.editor, nodes, habits)
-    this.last = { nodes, habits, text }
-    return text
-  }
-
   /** Chooses the blocks to write again: those holding the changed nodes, and the neighbours they are written against. */
   private group(starts: readonly number[], from: number, to: number, resized: boolean): [number, number] {
     const { blocks } = this
@@ -203,33 +186,18 @@ export class LiveView {
       if (first > 0) first--
       else if (last < blocks.length) last++
     }
-    const joined = (index: number) => index > 0 && index < blocks.length && (blocks[index].follows || touches(this.text, blocks[index - 1].end, blocks[index].start))
+    const joined = (index: number) => index > 0 && index < blocks.length && (blocks[index].follows || /[ \t]/.test(this.text[blocks[index].start - 1]) || touches(this.text, blocks[index - 1].end, blocks[index].start))
     return [joined(first) ? first - 1 : first, joined(last) ? last + 1 : last]
   }
 
-  /**
-   * Chooses how a changed group is written: the least change of its source that reads back as what the person sees.
-   * When none does, because Markdown can't say it, the words decide.
-   */
-  private rewrite({ source, written, wanted, habits, after, apart }: Rewrite): Splice[] {
-    const moved = ontoSource(source, written, splicesBetween(written, wanted))
-    if (source === written) return moved
-    const definitions = definitionsOf(this.blocks)
-    const lines = visibleLines(after)
-    let sameLines: string | undefined
-    let sameWords: string | undefined
-    for (const candidates of [() => [spliced(source, moved)], apart, () => [wanted]]) for (const text of candidates()) {
-      const nodes = readBlocks(this.editor, text, 0, text.length, definitions).flatMap(block => block.nodes)
-      if (writeMarkdown(this.editor, nodes, habits) === wanted) return splicesBetween(source, text)
-      const shown = visibleLines(nodes)
-      if (shown === lines) sameLines ??= text
-      else if (shown.replaceAll("\n", "") === lines.replaceAll("\n", "")) sameWords ??= text
-    }
-    return splicesBetween(source, sameLines ?? sameWords ?? wanted)
+  /** Writes the first words of a document that has none. */
+  private added(after: readonly Descendant[], style: string): Splice[] {
+    const written = writeMarkdown(this.editor, hung(after), habitsOf(style), { filled: true })
+    return written ? [{ at: 0, remove: 0, insert: this.text ? `${written}\n\n` : written }] : []
   }
 
-  /** Writes only the blocks that changed and keeps the source of their neighbours, with and without blank lines between. */
-  private apart(first: number, last: number, change: { from: number; to: number }, starts: readonly number[], after: readonly Descendant[], grown: number, habits: Habits): string[] {
+  /** Splits a group into the source of its untouched ends and the nodes between them. */
+  private apart(first: number, last: number, change: { from: number; to: number }, starts: readonly number[], after: readonly Descendant[], grown: number) {
     const { blocks, text } = this
     const endOf = (index: number) => starts[index] + blocks[index].blanks + blocks[index].nodes.length
     let from = first
@@ -238,14 +206,11 @@ export class LiveView {
     while (to > from && starts[to - 1] >= change.to) to--
     const nodeFrom = (from < last ? starts[from] : endOf(last - 1)) - starts[first]
     const nodeTo = (to > first ? endOf(to - 1) : starts[first]) - starts[first] + grown
-    const middle = writeMarkdown(this.editor, after.slice(nodeFrom, nodeTo), habits)
-    const head = from > first ? text.slice(blocks[first].start, blocks[from - 1].end) : ""
-    const tail = to < last ? text.slice(blocks[to].start, blocks[last - 1].end) : ""
-    const { lines } = habits
-    const join = (parts: readonly string[], gaps: readonly string[]) => parts.reduce((all, part, index) => all + gaps[index - 1] + part)
-    const parts = [head, middle, tail].filter(Boolean)
-    if (parts.length < 2) return parts
-    return [[lines, lines], [lines + lines, lines], [lines, lines + lines], [lines + lines, lines + lines]].map(gaps => join(parts, gaps))
+    return {
+      head: from > first ? text.slice(blocks[first].start, blocks[from - 1].end) : "",
+      touched: after.slice(nodeFrom, nodeTo),
+      tail: to < last ? text.slice(blocks[to].start, blocks[last - 1].end) : "",
+    }
   }
 
   /** Gives the nodes the person sees to the blocks that were read, or shows what was read when they differ in shape. */
@@ -363,16 +328,6 @@ export class LiveView {
     this.maps.set(block, { nodes, start: block.start, map })
     return map
   }
-}
-
-interface Rewrite {
-  readonly source: string
-  /** How the group would be written before the change, and after it. */
-  readonly written: string
-  readonly wanted: string
-  readonly habits: Habits
-  readonly after: readonly Descendant[]
-  readonly apart: () => readonly string[]
 }
 
 /** Finds the run of top-level nodes that differ. Slate keeps the identity of nodes it did not touch. */

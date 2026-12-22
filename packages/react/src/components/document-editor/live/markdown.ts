@@ -2,7 +2,7 @@ import { getMergedOptionsDeserialize, getMergedOptionsSerialize, markdownToAstPr
 import { ElementApi, TextApi, type Descendant, type SlateEditor, type TElement } from "platejs"
 import remarkGfm from "remark-gfm"
 import { softened } from "../remark"
-import { covered, hiddenLines } from "./covered"
+import { covered, uncovered } from "./covered"
 
 export interface MarkdownNode {
   type: string
@@ -63,12 +63,9 @@ export function readMarkdown(editor: SlateEditor, text: string): MarkdownNode {
   const kept = (node: MarkdownNode): MarkdownNode => {
     const start = node.position?.start.offset ?? 0
     const end = node.position?.end.offset ?? 0
-    const inside = lines.filter(({ at }) => at >= start && at < end)
-    if (!inside.length && !tooDeep(node)) return node
-    if (node.type === "code" || node.type === "html") {
-      let next = 0
-      return { ...node, value: node.value?.replace(hiddenLines, () => inside[next++]?.text ?? "") }
-    }
+    const inside = lines.some(at => at >= start && at < end)
+    if (!inside && !tooDeep(node)) return node
+    if (node.type === "code" || node.type === "html") return { ...node, value: uncovered(node.value ?? "", flat, text, start, end) }
     if (node.type === "list") return { ...node, children: node.children?.map(kept) }
     if (node.type !== "listItem") return asWritten(text, start, end)
     return { ...node, children: [asWritten(text, node.children?.[0]?.position?.start.offset ?? start, end)] }
@@ -85,12 +82,21 @@ const lineBreak = /^<br\s*\/?>$/i
 /** A checklist item without words. Markdown reads its box as words, so that a new item would lose it. */
 const emptyBox = /^\[([ xX])\]$/
 
+/** Stands for the words that are still to come where Markdown would drop an empty item or paragraph. Other apps show nothing for it. */
+const filler = "&#8203;"
+
 const writtenAs = ({ position }: MarkdownNode, source: string, shift: number) => source.slice((position?.start.offset ?? 0) - shift, (position?.end.offset ?? 0) - shift)
 
 function spacesAtEnd(text: string) {
   let from = text.length
   while (from > 0 && text[from - 1] === " ") from--
   return text.slice(from)
+}
+
+/** Returns the spaces after a line that stands for no words. The parser drops them. */
+function spacesAfter({ position }: MarkdownNode, source: string, shift: number): MarkdownNode[] {
+  const value = spacesAtEnd(source.slice(0, endOfLine(source, (position?.start.offset ?? shift) - shift)))
+  return value ? [{ type: "text", value }] : []
 }
 
 /** Prepares one parsed block for the editor without losing any of its text. */
@@ -104,15 +110,13 @@ function shown(node: MarkdownNode, source: string, shift: number): MarkdownNode 
   if (node.type === "html" && lineBreak.test(node.value ?? "")) return { type: "html", value: "<br />" }
   if (node.value !== undefined) return { ...node, value: node.value.replace(/\r\n?/g, "\n") }
   if (!node.children) return node
-  const children = node.children.map(child => shown(child, source, shift))
-    .map(child => child.type === "html" && (node.type === "listItem" || node.type === "blockquote") ? { type: "paragraph", children: [child] } : child)
+  const within = node.type === "listItem" || node.type === "blockquote"
+  const children = node.children.map(child => within && child.type === "paragraph" && writtenAs(child, source, shift).trim() === filler ? { type: "paragraph", children: spacesAfter(child, source, shift) } : shown(child, source, shift))
+    .map(child => child.type === "html" && within ? { type: "paragraph", children: [child] } : child)
   if (node.type === "listItem" && children.length && children[0].type !== "paragraph") children.unshift({ type: "paragraph", children: [] })
   const box = node.type === "listItem" && typeof node.checked !== "boolean" && node.children[0]?.type === "paragraph" ? emptyBox.exec(writtenAs(node.children[0], source, shift).trimEnd()) : null
   if (box) {
-    const end = endOfLine(source, (node.children[0].position?.start.offset ?? shift) - shift)
-    const spaces = spacesAtEnd(source.slice(0, end))
-    const words = spaces ? [{ type: "text", value: spaces }] : []
-    return { ...node, checked: box[1] !== " ", children: [{ type: "paragraph", children: words }, ...children.slice(1)] }
+    return { ...node, checked: box[1] !== " ", children: [{ type: "paragraph", children: spacesAfter(node.children[0], source, shift) }, ...children.slice(1)] }
   }
   if (node.type === "paragraph" || node.type === "heading") {
     const rest = source.slice(to, endOfLine(source, to))
@@ -186,12 +190,11 @@ const definitionsUsed = (node: MarkdownNode, definitions: ReadonlyMap<unknown, M
 ]
 
 /** Turns one parsed block into editor nodes. A block the editor has no form for shows as its own text. */
-function nodesOf(editor: SlateEditor, { node, start, end, follows }: Piece, definitions: ReadonlyMap<unknown, MarkdownNode>, source: string, shift: number): TElement[] {
+function nodesOf(editor: SlateEditor, { node, start, end }: Piece, definitions: ReadonlyMap<unknown, MarkdownNode>, source: string, shift: number): TElement[] {
   const options = getMergedOptionsDeserialize(editor, { remarkPlugins: livePlugins })
   const root = { type: "root", children: [...definitionsUsed(node, definitions), shown(node, source, shift)] }
   const nodes = mdastToSlate(root as never, options) as Descendant[]
   const blocks = nodes.map(each => TextApi.isText(each) ? { type: "p", children: [each] } : each as TElement)
-  if (follows) delete (blocks[0] as Partial<TElement> | undefined)?.listRestartPolite
   const kept = blocks.length ? blocks : [{ type: "p", children: [{ text: source.slice(start - shift, end - shift), rawHtml: true }] }]
   return tidy(editor, kept, false) as TElement[]
 }
@@ -240,7 +243,7 @@ export function readBlocks(editor: SlateEditor, text: string, from: number, to: 
   const shift = named.length
   const at = (node: MarkdownNode) => node.position?.start.offset ?? 0
   const known = new Map(parsed.filter(node => at(node) < shift).reverse().map(node => [node.identifier, node]))
-  return parsed.filter(node => at(node) >= shift).flatMap(piecesOf).map(piece => ({
+  const blocks: Block[] = parsed.filter(node => at(node) >= shift).flatMap(piecesOf).map(piece => ({
     start: from + piece.start - shift,
     end: from + piece.end - shift,
     nodes: nodesOf(editor, piece, known, source, shift),
@@ -248,6 +251,18 @@ export function readBlocks(editor: SlateEditor, text: string, from: number, to: 
     definitions: source.includes("]:") ? definitionsIn(piece.node, source, shift) : "",
     blanks: 0,
   }))
+  blocks.forEach((block, index) => {
+    const number = block.nodes[0]?.listStart
+    if (block.follows && typeof number === "number") block.nodes = [numberedAfter(blocks[index - 1], block.nodes[0], number), ...block.nodes.slice(1)]
+  })
+  return blocks
+}
+
+/** Gives an item its number. The editor counts on by itself, unless something other than an item stands between. */
+export function numberedAfter(before: Block, item: TElement, number: number): TElement {
+  const last = before.nodes.at(-1)
+  const { listRestartPolite, ...rest } = item
+  return { ...rest, listStart: number, ...last?.listStyleType || last?.indent ? undefined : { listRestartPolite: number } } as TElement
 }
 
 /** Reads a whole document. O(n). */
@@ -259,32 +274,67 @@ export function readDocument(editor: SlateEditor, text: string): Block[] {
 
 export const definitionsOf = (blocks: readonly Block[]) => blocks.map(block => block.definitions).join("")
 
-/** Tells whether a node is an empty paragraph, which Markdown has no way to write. */
+/** Tells whether a node is a paragraph without words, which Markdown has no way to write. */
 export function isBlank(node: Descendant) {
   return ElementApi.isElement(node) && node.type === "p" && !node.listStyleType && !node.indent &&
-    node.children.every(child => TextApi.isText(child) && !child.text)
+    node.children.every(child => TextApi.isText(child) && !(child.code ? child.text : child.text.replace(/[ \t\n]+/, "")))
 }
 
 const endSpace = "\uFDD0"
 const cellSpace = "\uFDD1"
 const backslash = "\uFDD2"
 const noWords = "\uFDD3"
+const standIn = "\uFDD5"
+const cellEdge = "\uFDD6"
+const heldMark = "\uFDD7"
+const noMarker = "\uFDD4"
+const markerless = new RegExp(`^([ \\t>]*)[-*+] ${noMarker}(\\d+(?=[.)](?:[\\s\uFDD0]|$)))?`, "gm")
+const startsBlock = /^(?:(?:[-+*]|#{1,6})(?:[\s\uFDD0]|$)|>|`{3}|~{3}|[-*_]{3})/
+const withoutMarker = (found: string, lead: string, number: string | undefined, at: number, text: string) =>
+  `\n${lead}${number ?? ""}${number || startsBlock.test(text.slice(at + found.length, at + found.length + 8)) ? "\\" : ""}`
+
+const holdable = new Set(["blockquote", "code_block", "table"])
+
+/**
+ * Lets the writer place the further paragraphs of a list item, which it only knows how to do for items.
+ * A quote, table or code goes along when what follows it still belongs to the item. O(n).
+ */
+function asItems(nodes: readonly Descendant[], heldAt: (index: number) => string, held: boolean): Descendant[] {
+  let above = 0
+  return nodes.map((node, index) => {
+    const element = node as TElement
+    const indent = typeof element.indent === "number" ? element.indent : 0
+    if (held && above && holdable.has(element.type)) {
+      const next = nodes.slice(index + 1).find(each => !holdable.has((each as TElement).type)) as TElement | undefined
+      const within = typeof next?.indent === "number" ? Math.min(next.indent, above + 1) : 0
+      if (within > 1) return { type: "p", indent: within, listStyleType: "disc", children: [{ text: noMarker + heldAt(index) }] }
+    }
+    if (element.listStyleType) above = indent
+    else if (element.type !== "p" || !indent) { if (element.type === "p") above = 0 }
+    else if (above && indent <= above + 1) return { ...element, listStyleType: "disc", children: [{ text: noMarker }, ...element.children] }
+    return node
+  })
+}
 /** Text that becomes a list or a heading once the spaces after it are written. */
 const almostMarker = /^((?:[ \t>]|[-*+] |\d+[.)] )*)(\d+(?=[.)]\uFDD0)|(?=(?:[-+*]|#{1,6})\uFDD0))/gm
 
 const wordsOf = (nodes: readonly Descendant[]): string => nodes.map(node => TextApi.isText(node) ? node.text : wordsOf(node.children as Descendant[])).join("")
 
 /** Marks spaces at the edges of a text block, which Markdown would otherwise drop, and leaves only paragraphs in table cells. */
-function prepared(editor: SlateEditor, node: Descendant, inCell: boolean): Descendant {
+function prepared(editor: SlateEditor, node: Descendant, inCell: boolean, filled: boolean, inQuote = false): Descendant {
   if (TextApi.isText(node)) return node.code || node.rawHtml ? node : { ...node, text: node.text.replace(/\\(?=.?$)/u, backslash) }
   if (node.type === "code_block") return node
   if (node.type === "img" && node.link) return { type: "p", children: [{ type: "a", url: node.link, children: [{ ...node, link: undefined }] }] }
   if (inCell && !editor.api.isInline(node) && node.type !== "img") node = { type: "p", children: node.children }
   const cell = inCell || node.type === "td" || node.type === "th"
   const children = node.children as Descendant[]
-  if (!children.every(child => TextApi.isText(child) || child.type === "a")) return { ...node, children: children.map(child => prepared(editor, child, cell)) }
-  const texts = children.map(child => TextApi.isText(child) ? prepared(editor, child, cell) : child)
+  if (!children.every(child => TextApi.isText(child) || child.type === "a")) return { ...node, children: children.map(child => prepared(editor, child, cell, filled, inQuote || node.type === "blockquote")) }
+  const texts = children.map(child => TextApi.isText(child) ? prepared(editor, child, cell, filled) : child)
+  if (node.listStyleType === "todo") node = { ...node, checked: !!node.checked }
   if (node.listStyleType === "todo" && !wordsOf(texts).trim()) return { ...node, children: [{ text: noWords + endSpace.repeat(wordsOf(texts).length) }] }
+  if (filled && !cell && node.type === "p" && (inQuote || node.listStyleType || node.indent) && !wordsOf(texts).trim()) return { ...node, children: [{ text: standIn + endSpace.repeat(wordsOf(texts).length) }] }
+  const first = texts[0]
+  if (cell && first && TextApi.isText(first) && !first.code && first.text.trim() && first.text.startsWith(" ")) texts[0] = { ...first, text: cellEdge + first.text.slice(1) }
   const last = texts.at(-1)
   if (!last || !TextApi.isText(last) || last.rawHtml) return { ...node, children: texts }
   const spaces = spacesAtEnd(last.text).length
@@ -312,7 +362,7 @@ export function habitsOf(source: string) {
 }
 
 /** One of the marks above, written as a number because it stood beside emphasis. */
-const encodedMark = /&#xFDD[0-3];/gi
+const encodedMark = /&#xFDD[0-6];/gi
 
 /** One half of a character beside its other half. The writer writes only that half as a number when it stands beside emphasis. */
 const halfWritten = /&#x(D[89AB][0-9A-F]{2});([\udc00-\udfff])|([\ud800-\udbff])&#x(D[C-F][0-9A-F]{2});/gi
@@ -331,13 +381,28 @@ function rulesFor(editor: SlateEditor) {
   return rules
 }
 
+export interface Spelling {
+  /** Whether items and paragraphs without words get something that stands for them. */
+  readonly filled?: boolean
+  /** Whether the items of a list count up. */
+  readonly numbered?: boolean
+  /** Whether a quote, table or code is written inside the item it belongs to. */
+  readonly held?: boolean
+}
+
 /** Writes nodes as Markdown with the habits of the source they came from. O(n) in the nodes. */
-export function writeMarkdown(editor: SlateEditor, nodes: readonly Descendant[], { lines, ...habits }: Habits): string {
-  const value = nodes.filter(node => !isBlank(node)).map(node => prepared(editor, node, false))
-  if (!value.length) return ""
+export function writeMarkdown(editor: SlateEditor, nodes: readonly Descendant[], { lines, ...habits }: Habits, { filled = false, numbered = true, held = true }: Spelling = {}): string {
+  const shown = nodes.filter(node => !isBlank(node))
+  if (!shown.length) return ""
+  const inside: string[] = []
+  const value = asItems(shown.map(node => prepared(editor, node, false, filled)), index => {
+    inside.push(writeMarkdown(editor, [shown[index]], { ...habits, lines: "\n" }, { filled, numbered }))
+    return `${heldMark}${inside.length - 1}`
+  }, held)
   const written = serializeMd(editor, {
-    value, preserveEmptyParagraphs: false, remarkPlugins: livePlugins, remarkStringifyOptions: habits, rules: rulesFor(editor),
-  }).replace(/\n$/, "").replace(encodedMark, mark => String.fromCharCode(parseInt(mark.slice(3, -1), 16))).replaceAll(` ${noWords}`, "").replaceAll(noWords, "").replace(almostMarker, "$1$2\\").replaceAll(endSpace, " ").replaceAll(cellSpace, "&#x20;").replaceAll(backslash, "\\\\")
+    value, preserveEmptyParagraphs: false, remarkPlugins: livePlugins, remarkStringifyOptions: { ...habits, incrementListMarker: numbered }, rules: rulesFor(editor),
+  }).replace(/\n$/, "").replace(encodedMark, mark => String.fromCharCode(parseInt(mark.slice(3, -1), 16))).replaceAll(` ${noWords}`, "").replaceAll(noWords, "").replace(markerless, withoutMarker).replace(almostMarker, "$1$2\\").replaceAll(endSpace, " ").replaceAll(cellSpace, "&#x20;").replaceAll(cellEdge, "&#x20;").replaceAll(standIn, filler).replaceAll(backslash, "\\\\")
     .replace(halfWritten, wholeWritten)
-  return written.replaceAll("\n", lines)
+  const whole = inside.length ? written.replace(/^([ \t>]*)\uFDD7(\d+)$/gm, (_, lead: string, index: string) => inside[Number(index)].replace(/^(?=.)/gm, lead) + "\n") : written
+  return whole.replaceAll("\n", lines)
 }
