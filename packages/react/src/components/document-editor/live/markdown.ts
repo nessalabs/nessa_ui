@@ -17,18 +17,23 @@ export interface Block {
   end: number
   readonly nodes: TElement[]
   readonly definitions: string
+  /** How many blank paragraphs the editor shows before it. The Markdown does not hold them. */
+  blanks: number
 }
 
-/** Leaves footnotes as the text they are written with. */
-function remarkFootnotesAsText(this: { data(): object }) {
-  const data = this.data() as { micromarkExtensions?: object[] }
+interface FromMarkdown { transforms?: unknown[] }
+
+/** Leaves footnotes, and addresses written so they are no link, as text. */
+function remarkAsWritten(this: { data(): object }) {
+  const data = this.data() as { micromarkExtensions?: object[]; fromMarkdownExtensions?: (FromMarkdown | FromMarkdown[])[] }
+  data.fromMarkdownExtensions = data.fromMarkdownExtensions?.flat().map(extension => ({ ...extension, transforms: [] }))
   data.micromarkExtensions = [
     ...data.micromarkExtensions ?? [],
     { disable: { null: ["gfmFootnoteDefinition", "gfmFootnoteCall", "gfmPotentialFootnoteCall"] } },
   ]
 }
 
-const livePlugins = [[remarkGfm, { tablePipeAlign: false }], remarkFootnotesAsText] as never
+const livePlugins = [[remarkGfm, { tablePipeAlign: false }], remarkAsWritten] as never
 
 /** Reads Markdown with the syntax a live document shows. */
 export function readMarkdown(editor: SlateEditor, text: string): MarkdownNode {
@@ -48,8 +53,11 @@ function shown(node: MarkdownNode, source: string, shift: number): MarkdownNode 
   if (node.value !== undefined) return { ...node, value: node.value.replace(/\r\n?/g, "\n") }
   if (!node.children) return node
   const children = node.children.map(child => shown(child, source, shift))
+    .map(child => child.type === "html" && (node.type === "listItem" || node.type === "blockquote") ? { type: "paragraph", children: [child] } : child)
+  if (node.type === "listItem" && children.length && children[0].type !== "paragraph") children.unshift({ type: "paragraph", children: [] })
   if (node.type === "paragraph" || node.type === "heading") {
-    const spaces = /^ +(?=[\r\n]|$)/.exec(source.slice(to, endOfLine(source, to)))
+    const rest = source.slice(to, endOfLine(source, to))
+    const spaces = rest.trim() ? undefined : / +$/.exec(source.slice(from, to) + rest)
     if (spaces && children.length) children.push({ type: "text", value: spaces[0] })
   }
   return { ...node, children }
@@ -62,7 +70,30 @@ function definitionsIn(node: MarkdownNode, source: string, shift: number): strin
   return node.children?.map(child => definitionsIn(child, source, shift)).join("") ?? ""
 }
 
-/** Gives nodes the shape Slate keeps: joined text of equal marks, and text around inline elements. */
+const holders = new Set(["td", "th", "blockquote"])
+
+/** Separates blocks such as images from the text they were written in the middle of. */
+function apart(editor: SlateEditor, element: TElement): TElement[] {
+  const inline = (node: Descendant) => TextApi.isText(node) || editor.api.isInline(node)
+  if (!element.children.some(inline)) return [element]
+  const holds = holders.has(element.type)
+  const parts: TElement[] = []
+  let run: Descendant[] = []
+  const close = () => {
+    if (run.some(node => !TextApi.isText(node) || node.text)) parts.push({ ...holds ? { type: "p" } : element, children: tidy(editor, run, true) } as TElement)
+    run = []
+  }
+  for (const child of element.children as Descendant[]) {
+    if (inline(child)) run.push(child)
+    else { close(); parts.push(child as TElement) }
+  }
+  close()
+  return holds ? [{ ...element, children: parts }] : parts
+}
+
+const listProps = ["indent", "listStyleType", "listStart", "checked"]
+
+/** Gives nodes the shape the editor keeps: joined text of equal marks, text around inline elements, and lists of paragraphs only. */
 function tidy(editor: SlateEditor, nodes: readonly Descendant[], inline: boolean): Descendant[] {
   const result: Descendant[] = []
   for (const node of nodes) {
@@ -75,9 +106,10 @@ function tidy(editor: SlateEditor, nodes: readonly Descendant[], inline: boolean
     }
     const children = node.children as Descendant[]
     const holdsBlocks = children.some(child => ElementApi.isElement(child) && !editor.api.isInline(child))
-    const element = { ...node, children: tidy(editor, children.length ? children : [{ text: "" }], !holdsBlocks) }
+    const props = node.type === "p" ? node : Object.fromEntries(Object.entries(node).filter(([key]) => !listProps.includes(key))) as TElement
+    const element = { ...props, children: tidy(editor, children.length ? children : [{ text: "" }], !holdsBlocks) }
     if (inline && !TextApi.isText(result.at(-1))) result.push({ text: "" })
-    result.push(element)
+    result.push(...holdsBlocks ? apart(editor, element) : [element])
   }
   if (inline && !TextApi.isText(result.at(-1))) result.push({ text: "" })
   return result
@@ -113,6 +145,7 @@ export function readBlocks(editor: SlateEditor, text: string, from: number, to: 
     end: from + (node.position?.end.offset ?? 0) - shift,
     nodes: nodesOf(editor, node, known, source, shift),
     definitions: source.includes("]:") ? definitionsIn(node, source, shift) : "",
+    blanks: 0,
   }))
 }
 
@@ -121,6 +154,13 @@ export function readDocument(editor: SlateEditor, text: string): Block[] {
   const blocks = readBlocks(editor, text, 0, text.length, "")
   const definitions = definitionsOf(blocks)
   return definitions ? readBlocks(editor, text, 0, text.length, definitions) : blocks
+}
+
+/** Names how Markdown is built, without its words. Texts with one shape differ only in how they are written. O(n). */
+export function shapeOf(editor: SlateEditor, text: string, definitions: string): string {
+  const name = ({ type, children, depth, ordered, lang }: MarkdownNode): string =>
+    `${type.replace("Reference", "")}${depth ?? ""}${ordered ?? ""}${lang ?? ""}${children ? `(${children.filter(child => child.type !== "text").map(name).join()})` : ""}`
+  return name({ type: "root", children: readMarkdown(editor, definitions + text).children?.filter(node => node.type !== "definition") })
 }
 
 export const definitionsOf = (blocks: readonly Block[]) => blocks.map(block => block.definitions).join("")
@@ -133,19 +173,25 @@ export function isBlank(node: Descendant) {
 
 const endSpace = "\uFDD0"
 const cellSpace = "\uFDD1"
+const backslash = "\uFDD2"
+/** Text that becomes a list or a heading once the spaces after it are written. */
+const almostMarker = /^((?:[ \t>]|[-*+] |\d+[.)] )*)(\d+(?=[.)]\uFDD0)|(?=(?:[-+*]|#{1,6})\uFDD0))/gm
 
-/** Marks spaces at the edges of a text block, which Markdown would otherwise drop or spell out. */
-function markEdges(node: Descendant, inCell: boolean): Descendant {
-  if (TextApi.isText(node) || node.type === "code_block") return node
+/** Marks spaces at the edges of a text block, which Markdown would otherwise drop, and leaves only paragraphs in table cells. */
+function prepared(editor: SlateEditor, node: Descendant, inCell: boolean): Descendant {
+  if (TextApi.isText(node)) return node.code || node.rawHtml ? node : { ...node, text: node.text.replace(/\\(?=.?$)/u, backslash) }
+  if (node.type === "code_block") return node
+  if (inCell && !editor.api.isInline(node) && node.type !== "img") node = { type: "p", children: node.children }
   const cell = inCell || node.type === "td" || node.type === "th"
   const children = node.children as Descendant[]
-  const last = children.at(-1)
-  if (!children.every(child => TextApi.isText(child) || child.type === "a")) return { ...node, children: children.map(child => markEdges(child, cell)) }
-  if (!last || !TextApi.isText(last) || last.rawHtml) return node
+  if (!children.every(child => TextApi.isText(child) || child.type === "a")) return { ...node, children: children.map(child => prepared(editor, child, cell)) }
+  const texts = children.map(child => TextApi.isText(child) ? prepared(editor, child, cell) : child)
+  const last = texts.at(-1)
+  if (!last || !TextApi.isText(last) || last.rawHtml) return { ...node, children: texts }
   const kept = last.text.replace(/ +$/, "")
   const spaces = last.text.length - kept.length
-  if (!spaces) return node
-  return { ...node, children: [...children.slice(0, -1), { ...last, text: kept }, { text: (cell ? cellSpace : endSpace).repeat(spaces) }] }
+  if (!spaces) return { ...node, children: texts }
+  return { ...node, children: [...texts.slice(0, -1), { ...last, text: kept }, { text: (cell ? cellSpace : endSpace).repeat(spaces) }] }
 }
 
 /** Reads the marker choices of a source, so new text is written the same way. */
@@ -164,10 +210,10 @@ function habits(source: string) {
 
 /** Writes nodes as Markdown in the style of the source they came from. O(n) in the nodes. */
 export function writeMarkdown(editor: SlateEditor, nodes: readonly Descendant[], source: string): string {
-  const value = nodes.filter(node => !isBlank(node)).map(node => markEdges(node, false))
+  const value = nodes.filter(node => !isBlank(node)).map(node => prepared(editor, node, false))
   if (!value.length) return ""
   const written = serializeMd(editor, {
     value, preserveEmptyParagraphs: false, remarkPlugins: livePlugins, remarkStringifyOptions: habits(source),
-  }).replace(/\n$/, "").replaceAll(endSpace, " ").replaceAll(cellSpace, "&#x20;")
+  }).replace(/\n$/, "").replace(almostMarker, "$1$2\\").replaceAll(endSpace, " ").replaceAll(cellSpace, "&#x20;").replaceAll(backslash, "\\\\")
   return source.includes("\r\n") ? written.replaceAll("\n", "\r\n") : written
 }

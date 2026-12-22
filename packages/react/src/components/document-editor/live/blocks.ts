@@ -11,7 +11,7 @@ export interface Reread {
 
 /**
  * Reads again only the blocks that a splice can have changed, and moves the rest.
- * Reading starts one block before the splice, and stops where a block begins that began there before.
+ * Reading starts at the blank line before the block before the splice, and stops at a block that reads as it did.
  * O(b + r) for b blocks and a stretch of r characters, and O(n) once a link definition changes.
  */
 export function reread(editor: SlateEditor, blocks: Block[], text: string, splice: Splice): Reread {
@@ -21,7 +21,8 @@ export function reread(editor: SlateEditor, blocks: Block[], text: string, splic
   if (first < 0) first = blocks.length
   let last = first
   while (last < blocks.length && blocks[last].start <= at + remove) last++
-  const from = Math.max(0, first - 1)
+  let from = Math.max(0, first - 1)
+  while (from > 0 && from < blocks.length && touches(text, blocks[from - 1].end, blocks[from].start)) from--
   const start = from < blocks.length && blocks[from].start < at ? startOfLine(text, blocks[from].start) : 0
   const definitions = definitionsOf(blocks)
 
@@ -29,7 +30,9 @@ export function reread(editor: SlateEditor, blocks: Block[], text: string, splic
     const stop = last + reach - 1
     const anchor = blocks[stop]
     const added = readBlocks(editor, text, start, anchor ? endOfLine(text, anchor.end + moved) : text.length, definitions)
-    const anchored = anchor && added.at(-1)?.start === anchor.start + moved
+    const again = added.at(-1)
+    const anchored = anchor && again && again.start === anchor.start + moved && again.end === anchor.end + moved &&
+      JSON.stringify(again.nodes) === JSON.stringify(anchor.nodes)
     if (anchor && !anchored) continue
     const kept = anchored ? added.slice(0, -1) : added
     const removed = Math.min(stop, blocks.length) - from
@@ -47,4 +50,9 @@ export function reread(editor: SlateEditor, blocks: Block[], text: string, splic
     }
     return { from, removed, added: kept }
   }
+}
+
+/** Tells whether no blank line stands between two blocks. The text before a splice has not moved. */
+function touches(text: string, end: number, start: number) {
+  return !/\n[ \t]*\r?\n|\r[ \t]*\r/.test(text.slice(end, start))
 }

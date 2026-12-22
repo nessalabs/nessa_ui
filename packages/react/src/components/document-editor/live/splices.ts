@@ -68,16 +68,25 @@ export function splicesBetween(before: string, after: string): Splice[] {
   return splices
 }
 
+const indentAt = (text: string, index: number) => /^[ \t]*/.exec(text.slice(text.lastIndexOf("\n", index - 1) + 1))?.[0] ?? ""
+
 /** Moves changes of a rewritten text onto the source it was written from. O(n + d²). */
 export function ontoSource(source: string, rewritten: string, changes: readonly Splice[]): Splice[] {
   if (source === rewritten) return [...changes]
   const partners = alignTexts(rewritten, source).leftToRight
   const place = (index: number) => {
+    if (rewritten[index - 1] === "\n" && index < partners.length && partners[index] >= 0) return partners[index]
     for (let back = index - 1; back >= 0; back--) {
       if (partners[back] >= 0) return partners[back] + 1
       if (back === index - 1 && index < partners.length && partners[index] >= 0) return partners[index]
     }
     return index < partners.length && partners[index] >= 0 ? partners[index] : 0
+  }
+  /** Returns how much deeper the source indents a line, so that a new line goes as deep. */
+  const deeper = (at: number, from: number) => {
+    const own = indentAt(source, from)
+    const other = indentAt(rewritten, at)
+    return own.endsWith(other) ? own.slice(0, own.length - other.length) : ""
   }
   const splices: Splice[] = []
   let done = 0
@@ -95,7 +104,7 @@ export function ontoSource(source: string, rewritten: string, changes: readonly 
     if (insideCharacter(source, to)) to++
     from = Math.max(from, done)
     to = Math.max(to, from)
-    if (to > from || insert) splices.push({ at: from, remove: to - from, insert })
+    if (to > from || insert) splices.push({ at: from, remove: to - from, insert: insert.includes("\n") ? insert.replaceAll("\n", `\n${deeper(at, from)}`) : insert })
     done = to
   }
   return splices

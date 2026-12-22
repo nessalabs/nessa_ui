@@ -3,13 +3,13 @@ import { test } from "node:test"
 import { reread } from "./blocks"
 import { readDocument, writeMarkdown } from "./markdown"
 import { ontoSource, spliced, splicesBetween, type Splice } from "./splices"
-import { chance, headlessEditor, sampleDocuments } from "./testing-editor"
+import { chance, headlessEditor, sampleDocuments, seeds } from "./testing-editor"
 
 const editor = headlessEditor()
 const pieces = ["a", " ", "\n", "\n\n", "# ", "- ", "  - ", "1. ", "> ", "```\n", "~~~\n", "    ", "**", "*", "_", "`", "[x](u)", "[ref]", "[ref]: https://z.z\n", "|", "| - |\n", "---\n", "===\n", "<div>\n", "</div>", "<!--", "-->", "😀", "日本", "\t", "\\", "&amp;", "\r\n"]
 
 test("LIVE-EDIT-002 reading only what a change touched gives the blocks of the whole document", () => {
-  for (let seed = 1; seed <= 400; seed++) {
+  for (let seed = 1; seed <= seeds; seed++) {
     const random = chance(seed)
     let text = random.pick(sampleDocuments)
     const blocks = readDocument(editor, text)
@@ -25,14 +25,14 @@ test("LIVE-EDIT-002 reading only what a change touched gives the blocks of the w
 })
 
 test("LIVE-EDIT-003 the smallest changes turn one text into the other and keep characters whole", () => {
-  for (let seed = 1; seed <= 2_000; seed++) {
+  for (let seed = 1; seed <= seeds * 10; seed++) {
     const random = chance(seed)
     const some = () => Array.from({ length: random.below(14) }, () => random.pick(["a", "b", "😀", "😁", "é", " "])).join("")
     const [before, after] = [some(), some()]
     const splices = splicesBetween(before, after)
     assert.equal(spliced(before, splices), after)
     for (const { at, remove, insert } of splices) {
-      assert.ok(before.slice(at, at + remove).isWellFormed() && insert.isWellFormed(), `${before} to ${after}`)
+      for (const part of [before.slice(at, at + remove), insert]) assert.doesNotThrow(() => encodeURIComponent(part), `${before} to ${after}`)
     }
   }
 })
