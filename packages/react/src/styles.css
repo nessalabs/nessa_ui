@@ -222,6 +222,46 @@
   .nessa-document-table-menu button[data-danger] { color: var(--destructive); }
   .nessa-document-table-menu button:disabled { color: var(--muted-foreground); opacity: .65; }
 
+  .nessa-live-carets { position: absolute; inset: 0; z-index: 1; overflow: clip; overflow-clip-margin: 24px; pointer-events: none; }
+  .nessa-live-carets > div { position: absolute; inset-block-start: 0; left: 0; }
+  .nessa-live-selection { opacity: .28; }
+  .nessa-live-selection > span { position: absolute; inset-block-start: 0; left: 0; border-radius: 3px; background: var(--nessa-live-color); }
+  .nessa-live-caret {
+    position: absolute; inset-block-start: 0; left: -1.5px; inline-size: 3px; border-radius: 99px;
+    background: var(--nessa-live-color); transition: transform 80ms cubic-bezier(.23,1,.32,1);
+  }
+  .nessa-live-caret::before {
+    content: ""; position: absolute; top: -6px; left: -3px; inline-size: 9px; block-size: 9px;
+    border-radius: 50%; background: var(--nessa-live-color);
+  }
+  .nessa-live-name {
+    position: absolute; bottom: calc(100% - 4px); left: -8px; max-inline-size: 140px; padding: 2px 9px; border-radius: 12px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--_nessa-font-size-1); line-height: 16px; font-weight: 600;
+    background: var(--nessa-live-color); color: oklch(0.24 0.03 265);
+    opacity: 0; transform: scale(.4); transform-origin: 9px calc(100% - 3px);
+    transition: opacity 140ms ease, transform 160ms cubic-bezier(.23,1,.32,1);
+  }
+  .nessa-live-caret[data-near-end] > .nessa-live-name { left: auto; right: -8px; transform-origin: calc(100% - 9px) calc(100% - 3px); }
+  .nessa-live-caret[data-talking] > .nessa-live-name { opacity: 1; transform: none; transition-duration: 180ms, 220ms; }
+  @media (prefers-reduced-motion: reduce) {
+    .nessa-live-caret { transition: none; }
+    .nessa-live-name { transform: none; transition: opacity 140ms ease; }
+  }
+  .nessa-document-people {
+    display: inline-flex; align-items: center; min-block-size: 32px; padding: 3px 6px; border: 0; border-radius: 999px; background: transparent;
+    cursor: pointer; transition: background-color 150ms ease, transform 160ms cubic-bezier(.23,1,.32,1);
+  }
+  @media (hover: hover) and (pointer: fine) { .nessa-document-people:hover { background: color-mix(in oklab, var(--foreground) 8%, transparent); } }
+  .nessa-document-people[data-state="open"] { background: color-mix(in oklab, var(--foreground) 8%, transparent); }
+  .nessa-document-people:active { transform: scale(.97); }
+  .nessa-document-people:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+  .nessa-document-people-list { min-inline-size: 220px; max-inline-size: min(320px, calc(100vw - 24px)); max-block-size: min(360px, 60vh); overflow-y: auto; }
+  .nessa-document-people-row { gap: 9px; }
+  .nessa-document-people-row[data-disabled] { opacity: 1; }
+  .nessa-document-people-name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nessa-document-people-note { flex: none; color: var(--muted-foreground); font-size: var(--_nessa-font-size-1); }
+  .nessa-document-people-dot { flex: none; inline-size: 9px; block-size: 9px; border-radius: 50%; }
+
   .nessa-document-review {
     -webkit-font-smoothing: antialiased;
     color: var(--foreground); background: color-mix(in srgb, var(--background) 98.5%, var(--foreground));

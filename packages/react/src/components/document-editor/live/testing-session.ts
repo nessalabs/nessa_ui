@@ -1,4 +1,5 @@
 import * as Y from "yjs"
+import { selectionBytes } from "./live-document"
 import type { DocConnection, DocEnded, DocPerson, DocSession, DocSessionListener } from "./session"
 
 /** Carries one message. It may run it late, out of order or never. */
@@ -114,5 +115,53 @@ export class MemorySession implements DocSession {
   private send(update: Uint8Array) {
     const { connection } = this
     this.room.receive(this, update, () => { if (connection === this.connection) this.unsaved.delete(update) })
+  }
+}
+
+/** Someone else in a room who writes without a screen. */
+export class MemoryWriter {
+  readonly doc = new Y.Doc()
+  private readonly text = this.doc.getText("markdown")
+  private readonly connection: DocConnection
+
+  constructor(readonly session: MemorySession) {
+    this.connection = session.open({
+      have: () => Y.encodeStateVector(this.doc),
+      joined: ({ writer, update }) => {
+        this.doc.clientID = writer
+        Y.applyUpdate(this.doc, update, "room")
+      },
+      changed: update => Y.applyUpdate(this.doc, update, "room"),
+      people: () => {}, access: () => {}, status: () => {}, ended: () => {},
+    })
+    this.doc.on("update", (update: Uint8Array, origin: unknown) => { if (origin !== "room") this.connection.change(update) })
+  }
+
+  get markdown() {
+    return this.text.toString()
+  }
+
+  /** Types after the first place where `words` stand, or at the end, and moves the caret along. */
+  type(words: string, text: string) {
+    const found = this.markdown.indexOf(words)
+    const at = found < 0 ? this.text.length : found + words.length
+    this.text.insert(at, text)
+    this.select(at + text.length)
+  }
+
+  /** Removes the first `words`. */
+  remove(words: string) {
+    const at = this.markdown.indexOf(words)
+    if (at < 0) return
+    this.text.delete(at, words.length)
+    this.select(at)
+  }
+
+  select(from: number, to = from) {
+    this.connection.presence(selectionBytes(this.text, from, to))
+  }
+
+  leave() {
+    this.connection.leave()
   }
 }

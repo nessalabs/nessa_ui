@@ -251,7 +251,7 @@ test("LIVE-EDIT-016 the text leaves the screen when the person may no longer see
     listener.people([person("a")])
     listener.ended(reason)
     assert.equal(editor.api.string([]), ["signed_out", "failed"].includes(reason) ? "Hello world" : "")
-    assert.deepEqual([live.status.phase, live.status.ended, live.status.canWrite, live.status.people.length], ["ended", reason, false, 0])
+    assert.deepEqual([live.status.phase, live.status.ended, live.status.canWrite, live.people.length], ["ended", reason, false, 0])
     type("x")
     pass(1_000)
     listener.changed(new Uint8Array([1]))

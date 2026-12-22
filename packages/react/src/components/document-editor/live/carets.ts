@@ -17,7 +17,8 @@ interface TextBlock {
 
 /** Places carets between the characters of one block and the Markdown that wrote them. */
 export interface CaretMap {
-  toSource(path: readonly number[], offset: number): number | undefined
+  /** Places a caret after the character before it, or before the character after it. */
+  toSource(path: readonly number[], offset: number, side?: "after" | "before"): number | undefined
   toPoint(index: number): Point | undefined
 }
 
@@ -90,11 +91,16 @@ export function caretMap(editor: SlateEditor, nodes: readonly Descendant[], text
   }
 
   return {
-    toSource(path, offset) {
+    toSource(path, offset, side = "after") {
       const key = path.join()
       const block = blocks.find(each => each.leaves.some(leaf => leaf.path.join() === key))
       const index = block && mapped(block).indexOf({ path: [...path], offset })
-      return index === undefined ? undefined : from + placeOf(block!, index)
+      if (!block || index === undefined) return undefined
+      if (side === "before") {
+        const map = mapped(block)
+        for (let next = index; next < map.shownToSource.length; next++) if (map.shownToSource[next] >= 0) return from + map.source.at[map.shownToSource[next]]
+      }
+      return from + placeOf(block, index)
     },
     toPoint(place) {
       const index = place - from

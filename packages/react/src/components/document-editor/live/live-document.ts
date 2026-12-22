@@ -19,7 +19,6 @@ export interface LiveStatus {
   readonly status: DocSessionStatus
   readonly canWrite: boolean
   readonly ended?: DocEnded
-  readonly people: readonly DocPerson[]
 }
 
 /** Where someone else's selection stands in the editor. */
@@ -32,8 +31,8 @@ export interface LiveCaret {
 export interface LiveDocumentOptions {
   readonly editor: SlateEditor
   readonly clock: LiveClock
-  /** Runs after the text, the carets or the status changed. */
-  readonly onChange?: () => void
+  /** The text to show until the document is joined. */
+  readonly markdown?: string
 }
 
 const typed = Symbol("typed")
@@ -47,8 +46,7 @@ export class LiveDocument {
   private readonly editor: SlateEditor
   private readonly clock: LiveClock
   private state = liveStart
-  private people: readonly DocPerson[] = []
-  private snapshot: LiveStatus = { ...liveStart, people: [] }
+  private readonly listeners = new Set<() => void>()
   private connection?: DocConnection
   private doc = new Y.Doc()
   private text = this.doc.getText("markdown")
@@ -61,11 +59,18 @@ export class LiveDocument {
   private stopFrame?: () => void
   private stopPresence?: () => void
 
-  constructor(private readonly options: LiveDocumentOptions) {
-    this.editor = options.editor
-    this.clock = options.clock
-    this.view = new LiveView(options.editor)
-    this.view.reset("")
+  /** Everyone else who is here. A new list each time it changes. */
+  people: readonly DocPerson[] = []
+  /** A new object each time it changes. */
+  status: LiveStatus = { phase: "joining", status: "away", canWrite: false }
+  /** Grows each time the text, the carets, the people or the status changed. */
+  version = 0
+
+  constructor({ editor, clock, markdown = "" }: LiveDocumentOptions) {
+    this.editor = editor
+    this.clock = clock
+    this.view = new LiveView(editor)
+    this.view.reset(markdown)
   }
 
   /** Joins the document. Returns how to leave it. */
@@ -102,8 +107,10 @@ export class LiveDocument {
     }
   }
 
-  get status(): LiveStatus {
-    return this.snapshot
+  /** Runs a listener after every change. Returns how to stop. */
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
   }
 
   /** Returns the text with everything the person typed so far. */
@@ -170,9 +177,10 @@ export class LiveDocument {
 
   private report() {
     const { phase, status, canWrite, ended } = this.state
-    const { people } = this
-    this.snapshot = { phase, status, canWrite, ended, people }
-    this.options.onChange?.()
+    const old = this.status
+    if (old.phase !== phase || old.status !== status || old.canWrite !== canWrite || old.ended !== ended) this.status = { phase, status, canWrite, ended }
+    this.version++
+    for (const listener of this.listeners) listener()
   }
 
   private forget() {
@@ -199,7 +207,7 @@ export class LiveDocument {
     })
     const text = this.text.toString()
     if (text.length !== this.text.length) return this.fail()
-    this.view.reset(text)
+    if (this.view.text !== text || this.view.stale) this.view.reset(text)
   }
 
   /** Takes an update from outside. Anyone may have sent it, so it may not be one. */
@@ -247,7 +255,7 @@ export class LiveDocument {
       this.agree()
     }
     this.tell()
-    this.options.onChange?.()
+    this.report()
   }
 
   private show(updates: readonly Uint8Array[]) {
@@ -280,16 +288,14 @@ export class LiveDocument {
     if (anchor && focus) this.editor.tf.select({ anchor, focus })
     this.typedAt = -Infinity
     this.tell()
-    this.options.onChange?.()
+    this.report()
   }
 
   /** Returns the person's selection as bytes that hold while the text around it changes. */
   private standing(): Uint8Array | null {
     const { selection } = this.editor
     if (!selection || this.state.phase !== "open") return null
-    const [anchor, head] = [selection.anchor, selection.focus].map(point =>
-      Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(this.text, this.view.placeOf(point))))
-    return Uint8Array.of(anchor.length, ...anchor, ...head)
+    return selectionBytes(this.text, this.view.placeOf(selection.anchor), this.view.placeOf(selection.focus))
   }
 
   /** Reads a selection back as places in the text. Someone else may have sent it, so it may not be one. */
@@ -323,6 +329,12 @@ export class LiveDocument {
     this.toldAt = this.clock.now()
     this.connection?.presence(at)
   }
+}
+
+/** Writes a selection as bytes that hold while the text around it changes. */
+export function selectionBytes(text: Y.Text, from: number, to: number): Uint8Array {
+  const [anchor, head] = [from, to].map(place => Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, place)))
+  return Uint8Array.of(anchor.length, ...anchor, ...head)
 }
 
 function splicesOf(delta: Y.YTextEvent["delta"]): Splice[] {

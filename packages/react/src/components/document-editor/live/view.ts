@@ -140,8 +140,8 @@ export class LiveView {
     return true
   }
 
-  /** Returns where in the text a caret stands. */
-  placeOf(point: Point): number {
+  /** Returns where in the text a caret stands: after the character before it, unless told otherwise. */
+  placeOf(point: Point, side?: "after" | "before"): number {
     const starts = this.nodeStarts()
     const [node, ...path] = point.path
     const index = lastIndexWhere(starts, start => start <= node)
@@ -150,7 +150,7 @@ export class LiveView {
     const inside = node - starts[index] - block.blanks
     if (inside < 0) return index ? this.blocks[index - 1].end : 0
     if (inside >= block.nodes.length) return block.end
-    return this.mapOf(block, starts[index] + block.blanks).toSource([inside, ...path], point.offset) ?? block.end
+    return this.mapOf(block, starts[index] + block.blanks).toSource([inside, ...path], point.offset, side) ?? block.end
   }
 
   /** Returns the caret that stands at a place in the text. */
@@ -328,7 +328,7 @@ export class LiveView {
     const shift = kept ? block.start - kept.start : 0
     if (kept && kept.nodes.length === nodes.length && kept.nodes.every((node, index) => node === nodes[index])) {
       return shift ? {
-        toSource: (path, offset) => { const place = kept.map.toSource(path, offset); return place === undefined ? undefined : place + shift },
+        toSource: (path, offset, side) => { const place = kept.map.toSource(path, offset, side); return place === undefined ? undefined : place + shift },
         toPoint: place => kept.map.toPoint(place - shift),
       } : kept.map
     }
