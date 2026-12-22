@@ -24,7 +24,7 @@ sources:
     "packages/react/src/components/document-editor/live/browser-caret.ts",
     "packages/react/src/components/document-editor/live/memory-session.ts",
   ]
-sourceRevision: "bfdfe3c9ff3c33f81cef2c3368b4c62f83af3a40"
+sourceRevision: "984f8d7d3ff398d62ec596575265ae70a09395eb"
 diagramLinks: {}
 ---
 
