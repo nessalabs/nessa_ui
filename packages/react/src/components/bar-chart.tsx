@@ -32,7 +32,7 @@ export interface BarChartProps
    * Units, plurals and grouping are the host's. Defaults to the plain number.
    */
   formatValue?: (value: number, bar: BarChartBar) => string
-  /** The words under the first bar. Defaults to its label. */
+  /** The words under the first bar. Defaults to its label. A lone bar draws only `endLabel`. */
   startLabel?: string
   /** The words under the last bar, such as "Today". Defaults to its label. */
   endLabel?: string
@@ -72,7 +72,7 @@ function BarChart({
   const plotRef = React.useRef<HTMLDivElement>(null)
   const cardRoomRef = React.useRef<HTMLSpanElement>(null)
   const plot = useMeasuredSize(plotRef)
-  const [pointed, setPointed] = React.useState<string | null>(null)
+  const [pointed, setPointed] = React.useState<number | null>(null)
   const [chosen, setChosen] = React.useState<string | null>(null)
   const [rtl, setRtl] = React.useState(false)
   const shares = React.useMemo(() => barShares(bars.map((bar) => bar.value)), [bars])
@@ -82,7 +82,7 @@ function BarChart({
     return index === -1 ? null : index
   }
   const chosenIndex = indexOf(chosen)
-  const shown = indexOf(pointed) ?? chosenIndex
+  const shown = (pointed === null ? null : barAt(pointed, bars.length)) ?? chosenIndex
   const announced = chosenIndex ?? bars.length - 1
   const announcedBar = bars[announced]
   const shownBar = shown === null ? undefined : bars[shown]
@@ -94,14 +94,12 @@ function BarChart({
   }
   const idAt = (index: number | null) =>
     index === null ? null : (bars[index]?.id ?? null)
-  const idUnder = (event: React.MouseEvent<HTMLDivElement>) => {
+  const alongAt = (event: React.MouseEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
     const along = (event.clientX - box.left) / box.width
-    return idAt(
-      barAt(readDirection(event.currentTarget) ? 1 - along : along, bars.length),
-    )
+    return readDirection(event.currentTarget) ? 1 - along : along
   }
-  const point = (event: React.PointerEvent<HTMLDivElement>) => setPointed(idUnder(event))
+  const point = (event: React.PointerEvent<HTMLDivElement>) => setPointed(alongAt(event))
 
   const first = bars[0]
   const last = bars[bars.length - 1]
@@ -134,7 +132,7 @@ function BarChart({
         onClick={(event) => {
           if (bars.length === 0) return
           event.currentTarget.focus({ preventScroll: true })
-          setChosen(idUnder(event))
+          setChosen(idAt(barAt(alongAt(event), bars.length)))
         }}
         onFocus={(event) => {
           if (!event.currentTarget.matches(":focus-visible")) return
@@ -175,7 +173,7 @@ function BarChart({
               {shares[index]! > 0 ? (
                 <span
                   data-slot="bar-chart-bar"
-                  className="min-h-[2px] w-[max(1px,min(24px,100%-2px))] shrink-0 rounded-t-[4px] bg-foreground/46 transition-colors duration-(--nessa-motion-duration-fast) group-data-shown/column:bg-foreground motion-reduce:transition-none forced-colors:border forced-colors:border-solid"
+                  className="min-h-[2px] w-[max(1px,min(24px,100%-2px))] shrink-0 rounded-t-[4px] bg-foreground/46 transition-colors duration-(--nessa-motion-duration-fast) group-data-shown/column:bg-foreground motion-reduce:transition-none forced-colors:border forced-colors:border-solid group-data-shown/column:forced-colors:border-4"
                   style={{ height: `${shares[index]! * 100}%` }}
                 />
               ) : null}

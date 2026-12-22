@@ -26,8 +26,9 @@ export interface FolderTileProps
    * focus, or with `null` when the name stays as it was — on Escape, or when
    * the field is empty or unchanged. The host ends it by clearing `renaming`,
    * at once or after saving; a host that refuses a name leaves `renaming` set
-   * and the field carries on. Leaving the field does not report a name that
-   * Enter already did.
+   * and the field carries on, so another press of Enter asks again; holding
+   * the key does not. Leaving the field does not report a name that Enter
+   * already did.
    */
   onRenameEnd?: (name: string | null) => void
   /** The field's accessible name. Defaults to "Folder name". */
@@ -40,7 +41,8 @@ const tileClassName =
 /**
  * A folder in a grid of things. Pressing it opens it; while `renaming`, the
  * name is a field instead, and focus returns to the tile if the field still
- * has it when the rename ends. The host owns the drag and says so with
+ * has it when the rename ends. A held Enter acts once, so the press that ends a
+ * rename does not go on to open the folder. The host owns the drag and says so with
  * `dropTarget`.
  *
  * Every other property, ref included, lands on the button, so the tile can be
@@ -61,6 +63,7 @@ function FolderTile({
   onRenameEnd,
   renameLabel = "Folder name",
   className,
+  onKeyDown,
   ref: forwardedRef,
   ...props
 }: FolderTileProps) {
@@ -119,6 +122,10 @@ function FolderTile({
         "cursor-pointer select-none outline-none transition-colors duration-(--nessa-motion-duration-fast) hover:bg-foreground/6.5 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-foreground/8 disabled:pointer-events-none disabled:opacity-50 data-drop-target:bg-foreground/6.5 data-drop-target:inset-ring data-drop-target:inset-ring-foreground/30 data-drop-target:forced-colors:outline-1 data-drop-target:forced-colors:outline-solid data-drop-target:forced-colors:-outline-offset-1 motion-reduce:transition-none",
         className,
       )}
+      onKeyDown={(event) => {
+        onKeyDown?.(event)
+        if (event.repeat && event.key === "Enter") event.preventDefault()
+      }}
       {...props}
     >
       {glyph}
@@ -166,7 +173,7 @@ function FolderNameField({
 
   const end = () => {
     const next = draft.trim()
-    onEnd(next !== "" && next !== name ? next : null)
+    onEnd(next !== "" && next !== name.trim() ? next : null)
   }
 
   return (
@@ -187,6 +194,7 @@ function FolderNameField({
         if (event.key !== "Enter" && event.key !== "Escape") return
         event.preventDefault()
         event.stopPropagation()
+        if (event.repeat) return
         entered.current = draft
         if (event.key === "Enter") end()
         else onEnd(null)

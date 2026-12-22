@@ -1,6 +1,6 @@
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect, fn, userEvent, waitFor, within } from "storybook/test"
+import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -100,13 +100,17 @@ export const LongestText: Story = {
 
 function Renamable({
   onName,
+  onOpen,
+  startName = "Trips",
   settle = (next, finish) => finish(next),
 }: {
   onName?: (name: string | null) => void
+  onOpen?: () => void
+  startName?: string
   /** How the host ends a rename; by default at once. */
   settle?: (next: string | null, finish: (name: string | null) => void) => void
 }) {
-  const [name, setName] = React.useState("Trips")
+  const [name, setName] = React.useState(startName)
   const [renaming, setRenaming] = React.useState(false)
   const asked = React.useRef(false)
   return (
@@ -116,6 +120,7 @@ function Renamable({
           name={name}
           count={4}
           renaming={renaming}
+          onClick={onOpen}
           onRenameEnd={(next) => {
             onName?.(next)
             settle(next, (saved) => {
@@ -244,6 +249,34 @@ export const RenameRefusedOrSlow: Story = {
     save()
     await canvas.findByRole("button", { name: "Slow 4" })
     await expect(elsewhere).toHaveFocus()
+  },
+}
+
+const onOpen = fn()
+
+export const HeldEnterAndSpaces: Story = {
+  render: () => <Renamable onName={onName} onOpen={onOpen} startName="Trips " />,
+  parameters: storyDocumentation(
+    "A stored name can end in a space, and Enter can be held. The play test ends an untouched rename, which keeps the name as it was, then holds Enter in the field and on the folder: neither asks again nor opens the folder.",
+  ),
+  play: async ({ canvasElement }) => {
+    onName.mockClear()
+    onOpen.mockClear()
+    const canvas = within(canvasElement)
+    await startRename(canvasElement)
+    await userEvent.keyboard("{Enter}")
+    await expect(onName.mock.calls).toEqual([[null]])
+
+    const field = await startRename(canvasElement)
+    await expect(fireEvent.keyDown(field, { key: "Enter", repeat: true })).toBe(false)
+    await expect(onName.mock.calls).toEqual([[null]])
+    await userEvent.keyboard("Lisbon{Enter}")
+    const tile = canvas.getByRole("button", { name: "Lisbon 4" })
+    await expect(tile).toHaveFocus()
+    await expect(fireEvent.keyDown(tile, { key: "Enter", repeat: true })).toBe(false)
+    await expect(onOpen).not.toHaveBeenCalled()
+    await userEvent.keyboard("{Enter}")
+    await expect(onOpen).toHaveBeenCalledTimes(1)
   },
 }
 
