@@ -1,8 +1,22 @@
+import type { SlateEditor } from "platejs"
+import { wordsIn } from "./syntax"
+
 const deepestLine = 30
 const nestedLine = new RegExp(`^(?:[ \\t]*(?:>|(?:[-+*]|\\d{1,9}[.)])(?=[ \\t]))){${deepestLine},}`)
-const linkOrEmphasis = /[*_~[\]]/g
+const mark = /[*_~[\]<`]/g
+/** Marks whose other end is looked for through all the words that follow. */
+const lookingAhead = /[[<`]/
 /** Pairing marks takes the square of how many there are in one stretch of words. */
 const mostMarks = 500
+/** One mark that looks ahead takes the square of how long its stretch is. */
+const mostAhead = 20_000
+/** So does every stretch that is cut into many small pieces, whatever cuts it. */
+const longestStretch = 50_000
+const cut = /[*_~[\]<`&]|\\(?!\|)/g
+/** Each mark that may end an address is read together with all that follow it, which takes the square of how many there are. */
+const longEnding = /(?:[!"'),.:;<?_~\]]|&[a-z]+;){500,}/gi
+/** Words that begin so are no HTML and no definition only because of what follows, so they may not keep it once that is covered. */
+const opener = /[[<]/
 /** Lines that go on without the mark of their quote or item take the square of how many there are too. So do unfinished definitions. */
 const mostLoose = 1_000
 const unfinished = /^[ \t>]*\[[^\]]*\]:/
@@ -14,10 +28,13 @@ const definition = /^ {0,3}\[[^[\]\\]+\]:[ \t]*[^\s<>()]+(?:[ \t]+"[^"]*")?[ \t]
 const heading = /^ {0,3}#{1,6}[ \t]/
 const ruler = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
 
-/** The marks that hold a line in quotes and lists. */
-const markers = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*/
-/** Lines that are no words: rulers and the ends of code. */
-const ownLine = /^[ \t>]*(?:~{3,}|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$)/
+/** Covers what a pattern finds in some words, keeping every index. */
+const hide = (words: string, pattern: RegExp) => words.replace(pattern, found => hidden.repeat(found.length))
+
+interface Line {
+  index: number
+  at: number
+}
 
 const widthOf = (spaces: string) => spaces.replaceAll("\t", "    ").length
 const indentOf = (line: string) => widthOf(/^[ \t]*/.exec(line)![0])
@@ -78,30 +95,31 @@ class Stretches {
 
 /**
  * Covers what would take too long to read, keeping every index and where each block begins and ends.
- * Lines with too many marks lose only their marks. Returns where each covered line begins. O(n).
+ * What nests or goes on too far is covered whole. Of the rest only words lose their marks, where the parser says that words stand,
+ * so covering can't move a block. Returns where each covered line begins. O(n).
  */
-export function covered(text: string): { flat: string; lines: number[] } {
+export function covered(editor: SlateEditor, text: string): { flat: string; lines: number[] } {
   const parts = text.split(/(\r\n?|\n)/)
   const lines = new Set<number>()
   const stretches = new Stretches()
+  /** What to cover in the words of a line. */
+  const crowded = new Map<number, Set<RegExp>>()
   let at = 0
-  let stretch: { index: number; at: number }[] = []
+  let stretch: Line[] = []
   let marks = 0
-  let run: { index: number; at: number }[] = []
+  let ahead = false
+  let length = 0
+  let run: Line[] = []
   let loose = 0
-  const hide = (index: number, start: number, pattern: RegExp, lead: string) => {
-    const rest = parts[index].slice(lead.length)
-    const flat = rest.replace(pattern, hidden)
-    if (flat === rest) return
-    lines.add(start + lead.length)
-    parts[index] = lead + flat
+  const coverLine = ({ index, at }: Line, from = 0) => {
+    const line = parts[index]
+    if (from === line.length) return
+    lines.add(at + from)
+    parts[index] = line.slice(0, from) + hide(line.slice(from), /[^]/g)
   }
-  const hideMarks = () => {
-    for (const each of stretch) if (!ownLine.test(parts[each.index])) hide(each.index, each.at, linkOrEmphasis, markers.exec(parts[each.index])![0])
-    stretch = []
-  }
+  const crowd = ({ index }: Line, pattern: RegExp) => crowded.set(index, (crowded.get(index) ?? new Set()).add(pattern))
   const endRun = () => {
-    if (loose > mostLoose) for (const each of run) hide(each.index, each.at, /[^]/g, "")
+    if (loose > mostLoose) for (const each of run) coverLine(each)
     run = []
     loose = 0
   }
@@ -112,20 +130,54 @@ export function covered(text: string): { flat: string; lines: number[] } {
     if (stretches.begins(nested ? spaces + hidden : line)) {
       stretch = []
       marks = 0
+      ahead = false
+      length = 0
     }
-    if (line.trim()) run.push({ index, at })
+    const here = { index, at }
+    if (line.trim()) run.push(here)
     else endRun()
     if (stretches.loose) loose++
-    if (nested) hide(index, at, /[^]/g, spaces)
+    if (nested) coverLine(here, spaces.length)
     else {
-      marks += line.match(linkOrEmphasis)?.length ?? 0
-      stretch.push({ index, at })
-      if (marks > mostMarks) hideMarks()
+      if (line.search(longEnding) >= 0) crowd(here, longEnding)
+      marks += line.match(mark)?.length ?? 0
+      ahead ||= lookingAhead.test(line)
+      length += line.length
+      stretch.push(here)
+      if (marks > mostMarks || ahead && length > mostAhead || length > longestStretch) {
+        for (const each of stretch) crowd(each, length > longestStretch ? cut : mark)
+        stretch = []
+      }
     }
     at += line.length + (parts[index + 1]?.length ?? 0)
   }
   endRun()
-  return { flat: parts.join(""), lines: [...lines] }
+  const touched = new Set<number>()
+  if (crowded.size) {
+    const words = wordsIn(editor, parts.join(""))
+    let next = 0
+    at = 0
+    for (let index = 0; index < parts.length; index += 2) {
+      const { length } = parts[index]
+      while (next < words.length && words[next].end <= at) next++
+      for (let each = next; crowded.has(index) && each < words.length && words[each].start < at + length; each++) {
+        const from = Math.max(words[each].start - at, 0)
+        const to = Math.min(words[each].end - at, length)
+        const line = parts[index]
+        const shown = line.slice(from, to)
+        const flat = [...crowded.get(index)!].reduce(hide, shown)
+        if (flat === shown) continue
+        lines.add(at + from)
+        touched.add(words[each].start)
+        parts[index] = line.slice(0, from) + flat + line.slice(to)
+      }
+      at += length + (parts[index + 1]?.length ?? 0)
+    }
+  }
+  const whole = parts.join("")
+  let flat = ""
+  for (const start of touched) flat += whole.slice(flat.length, start) + hide(whole[start], opener)
+  return { flat: flat + whole.slice(flat.length), lines: [...lines] }
 }
 
 /** Puts back what was covered in words that were read from a stretch of the text, such as code. O(n). */

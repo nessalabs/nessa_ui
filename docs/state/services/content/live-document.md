@@ -20,11 +20,12 @@ sources:
     "packages/react/src/components/document-editor/live/carets.ts",
     "packages/react/src/components/document-editor/list-numbers.ts",
     "packages/react/src/components/document-editor/live/covered.ts",
+    "packages/react/src/components/document-editor/live/syntax.ts",
     "packages/react/src/components/document-editor/live/browser-caret.ts",
     "packages/react/src/components/document-editor/live/memory-session.ts",
     "packages/react/src/components/document-editor/copied-text.ts",
   ]
-sourceRevision: "e12c61dd261d3f69d0388cf0d9ea31bccf3419bb"
+sourceRevision: "e1cc8a95e16df4060e0473004c44542e54d9f713"
 diagramLinks: {}
 ---
 
@@ -162,7 +163,7 @@ When two people change the same marks at once, the result can be Markdown that d
 
 - Picture files can't be added or pasted. A picture written as Markdown shows when its address starts with `https:`, or holds the picture itself.
 - Footnotes and link definitions show as the text they are written in. Links that use a definition work.
-- A block shows as the text it is written in when one of its lines nests 30 or more lists or quotes, when it nests deeper than 60 levels, when one paragraph, item or cell row in it holds more than 500 emphasis and link marks, or when more than 1,000 lines in a row go on without the mark of their list or quote. Code is not affected.
+- A block shows as the text it is written in when one of its lines nests 30 or more lists or quotes, when it nests deeper than 60 levels, when one paragraph, item or cell row in it holds more than 500 emphasis, link, code and HTML marks, when it is longer than 20,000 characters and holds a `[`, a `<` or a backtick, when it is longer than 50,000 characters, when 500 punctuation marks follow each other, or when more than 1,000 lines in a row go on without the mark of their list or quote. Code and HTML blocks are not affected. The parser first says where the words stand, with everything that is read inside words turned off, and only those words are covered. So covering never moves a block.
 - An emphasis mark typed straight after a bare address, or emphasis that begins at a backslash inside a word, can show an extra mark. Markdown has no spelling for them that the editor uses.
 - An item that hangs more than one step deeper than the item above it is lifted to one step.
 - A numbered list that goes on below an empty paragraph counts anew.

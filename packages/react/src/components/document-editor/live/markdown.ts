@@ -1,16 +1,8 @@
 import { getMergedOptionsDeserialize, getMergedOptionsSerialize, markdownToAstProcessor, mdastToSlate, serializeMd } from "@platejs/markdown"
 import { ElementApi, TextApi, type Descendant, type SlateEditor, type TElement, type TText } from "platejs"
-import remarkGfm from "remark-gfm"
 import { softened } from "../remark"
 import { covered, uncovered } from "./covered"
-
-export interface MarkdownNode {
-  type: string
-  value?: string
-  children?: MarkdownNode[]
-  position?: { start: { offset?: number }; end: { offset?: number } }
-  [key: string]: unknown
-}
+import { livePlugins, type MarkdownNode } from "./syntax"
 
 /** One top-level Markdown block, or one item of a top-level list: where it is written and what it shows. */
 export interface Block {
@@ -23,21 +15,6 @@ export interface Block {
   /** How many blank paragraphs the editor shows before it. The Markdown does not hold them. */
   blanks: number
 }
-
-interface FromMarkdown { transforms?: unknown[] }
-
-/** Leaves footnotes, and addresses written so they are no link, as text. */
-function remarkAsWritten(this: { data(): object }) {
-  const data = this.data() as { micromarkExtensions?: object[]; fromMarkdownExtensions?: (FromMarkdown | FromMarkdown[])[] }
-  data.fromMarkdownExtensions = data.fromMarkdownExtensions?.flat().map(extension => ({ ...extension, transforms: [] }))
-  data.micromarkExtensions = [
-    ...data.micromarkExtensions ?? [],
-    { disable: { null: ["gfmFootnoteDefinition", "gfmFootnoteCall", "gfmPotentialFootnoteCall"] } },
-  ]
-}
-
-/** The Markdown syntax of a live document. */
-export const livePlugins = [[remarkGfm, { tablePipeAlign: false }], remarkAsWritten] as never
 
 const deepest = 60
 /** Tells whether something is nested deeper than an editor can draw. O(n). */
@@ -58,7 +35,7 @@ function asWritten(text: string, start: number, end: number): MarkdownNode {
 
 /** Reads Markdown with the syntax a live document shows. Anyone may write it, so lines that would take too long to read or draw stay text. O(n). */
 export function readMarkdown(editor: SlateEditor, text: string): MarkdownNode {
-  const { flat, lines } = covered(text)
+  const { flat, lines } = covered(editor, text)
   const tree = markdownToAstProcessor(editor, flat, { remarkPlugins: livePlugins }) as unknown as MarkdownNode
   const kept = (node: MarkdownNode): MarkdownNode => {
     const start = node.position?.start.offset ?? 0

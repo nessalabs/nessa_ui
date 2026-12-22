@@ -1,6 +1,7 @@
 import { TextApi, type Descendant, type Point, type SlateEditor, type TElement } from "platejs"
 import { alignTexts, sourceMapping, type SourceMapping, type SourceNode } from "../source-map"
-import { endOfLine, readMarkdown, startOfLine, type MarkdownNode } from "./markdown"
+import { endOfLine, readMarkdown, startOfLine } from "./markdown"
+import type { MarkdownNode } from "./syntax"
 
 interface Leaf {
   readonly path: number[]
