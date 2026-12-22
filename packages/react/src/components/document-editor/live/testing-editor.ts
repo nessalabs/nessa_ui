@@ -1,0 +1,44 @@
+import { BaseBlockquotePlugin, BaseBoldPlugin, BaseCodePlugin, BaseH1Plugin, BaseH2Plugin, BaseH3Plugin, BaseH4Plugin, BaseH5Plugin, BaseH6Plugin, BaseItalicPlugin, BaseStrikethroughPlugin } from "@platejs/basic-nodes"
+import { BaseCodeBlockPlugin } from "@platejs/code-block"
+import { BaseIndentPlugin } from "@platejs/indent"
+import { BaseLinkPlugin } from "@platejs/link"
+import { BaseListPlugin } from "@platejs/list"
+import { MarkdownPlugin } from "@platejs/markdown"
+import { BaseTablePlugin } from "@platejs/table"
+import { createSlateEditor, createSlatePlugin, type SlateEditor } from "platejs"
+import { documentRemarkPlugins } from "../remark"
+
+/** Creates the document editor without a browser, for tests. */
+export function headlessEditor(): SlateEditor {
+  return createSlateEditor({
+    plugins: [
+      BaseBlockquotePlugin, BaseBoldPlugin, BaseCodePlugin, BaseItalicPlugin, BaseStrikethroughPlugin,
+      BaseH1Plugin, BaseH2Plugin, BaseH3Plugin, BaseH4Plugin, BaseH5Plugin, BaseH6Plugin,
+      BaseCodeBlockPlugin, BaseIndentPlugin, BaseLinkPlugin, BaseListPlugin, BaseTablePlugin,
+      createSlatePlugin({ key: "img", node: { isElement: true, isVoid: true } }),
+      MarkdownPlugin.configure({ options: { remarkPlugins: documentRemarkPlugins } }),
+    ],
+  }) as SlateEditor
+}
+
+/** A small repeatable source of random numbers. */
+export function chance(seed: number) {
+  let state = seed >>> 0
+  const next = () => {
+    state = state + 0x6d2b79f5 >>> 0
+    let mixed = Math.imul(state ^ state >>> 15, 1 | state)
+    mixed = mixed + Math.imul(mixed ^ mixed >>> 7, 61 | mixed) ^ mixed
+    return ((mixed ^ mixed >>> 14) >>> 0) / 4294967296
+  }
+  return { next, below: (limit: number) => Math.floor(next() * limit), pick: <T,>(items: readonly T[]) => items[Math.floor(next() * items.length)] }
+}
+
+export const sampleDocuments = [
+  "# Trip to Lisbon\n\nWe land on *Friday* and stay **three nights**.\n\n- Pack flat shoes\n- Book the tram\n  - Line 28\n- [ ] Ask Maya\n\n> Bring sun cream.\n\nThe end.\n",
+  "Plan\n====\n\n* one\n* two\n\n  loose\n\n1. first\n2. second\n\n| Day | Who |\n| :-- | --: |\n| Fri | Tom |\n| Sat |  |\n\n```js\nconst a = 1\n\nconst b = 2\n```\n\nafter\n",
+  "Emoji 😀👩‍👩‍👧 and 日本語 and العربية.\n\nSoft\nwrapped line  \nhard break.\n\n---\n\n<div class=\"x\">\n**raw**\n</div>\n\n[ref]: https://a.b \"T\"\n\nSee [ref] and [^1] and ![pic](https://a.b/c.png).\n\n[^1]: a note\n",
+  "",
+  "one line",
+  "\n\n  Indented start\n\n\n\nmany blanks\n\n\n",
+  "Windows\r\nlines\r\n\r\n- a\r\n- b\r\n",
+]
