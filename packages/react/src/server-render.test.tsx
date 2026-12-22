@@ -17,6 +17,7 @@ import { AgentBackdrop, AgentCard } from "./components/agent-card";
 import { AgentFigure } from "./components/agent-figure/agent-figure";
 import { AvatarStack } from "./components/avatar-stack";
 import { Badge } from "./components/badge";
+import { BarChart } from "./components/bar-chart";
 import { BloomField } from "./components/bloom-field";
 import { Breadcrumb } from "./components/breadcrumb";
 import { Button } from "./components/button";
@@ -28,6 +29,9 @@ import { Dialog } from "./components/dialog";
 import { EmptyState } from "./components/empty-state";
 import { FilePreviewRoot } from "./components/file-preview/file-preview-root";
 import { FilePreviewImage } from "./components/file-preview/file-preview-image";
+import { FolderTile } from "./components/folder-tile";
+import { PluginTile } from "./components/plugin-tile";
+import { UsageMeter } from "./components/usage-meter";
 import { Favicon } from "./components/favicon";
 import { Input } from "./components/input";
 import { LoadingText } from "./components/loading-text";
@@ -508,3 +512,14 @@ test("public document surfaces stream their content on the server", async () => 
   assert.ok(markup.includes("Streamed review"))
   assert.ok(markup.includes("Review text"))
 })
+
+test("folder, plugin, usage and bar chart render without a browser global", () => {
+  assert.match(server(<FolderTile name="Trips" count={4} />), /Trips/);
+  assert.match(server(<FolderTile name="Trips" renaming />), /value="Trips"/);
+  assert.match(server(<PluginTile icon={null} name="GitHub" installed={false} />), /aria-label="Add GitHub"/);
+  assert.match(server(<UsageMeter label="Published" used={2} limit={3} />), /aria-valuetext="2 of 3"/);
+  assert.match(
+    server(<BarChart aria-label="Opens" bars={[{ id: "a", label: "Today", value: 3 }]} />),
+    /aria-valuetext="Today, 3"/,
+  );
+});

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "usage-meter",
+  "title": "Usage meter",
+  "description": "How much of an allowance is used: a named figure and its limit over a thin meter, or the figure alone when there is no limit. It can open what it counts.",
+  "dependencies": [
+    "lucide-react"
+  ],
+  "registryDependencies": [
+    "nessalabs/nessa_ui/meter",
+    "nessalabs/nessa_ui/nessa-base",
+    "nessalabs/nessa_ui/stat",
+    "nessalabs/nessa_ui/utils"
+  ],
+  "files": [
+    {
+      "path": "packages/react/src/components/usage-meter.tsx",
+      "content": "\"use client\"\n\n/** @responsibility Renders how much of an allowance is used: a named figure, its limit, and a meter when there is a limit. */\n\nimport * as React from \"react\"\nimport { ChevronRight } from \"lucide-react\"\n\nimport { cn } from \"@/lib/utils\"\n\nimport { Meter, type MeterTone } from \"./meter\"\nimport { Stat } from \"./stat\"\n\n/** Properties accepted by the UsageMeter. */\nexport interface UsageMeterProps\n  extends Omit<React.ComponentProps<\"div\">, \"children\"> {\n  /** What is counted: \"Published\", \"Live time\". */\n  label: string\n  /** How much is used, in the same unit as `limit`. */\n  used: number\n  /** How much is allowed, or `null` when there is no limit, which draws no meter. */\n  limit: number | null\n  /** The unit after the figures: \"hours\", \"MB\". Leave it out for a plain count. */\n  unit?: string\n  /** Writes both numbers. Defaults to the plain number; grouping and locale are the host's. */\n  formatValue?: (value: number) => string\n  /** Writes the limit after the figure. Defaults to \"of 50\". */\n  formatLimit?: (limit: string) => string\n  /** The meter's colour. The host decides when usage is worth a warning. */\n  tone?: MeterTone\n  /**\n   * Opens what the figure counts. With it the label is a button marked with a\n   * chevron, and a click anywhere on the meter presses it.\n   */\n  onOpen?: () => void\n}\n\nconst plainValue = (value: number) => String(value)\nconst plainLimit = (limit: string) => `of ${limit}`\n\n/** How much of the limit is gone; a limit of zero is used up from the start. */\nfunction usedShare(used: number, limit: number) {\n  if (limit <= 0) return 1\n  return used / limit\n}\n\n/**\n * How much of an allowance is used: \"2 of 3\" under its name, over a thin\n * meter. Going past the limit fills the meter and keeps the true figure. With\n * no limit, only the figure is drawn. It stretches to its container, so a host\n * sets several side by side in a grid.\n */\nfunction UsageMeter({\n  label,\n  used,\n  limit,\n  unit,\n  formatValue = plainValue,\n  formatLimit = plainLimit,\n  tone,\n  onOpen,\n  className,\n  ...props\n}: UsageMeterProps) {\n  const after = [limit === null ? null : formatLimit(formatValue(limit)), unit]\n    .filter(Boolean)\n    .join(\" \")\n  const figure = formatValue(used)\n  return (\n    <Stat\n      data-slot=\"usage-meter\"\n      className={cn(\"relative isolate gap-1.5 [&_[data-slot=stat-figure]]:whitespace-normal\", className)}\n      caption={\n        onOpen ? (\n          <button\n            type=\"button\"\n            data-slot=\"usage-meter-open\"\n            onClick={onOpen}\n            className=\"inline-flex max-w-full cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 text-start text-inherit outline-none transition-colors duration-(--nessa-motion-duration-fast) after:absolute after:-inset-1.5 after:z-10 after:rounded-md after:content-[''] hover:text-foreground focus-visible:after:outline-2 focus-visible:after:outline-ring motion-reduce:transition-none\"\n          >\n            <span className=\"min-w-0 truncate\">{label}</span>\n            <ChevronRight aria-hidden=\"true\" className=\"size-3 shrink-0 rtl:-scale-x-100\" />\n          </button>\n        ) : (\n          label\n        )\n      }\n      value={figure}\n      of={after === \"\" ? undefined : ` ${after}`}\n      {...props}\n    >\n      {limit === null ? null : (\n        <Meter\n          value={usedShare(used, limit)}\n          label={label}\n          valueText={`${figure} ${after}`}\n          tone={tone}\n          className=\"mt-0.5 h-1\"\n        />\n      )}\n    </Stat>\n  )\n}\n\nexport { UsageMeter }\n",
+      "type": "registry:ui",
+      "target": "components/ui/usage-meter.tsx"
+    }
+  ],
+  "type": "registry:ui"
+}

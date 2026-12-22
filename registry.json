@@ -999,6 +999,93 @@
       ]
     },
     {
+      "name": "usage-meter",
+      "type": "registry:ui",
+      "title": "Usage meter",
+      "description": "How much of an allowance is used: a named figure and its limit over a thin meter, or the figure alone when there is no limit. It can open what it counts.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "nessalabs/nessa_ui/meter",
+        "nessalabs/nessa_ui/nessa-base",
+        "nessalabs/nessa_ui/stat",
+        "nessalabs/nessa_ui/utils"
+      ],
+      "files": [
+        {
+          "path": "packages/react/src/components/usage-meter.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/usage-meter.tsx"
+        }
+      ]
+    },
+    {
+      "name": "folder-tile",
+      "type": "registry:ui",
+      "title": "Folder tile",
+      "description": "A folder as one button with its name and count, a drop highlight the host turns on, and a field in place of the name while it is renamed.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "nessalabs/nessa_ui/compose",
+        "nessalabs/nessa_ui/nessa-base",
+        "nessalabs/nessa_ui/utils"
+      ],
+      "files": [
+        {
+          "path": "packages/react/src/components/folder-tile.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/folder-tile.tsx"
+        }
+      ]
+    },
+    {
+      "name": "plugin-tile",
+      "type": "registry:ui",
+      "title": "Plugin tile",
+      "description": "One plugin in a gallery as a single button: its mark, name and line, with a chevron when it is installed and a plus when it can be added.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "nessalabs/nessa_ui/nessa-base",
+        "nessalabs/nessa_ui/utils"
+      ],
+      "files": [
+        {
+          "path": "packages/react/src/components/plugin-tile.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/plugin-tile.tsx"
+        }
+      ]
+    },
+    {
+      "name": "bar-chart",
+      "type": "registry:ui",
+      "title": "Bar chart",
+      "description": "One series of values as bars on a baseline, such as visits per day. One tab stop walks the bars, and a card shows the label and value of the bar under the pointer or cursor.",
+      "registryDependencies": [
+        "nessalabs/nessa_ui/chart-tooltip",
+        "nessalabs/nessa_ui/nessa-base",
+        "nessalabs/nessa_ui/size-observer",
+        "nessalabs/nessa_ui/utils"
+      ],
+      "files": [
+        {
+          "path": "packages/react/src/components/bar-chart.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/bar-chart.tsx"
+        },
+        {
+          "path": "packages/react/src/components/bar-chart-model.ts",
+          "type": "registry:ui",
+          "target": "components/ui/bar-chart-model.ts"
+        }
+      ]
+    },
+    {
       "name": "status-label",
       "type": "registry:ui",
       "title": "Status label",

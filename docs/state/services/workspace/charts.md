@@ -9,6 +9,8 @@ sources:
   [
     "packages/react/src/lib/chart-geometry.ts",
     "packages/react/src/components/sparkline.tsx",
+    "packages/react/src/components/bar-chart.tsx",
+    "packages/react/src/components/usage-meter.tsx",
     "packages/react/src/components/proportion-bar.tsx",
     "packages/react/src/components/chart-tooltip.tsx",
     "packages/react/src/components/price-chart/index.ts",
@@ -30,12 +32,14 @@ Charts draw data supplied by a host. The library computes layout and interaction
 | ------------------------------- | ---------------------------------------------------------- |
 | PriceChart and StockQuote       | A supplied price series, quote and selected range          |
 | Sparkline                       | Small step or line series, optional markers/reference/area |
+| BarChart                        | One series as bars on a baseline, such as visits per day   |
 | ProportionBar and PieChart      | Parts of a supplied whole                                  |
 | RadarChart                      | Values across named axes                                   |
 | ActivityRings                   | Progress around rings                                      |
 | FlowChart                       | Supplied relationships and their layout                    |
 | ChartTooltip                    | A hover card constrained to a named boundary               |
 | Stat, Delta, Meter, StatusLabel | Compact numerical/status presentation                      |
+| UsageMeter                      | An allowance: a Stat and, when there is a limit, a Meter   |
 
 Chart geometry is framework-free and exported: axis ticks, scales, polylines, best-so-far steps, weights and tooltip placement can also serve host-built charts. The test suite exercises deterministic geometry for these families. None of those tests verifies the correctness of market data, a finance calculation, or the accuracy of a host label.
 
