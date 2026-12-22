@@ -174,9 +174,9 @@ test("LIVE-EDIT-015 words that would take the square of their length to read are
 })
 
 test("LIVE-EDIT-015 covering words keeps where every block begins and ends", () => {
-  const starts = ["", "", "- ", "1. ", "> ", "# ", "  ", "    ", "<div>", "</div>", "<b>", "<!-- ", "<pre>", "<?a ", "``` ", "~~~ ", "- <div>", "> <!-- ", "## ", "- ```js\n  ", "1. ~~~\n   ", "> ```\n> ", "<?", "- <?"]
-  const ends = ["", "", "", "", "</pre>", "-->", "?>", "</b>", "\\"]
-  const rows = ["", "", "```", "~~~", "```js", "-->", "</pre>", "?>", "<div>", "</div>", "<b>", "---", "===", "- a", "word", "a </pre> b", "a --> b", "| - |", "  ```", "> ```"]
+  const starts = ["", "", "- ", "1. ", "> ", "# ", "  ", "    ", "<div>", "</div>", "<b>", "<!-- ", "<pre>", "<?a ", "``` ", "~~~ ", "- <div>", "> <!-- ", "## ", "- ```js\n  ", "1. ~~~\n   ", "> ```\n> ", "<?", "- <?", "<![CDATA["]
+  const ends = ["", "", "", "", "</pre>", "-->", "?>", "]]>", "</b>", "\\"]
+  const rows = ["", "", "```", "~~~", "```js", "-->", "</pre>", "?>", "<div>", "</div>", "<b>", "---", "===", "- a", "word", "a </pre> b", "a --> b", "a ]]> b", "| - |", "  ```", "> ```"]
   const places = (text: string) => (markdownToAstProcessor(editor, text, { remarkPlugins: livePlugins }) as unknown as MarkdownNode).children!.map(node => [node.type, node.position!.start.offset, node.position!.end.offset])
   let hidden = 0
   for (let seed = 1; seed <= seeds; seed++) {
