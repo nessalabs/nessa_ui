@@ -2,7 +2,7 @@
 import * as React from "react"
 import { createRoot } from "react-dom/client"
 
-import { MemoryRoom, MemoryWriter } from "../../packages/react/src/components/document-editor/live/testing-session"
+import { MemoryRoom, MemoryWriter } from "../../packages/react/src/components/document-editor/live/memory-session"
 import { LiveDocumentEditor, type LiveDocumentEditorHandle } from "../../packages/react/src/components/live-document-editor"
 
 const sections = Array.from({ length: 60 }, (_, section) => `## Section ${section + 1}

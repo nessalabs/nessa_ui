@@ -1,7 +1,7 @@
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { DocumentPeople, LiveDocumentEditor, type DocPerson, type LiveDocumentEditorHandle, type LiveStatus } from "@nessalabs/ui"
-import { MemoryRoom, MemoryWriter } from "@/components/document-editor/live/testing-session"
+import { MemoryRoom, MemoryWriter } from "@/components/document-editor/live/memory-session"
 import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test"
 import { storyDocumentation } from "./story-documentation"
 
@@ -124,6 +124,29 @@ export const Undo: Story = {
     await waitFor(() => expect(current.room.markdown).toBe(markdown.replace("to Lisbon", "to Lisbon in May")))
     fireEvent.keyDown(text, { key: "z", code: "KeyZ", keyCode: 90, ctrlKey: true, shiftKey: true })
     await waitFor(() => expect(current.room.markdown).toContain("The end is near."))
+  },
+}
+
+export const MovingAndTyping: Story = {
+  render: () => <LiveWindow others={[maya]} />,
+  parameters: storyDocumentation("A caret the person just moved stays where they put it, whatever others write at that moment."),
+  play: async ({ canvasElement }) => {
+    const { text } = await ready(canvasElement)
+    await caretAfter(text, "The end")
+    const pause = (time: number) => new Promise(resolve => setTimeout(resolve, time))
+    const letters = "abcdefghijklmnop"
+    for (const [round, letter] of [...letters].entries()) {
+      document.getSelection()!.modify("move", "backward", "lineboundary")
+      await pause(110)
+      fireEvent.keyDown(text, { key: "End" })
+      document.getSelection()!.modify("move", "forward", "lineboundary")
+      for (let turn = 0; turn <= round % 4; turn++) {
+        current.writers[0].type("The end", "!")
+        await pause(round * 7 % 23)
+      }
+      await userEvent.keyboard(letter)
+    }
+    await waitFor(() => expect(current.room.markdown).toMatch(new RegExp(`The end!{40}\\.${letters}\n$`)))
   },
 }
 

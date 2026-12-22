@@ -1,6 +1,7 @@
 import type { Point, SlateEditor } from "platejs"
 import * as Y from "yjs"
 import type { DocConnection, DocEnded, DocPerson, DocSession, DocSessionStatus } from "./session"
+import { selectionBytes, selectionPlaces } from "./selection-bytes"
 import { liveStart, liveStep, type LiveEffect, type LiveEvent, type LiveState } from "./live-state"
 import { differing, wholeCharacters, type Splice } from "./splices"
 import { LiveView } from "./view"
@@ -33,6 +34,8 @@ export interface LiveDocumentOptions {
   readonly clock: LiveClock
   /** The text to show until the document is joined. */
   readonly markdown?: string
+  /** Brings the editor's caret up to date with where the person put it. */
+  readonly hearCaret?: () => void
 }
 
 const typed = Symbol("typed")
@@ -45,6 +48,7 @@ export class LiveDocument {
   readonly view: LiveView
   private readonly editor: SlateEditor
   private readonly clock: LiveClock
+  private readonly hearCaret?: () => void
   private state = liveStart
   private readonly listeners = new Set<() => void>()
   private connection?: DocConnection
@@ -67,7 +71,8 @@ export class LiveDocument {
   /** Grows each time the text, the carets, the people or the status changed. */
   version = 0
 
-  constructor({ editor, clock, markdown = "" }: LiveDocumentOptions) {
+  constructor({ editor, clock, markdown = "", hearCaret }: LiveDocumentOptions) {
+    this.hearCaret = hearCaret
     this.editor = editor
     this.clock = clock
     this.view = new LiveView(editor)
@@ -146,7 +151,7 @@ export class LiveDocument {
   /** Lists where the others stand, leaving out those who only read. O(p·b) for p people in blocks of b characters. */
   carets(): LiveCaret[] {
     return this.latest.flatMap(person => {
-      const places = person.at && this.placesOf(person.at)
+      const places = person.at && selectionPlaces(this.text, person.at)
       const anchor = places && this.view.pointAt(places[0])
       const head = places && this.view.pointAt(places[1])
       return anchor && head ? [{ person, anchor, head }] : []
@@ -244,6 +249,7 @@ export class LiveDocument {
 
   /** Writes what the person changed into the shared text. */
   private flush() {
+    this.hearCaret?.()
     if (this.state.phase !== "open" || !this.view.stale) return
     if (!this.state.canWrite) return this.view.restore()
     const before = this.view.text
@@ -289,7 +295,7 @@ export class LiveDocument {
   private replay(change: () => { meta: Map<unknown, unknown> } | null) {
     let at: unknown
     this.showing(() => { at = change()?.meta.get("at") })
-    const places = at instanceof Uint8Array ? this.placesOf(at) : undefined
+    const places = at instanceof Uint8Array ? selectionPlaces(this.text, at) : undefined
     const [anchor, focus] = places?.map(place => this.view.pointAt(place)) ?? []
     if (anchor && focus) this.editor.tf.select({ anchor, focus })
     this.typedAt = -Infinity
@@ -302,19 +308,6 @@ export class LiveDocument {
     const { selection } = this.editor
     if (!selection || this.state.phase !== "open") return null
     return selectionBytes(this.text, this.view.placeOf(selection.anchor), this.view.placeOf(selection.focus))
-  }
-
-  /** Reads a selection back as places in the text. Someone else may have sent it, so it may not be one. */
-  private placesOf(at: Uint8Array): [number, number] | undefined {
-    try {
-      const [length] = at
-      const places = [at.subarray(1, 1 + length), at.subarray(1 + length)].map(bytes =>
-        Y.createAbsolutePositionFromRelativePosition(Y.decodeRelativePosition(bytes), this.doc))
-      const [anchor, head] = places
-      return anchor?.type === this.text && head?.type === this.text ? [anchor.index, head.index] : undefined
-    } catch {
-      return undefined
-    }
   }
 
   /** Tells the others where the person stands, at most ten times a second. */
@@ -335,12 +328,6 @@ export class LiveDocument {
     this.toldAt = this.clock.now()
     this.connection?.presence(at)
   }
-}
-
-/** Writes a selection as bytes that hold while the text around it changes. */
-export function selectionBytes(text: Y.Text, from: number, to: number): Uint8Array {
-  const [anchor, head] = [from, to].map(place => Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, place)))
-  return Uint8Array.of(anchor.length, ...anchor, ...head)
 }
 
 function splicesOf(delta: Y.YTextEvent["delta"]): Splice[] {

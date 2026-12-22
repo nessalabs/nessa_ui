@@ -104,6 +104,7 @@ export function packageDeclarationIssues(pkg: PackageJson): string[] {
   if (pkg.peerDependencies?.react !== ">=19.0.0" || pkg.peerDependencies?.["react-dom"] !== ">=19.0.0") issues.push("react peers")
   const expectedExports: Record<string, unknown> = {
     ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+    "./document-session-memory": { types: "./dist/document-session-memory.d.ts", import: "./dist/document-session-memory.js" },
     ...previewEntries,
     "./styles.css": "./dist/styles.css",
     "./theme.css": "./dist/theme.css",
@@ -236,7 +237,7 @@ export const packageArtifactsCheck = defineCheck({
     if (issues.has("react peers")) {
       findings.push(context.fail("React and React DOM peer floors must remain explicit at >=19.0.0.", { contractId: "PKG-001" }))
     }
-    if (issues.has("exact exports")) findings.push(context.fail("Package exports must exactly map the root, file-preview entries and three CSS contracts to their intended dist artifacts.", { contractId: "PKG-002" }))
+    if (issues.has("exact exports")) findings.push(context.fail("Package exports must exactly map the root, the in-memory document session, file-preview entries and three CSS contracts to their intended dist artifacts.", { contractId: "PKG-002" }))
     if (issues.has("css side effects")) findings.push(context.fail("CSS side effects declaration is missing.", { contractId: "PKG-002" }))
     if (issues.has("prepack build")) findings.push(context.fail("prepack must build a fresh package.", { contractId: "PKG-003" }))
     for (const file of ["dist", "README.md", "LICENSE"]) {

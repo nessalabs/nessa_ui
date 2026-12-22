@@ -22,11 +22,19 @@ const mostBoxes = 200
 const labelRoom = 150
 const talkingFor = 2_000
 
+interface LiveCaretsProps {
+  live: LiveDocument
+  editor: PlateEditor
+  reveal?: Reveal
+  /** Runs each time the text was drawn. */
+  onDrawn: () => void
+}
+
 /**
  * Draws where everyone else stands, over the document text.
  * React draws who there is. Their places are written straight to the elements, since they change with every key.
  */
-export function LiveCarets({ live, editor, reveal }: { live: LiveDocument; editor: PlateEditor; reveal?: Reveal }) {
+export function LiveCarets({ live, editor, reveal, onDrawn }: LiveCaretsProps) {
   const layer = React.useRef<HTMLDivElement>(null)
   const people = React.useSyncExternalStore(live.subscribe, () => live.people, () => live.people)
   const colors = React.useMemo(() => personColors(people), [people])
@@ -34,6 +42,7 @@ export function LiveCarets({ live, editor, reveal }: { live: LiveDocument; edito
   const placer = React.useMemo(() => new CaretPlacer(live, editor), [live, editor])
 
   React.useLayoutEffect(() => layer.current ? placer.follow(layer.current) : undefined, [placer])
+  React.useLayoutEffect(onDrawn, [onDrawn, edits])
   React.useLayoutEffect(() => placer.place(), [placer, people, edits])
   React.useEffect(() => { if (reveal) placer.reveal(reveal.key) }, [placer, reveal])
 

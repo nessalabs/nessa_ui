@@ -34,10 +34,8 @@ export function DocumentPeople({ people, onShowPerson, className, ...props }: Do
         <RandomAvatar seed={person.id} name={person.name} aria-hidden="true" className="size-6" />
         <span className="nessa-document-people-name">{person.name}</span>
         <span className="nessa-document-people-note">{!person.at ? "Reading" : person.kind === "agent" ? "Agent" : null}</span>
-        {person.at && <span className="nessa-document-people-dot" style={{ background: `var(--nessa-chart-series-${colors.get(person.id)})` }} />}
+        {person.at && <span className="nessa-document-people-dot" style={{ "--nessa-live-color": `var(--nessa-chart-series-${colors.get(person.id)})` } as React.CSSProperties} />}
       </DropdownMenuItem>)}
     </DropdownMenuContent>
   </DropdownMenu>
 }
-
-export type { DocPerson }

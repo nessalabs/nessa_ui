@@ -4,6 +4,7 @@ import * as React from "react"
 import { TextApi, type Descendant } from "platejs"
 import type { PlateEditor } from "platejs/react"
 import { DocumentSurface, type DocumentBinding, type DocumentEditorHandle, type DocumentEditorProps } from "./document-editor"
+import { BrowserCaret } from "./document-editor/live/browser-caret"
 import { browserClock } from "./document-editor/live/browser-clock"
 import { LiveCarets, type Reveal } from "./document-editor/live/live-carets"
 import { LiveDocument, type LiveStatus } from "./document-editor/live/live-document"
@@ -29,7 +30,7 @@ export interface LiveDocumentEditorProps extends Omit<DocumentEditorProps, "defa
 
 /** Follows one shared document with whichever editor shows it. */
 class LiveBinding implements DocumentBinding {
-  opened?: { readonly live: LiveDocument; readonly editor: PlateEditor }
+  opened?: { readonly live: LiveDocument; readonly editor: PlateEditor; readonly caret: BrowserCaret }
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly session: DocSession, private readonly first: string | undefined) {}
@@ -40,7 +41,8 @@ class LiveBinding implements DocumentBinding {
   }
 
   open(editor: PlateEditor, onPictureLeftOut: () => void) {
-    const live = new LiveDocument({ editor, clock: browserClock, markdown: this.first })
+    const caret = new BrowserCaret(editor)
+    const live = new LiveDocument({ editor, clock: browserClock, markdown: this.first, hearCaret: () => caret.hear() })
     const history = { undo: () => live.undo(), redo: () => live.redo() }
     Object.assign(editor, history)
     const { insertFragment } = editor.tf
@@ -52,12 +54,14 @@ class LiveBinding implements DocumentBinding {
       }) satisfies typeof insertFragment,
     })
     const stop = live.subscribe(() => this.tell())
-    this.opened = { live, editor }
+    const unwatch = caret.watch()
+    this.opened = { live, editor, caret }
     const leave = live.join(this.session)
     this.tell()
     return () => {
       leave()
       stop()
+      unwatch()
       this.opened = undefined
     }
   }
@@ -72,6 +76,10 @@ class LiveBinding implements DocumentBinding {
 
   composing(composing: boolean) {
     this.opened?.live.composing(composing)
+  }
+
+  redrawing() {
+    this.opened?.caret.hear()
   }
 
   spanOf(start: { path: number[]; offset: number }, end: { path: number[]; offset: number }) {
@@ -132,7 +140,7 @@ export function LiveDocumentEditor({ session, markdown, onPeople, onStatus, read
   }), [binding])
 
   return <DocumentSurface {...props} ref={surface} defaultMarkdown={first} binding={binding} readOnly={readOnly || !status.canWrite}
-    overlay={opened && <LiveCarets live={opened.live} editor={opened.editor} reveal={reveal} />} />
+    overlay={opened && <LiveCarets live={opened.live} editor={opened.editor} reveal={reveal} onDrawn={opened.caret.drew} />} />
 }
 
 export type { LiveStatus }

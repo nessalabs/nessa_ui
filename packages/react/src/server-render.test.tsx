@@ -26,6 +26,7 @@ import { ChartTooltip } from "./components/chart-tooltip";
 import { Checkbox } from "./components/checkbox";
 import { CheckboxList } from "./components/checkbox-list";
 import { Dialog } from "./components/dialog";
+import { DocumentPeople } from "./components/document-people";
 import { EmptyState } from "./components/empty-state";
 import { FilePreviewRoot } from "./components/file-preview/file-preview-root";
 import { FilePreviewImage } from "./components/file-preview/file-preview-image";
@@ -511,6 +512,14 @@ test("public document surfaces stream their content on the server", async () => 
   assert.ok(markup.includes("Streamed document"))
   assert.ok(markup.includes("Streamed review"))
   assert.ok(markup.includes("Review text"))
+})
+
+test("a live document shows its first text on the server and joins nothing there", async () => {
+  const { LiveDocumentEditor } = await import("./components/live-document-editor")
+  const session = { open: () => { throw new Error("joined on the server") } }
+  assert.match(renderToStaticMarkup(<LiveDocumentEditor session={session} markdown="# Trip" />), /Trip/)
+  assert.equal(renderToStaticMarkup(<DocumentPeople people={[]} />), "")
+  assert.match(renderToStaticMarkup(<DocumentPeople people={[{ key: "1", id: "maya", name: "Maya", kind: "person" }]} />), /Maya is here/)
 })
 
 test("folder, plugin, usage and bar chart render without a browser global", () => {

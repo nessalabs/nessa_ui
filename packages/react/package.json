@@ -15,6 +15,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./document-session-memory": {
+      "types": "./dist/document-session-memory.d.ts",
+      "import": "./dist/document-session-memory.js"
+    },
     "./file-preview": {
       "types": "./dist/file-preview.d.ts",
       "import": "./dist/file-preview.js"

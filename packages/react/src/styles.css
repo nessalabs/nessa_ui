@@ -260,7 +260,7 @@
   .nessa-document-people-row[data-disabled] { opacity: 1; }
   .nessa-document-people-name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nessa-document-people-note { flex: none; color: var(--muted-foreground); font-size: var(--_nessa-font-size-1); }
-  .nessa-document-people-dot { flex: none; inline-size: 9px; block-size: 9px; border-radius: 50%; }
+  .nessa-document-people-dot { flex: none; inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--nessa-live-color); }
 
   .nessa-document-review {
     -webkit-font-smoothing: antialiased;

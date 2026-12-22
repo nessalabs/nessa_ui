@@ -4744,7 +4744,7 @@
             "block-size": "0",
             "pointer-events": "none"
           },
-          ".nessa-document-content:has(.nessa-document-table-menu) ~ .nessa-document-dock": {
+          ".nessa-document-editor[data-table-menu] > .nessa-document-dock": {
             "opacity": "0",
             "pointer-events": "none"
           },

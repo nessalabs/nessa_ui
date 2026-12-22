@@ -4,7 +4,7 @@ import * as Y from "yjs"
 import { LiveDocument, type LiveClock } from "./live-document"
 import type { DocConnection, DocPerson, DocSessionListener } from "./session"
 import { chance, headlessEditor, randomEdit, sampleDocuments, seeds } from "./testing-editor"
-import { MemoryRoom } from "./testing-session"
+import { MemoryRoom } from "./memory-session"
 
 /** Time that stands still until a test moves it. */
 function handClock() {

@@ -281,8 +281,24 @@ export interface DocumentBinding {
   /** Tells that the text or the selection changed. */
   changed(): void
   composing(composing: boolean): void
+  /** Runs just before the text is drawn again. */
+  redrawing(): void
   spanOf(start: DocumentPoint, end: DocumentPoint): SourceSpan | undefined
   rangeOf(span: SourceSpan): { anchor: DocumentPoint; focus: DocumentPoint } | undefined
+}
+
+/** Says when what it holds is about to be drawn again, while the page still shows the old. */
+class BeforeRedraw extends React.Component<{ run?: () => void; children: React.ReactNode }> {
+  getSnapshotBeforeUpdate() {
+    this.props.run?.()
+    return null
+  }
+
+  componentDidUpdate() {}
+
+  render() {
+    return this.props.children
+  }
 }
 
 interface DocumentSurfaceProps extends DocumentEditorProps {
@@ -526,9 +542,9 @@ export function DocumentSurface({
         if (!editor.selection) editor.tf.select(editor.api.end([]))
         editor.tf.withNewBatch(() => editor.tf.insertFragment(fragment))
       }}>
-      <PlateContent className="nessa-document-content" aria-label={label} placeholder={placeholder}
+      <BeforeRedraw run={binding && (() => binding.redrawing())}><PlateContent className="nessa-document-content" aria-label={label} placeholder={placeholder}
         {...binding && readOnly ? { role: "textbox", "aria-readonly": true, "aria-multiline": true } : undefined}
-        onFocus={() => { if (!readOnly) revealToolbar() }} />
+        onFocus={() => { if (!readOnly) revealToolbar() }} /></BeforeRedraw>
       {overlay}
       <div role="status" className={pasteNotice ? "mx-auto max-w-fit rounded-md bg-muted px-3 py-2 nessa-text-2" : "sr-only"}>{pasteNotice}</div>
       {!readOnly && <div className="nessa-document-dock">

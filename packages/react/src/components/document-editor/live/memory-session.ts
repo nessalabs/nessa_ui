@@ -1,5 +1,5 @@
 import * as Y from "yjs"
-import { selectionBytes } from "./live-document"
+import { selectionBytes } from "./selection-bytes"
 import type { DocConnection, DocEnded, DocPerson, DocSession, DocSessionListener } from "./session"
 
 /** Carries one message. It may run it late, out of order or never. */
