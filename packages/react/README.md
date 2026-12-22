@@ -152,6 +152,24 @@ application accepts an external file revision. Replacing the document starts a
 new undo history. Store the Markdown wherever the application keeps its files.
 The React package loads the editor runtime on first render. The editor ref becomes available after it mounts. Custom column widths are session state.
 
+`LiveDocumentEditor` lets several people and agents write in one document. Give
+it a `session` that carries Yjs updates and carets as bytes; the editor merges
+text, draws everyone's caret and keeps each person's undo to themselves. Pass
+what `onPeople` reports to `DocumentPeople` to show who is there. While you have
+no server, `@nessalabs/ui/document-session-memory` keeps a shared document in
+memory and lets tests delay, reorder and cut its messages:
+
+```tsx
+import { DocumentPeople, LiveDocumentEditor } from "@nessalabs/ui"
+import { MemoryRoom } from "@nessalabs/ui/document-session-memory"
+
+const room = new MemoryRoom("# Trip", deliver => setTimeout(deliver, 40))
+const session = room.session({ key: "window-1", id: "maya", name: "Maya", kind: "person" })
+
+<LiveDocumentEditor session={session} onPeople={setPeople} />
+<DocumentPeople people={people} />
+```
+
 `DocumentReview` adds a resizable comment panel and optional share and agent
 actions. The application supplies comments and handles the callbacks. Import
 `@nessalabs/ui/styles.css` with the rest of the design system.

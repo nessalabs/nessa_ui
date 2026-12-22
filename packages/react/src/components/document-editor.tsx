@@ -23,31 +23,23 @@ import { Dialog } from "./dialog"
 import { Input } from "./input"
 import { cn } from "@/lib/utils"
 import { MermaidDiagram } from "./mermaid-diagram"
+import { copiedText, copyCleanly } from "./document-editor/copied-text"
 import { DocumentTableActions, documentTablePlugins, type DocumentTableAction } from "./document-editor/table"
 import { DocumentToolButton } from "./document-editor/tool-button"
+import { safeImageSource } from "./document-editor/image-source"
 import { MAX_SPREADSHEET_CELLS, spreadsheetFragment } from "./document-editor/clipboard"
+import { countItems, countsOneItem } from "./document-editor/list-numbers"
 import { documentRemarkPlugins } from "./document-editor/remark"
 import { shownToSource, sourceMapping, sourceToShown, type SourceMapping, type SourceNode, type SourceSpan } from "./document-editor/source-map"
 
 /** Returns a fresh editable insertion block. */
 const emptyParagraph = () => ({ type: "p", children: [{ text: "" }] })
 
-/** Returns an embeddable raster image or ordinary relative/HTTP URL. */
-function safeImageSource(value: unknown) {
-  if (typeof value !== "string") return undefined
-  if (/^data:image\/(?:png|jpeg|gif|webp|avif|bmp);base64,[a-z\d+/=]+$/i.test(value)) return value
-  try {
-    const url = new URL(value, "https://nessa.invalid/")
-    return url.protocol === "https:" || url.protocol === "http:" ? value : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /** Displays a block image and its edit-only removal control. */
 function DocumentImage(props: PlateElementProps) {
   const readOnly = useEditorReadOnly()
-  const source = safeImageSource(props.element.url)
+  const { shared } = React.useContext(DocumentSlots)
+  const source = safeImageSource(props.element.url, shared)
   const caption = props.element.caption
   const alt = Array.isArray(caption) && typeof caption[0]?.text === "string" ? caption[0].text : ""
   return (
@@ -120,7 +112,10 @@ function DocumentCheckbox({ element }: Pick<PlateElementProps, "element">) {
   </span>
 }
 
-type DocumentBlockSlots = Pick<DocumentEditorProps, "afterTitle" | "renderCodeBlock">
+interface DocumentBlockSlots extends Pick<DocumentEditorProps, "afterTitle" | "renderCodeBlock"> {
+  /** Others write this document, so its images load over encrypted connections only. */
+  shared?: boolean
+}
 const DocumentSlots = React.createContext<DocumentBlockSlots>({})
 
 /** Renders the title and optional application metadata outside the editable heading. */
@@ -201,6 +196,7 @@ function DocumentCode(props: PlateElementProps) {
 }
 
 const documentList = ListPlugin.configure({
+  options: { getSiblingListOptions: countsOneItem },
   inputRules: [BulletedListRules.markdown(), OrderedListRules.markdown(), TaskListRules.markdown()],
   handlers: {
     onKeyDown: ({ editor, event }) => {
@@ -219,16 +215,19 @@ const documentList = ListPlugin.configure({
     },
   },
   render: { belowNodes: ({ element }) => element.listStyleType ? props => <DocumentList {...props} /> : undefined },
-})
+}).overrideEditor(countItems)
 
-const plugins = [
+/** Lists what the editor can show, for one Markdown syntax. */
+export const pluginsWith = (remarkPlugins: typeof documentRemarkPlugins) => [
   CodeBlockPlugin.withComponent(DocumentCode), CodeLinePlugin,
   ParagraphPlugin.withComponent(DocumentParagraph), IndentPlugin, documentList, LinkPlugin.withComponent(DocumentLink),
   H1Plugin.withComponent(DocumentTitle), H2Plugin, H3Plugin, H4Plugin, H5Plugin, H6Plugin, BlockquotePlugin, BoldPlugin, ItalicPlugin, StrikethroughPlugin, CodePlugin.withComponent(DocumentInlineCode),
   createPlatePlugin({ key: "img", node: { isElement: true, isVoid: true, component: DocumentImage } }),
-  toPlatePlugin(MarkdownPlugin).configure({ options: { remarkPlugins: documentRemarkPlugins } }),
+  toPlatePlugin(MarkdownPlugin).configure({ options: { remarkPlugins } }),
   ...documentTablePlugins,
+  createPlatePlugin({ key: "copied-text" }).overrideEditor(copyCleanly),
 ]
+const plugins = pluginsWith(documentRemarkPlugins)
 
 export interface DocumentEditorHandle {
   /** Returns the current document as Markdown. */
@@ -267,24 +266,75 @@ export interface DocumentEditorProps {
   ref?: React.Ref<DocumentEditorHandle>
 }
 
+type DocumentPoint = { path: number[]; offset: number }
+
+export interface DocumentBindingListener {
+  pictureLeftOut(): void
+  markdownChanged(): void
+}
+
+/** A document that is kept somewhere else and shown by this editor. */
+export interface DocumentBinding {
+  /** The Markdown syntax it is written in. */
+  readonly remarkPlugins: typeof documentRemarkPlugins
+  /** Reads what is shown until it is opened. */
+  read(editor: PlateEditor, markdown: string): PlateEditor["children"]
+  /** Follows an editor until the returned function is called. It also takes over undo. */
+  open(editor: PlateEditor, listener: DocumentBindingListener): () => void
+  /** The latest text, also once it is closed. */
+  readonly markdown: string
+  /** Tells that the text or the selection changed. */
+  changed(): void
+  /** Runs just before the text is drawn again. */
+  redrawing(): void
+  spanOf(start: DocumentPoint, end: DocumentPoint): SourceSpan | undefined
+  rangeOf(span: SourceSpan): { anchor: DocumentPoint; focus: DocumentPoint } | undefined
+}
+
+/** Says when what it holds is about to be drawn again, while the page still shows the old. */
+class BeforeRedraw extends React.Component<{ run?: () => void; children: React.ReactNode }> {
+  getSnapshotBeforeUpdate() {
+    this.props.run?.()
+    return null
+  }
+
+  componentDidUpdate() {}
+
+  render() {
+    return this.props.children
+  }
+}
+
+interface DocumentSurfaceProps extends DocumentEditorProps {
+  binding?: DocumentBinding
+  /** Drawn over the text. */
+  overlay?: React.ReactNode
+}
+
 /** Edits Markdown with Plate and exposes document content independently of product persistence. */
-export function DocumentEditor({
-  defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, toolbarEnd, onOpenLink, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
-}: DocumentEditorProps) {
+export function DocumentEditor(props: DocumentEditorProps) {
+  return <DocumentSurface {...props} />
+}
+
+/** The editing surface that ordinary and live documents share. */
+export function DocumentSurface({
+  binding, overlay, defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, toolbarEnd, onOpenLink, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
+}: DocumentSurfaceProps) {
   const [initialMarkdown, setInitialMarkdown] = React.useState(defaultMarkdown)
   const [revision, setRevision] = React.useState(0)
   const editor = usePlateEditor({
-    plugins,
+    plugins: binding ? pluginsWith(binding.remarkPlugins) : plugins,
     value: editor => {
-      const value = deserializeMd(editor, initialMarkdown)
+      const value = binding ? binding.read(editor, initialMarkdown) : deserializeMd(editor, initialMarkdown)
       return value.length ? value : [emptyParagraph()]
     },
   }, [revision])
-  const loaded = React.useMemo(() => ({ markdown: initialMarkdown, serialized: serializeMd(editor) }), [editor, initialMarkdown])
+  const loaded = React.useMemo(() => ({ markdown: initialMarkdown, serialized: binding ? "" : serializeMd(editor) }), [binding, editor, initialMarkdown])
   const sourceMap = React.useRef<{ value: PlateEditor["children"]; map?: SourceMapping }>(undefined)
   const [pasteNotice, setPasteNotice] = React.useState("")
+  const leavePictureOut = React.useCallback(() => setPasteNotice("Pictures can't be added here yet."), [])
   const [panel, setPanel] = React.useState<"text" | "table">()
-  const [link, setLink] = React.useState<{ url: string; editing: boolean; selection: PlateEditor["selection"] }>()
+  const [link, setLink] = React.useState<{ url: string; editing: boolean }>()
   const [rows, setRows] = React.useState(3)
   const [columns, setColumns] = React.useState(3)
   const [customSize, setCustomSize] = React.useState(false)
@@ -301,8 +351,8 @@ export function DocumentEditor({
     if (markdownTimer.current === undefined) return
     clearTimeout(markdownTimer.current)
     markdownTimer.current = undefined
-    markdownCallback.current?.(currentMarkdown(editor, loaded))
-  }, [editor, loaded])
+    markdownCallback.current?.(binding ? binding.markdown : currentMarkdown(editor, loaded))
+  }, [binding, editor, loaded])
 
   /** Maps the shown text to the loaded Markdown, or answers undefined once the document has changed. */
   function mapping() {
@@ -317,10 +367,16 @@ export function DocumentEditor({
     clearTimeout(markdownTimer.current)
     markdownTimer.current = setTimeout(flushMarkdown, 250)
   }
+  React.useEffect(() => binding?.open(editor, {
+    pictureLeftOut: leavePictureOut,
+    markdownChanged: () => { if (markdownCallback.current) markdownTimer.current ??= setTimeout(flushMarkdown, 250) },
+  }), [binding, editor, flushMarkdown, leavePictureOut])
   const instance = React.useId()
+  const shared = !!binding
+  const slots = React.useMemo(() => ({ afterTitle, renderCodeBlock, shared }), [afterTitle, renderCodeBlock, shared])
 
   React.useImperativeHandle(ref, () => ({
-    getMarkdown: () => currentMarkdown(editor, loaded),
+    getMarkdown: () => binding ? binding.markdown : currentMarkdown(editor, loaded),
     replaceMarkdown: markdown => {
       setLink(undefined)
       setPanel(undefined)
@@ -331,10 +387,14 @@ export function DocumentEditor({
       setInitialMarkdown(markdown)
       setRevision(current => current + 1)
     },
-    getSelectedText: () => editor.selection && !editor.api.isCollapsed() ? editor.api.string(editor.selection) : "",
+    getSelectedText: () => editor.selection && !editor.api.isCollapsed() ? copiedText(editor.api.string(editor.selection)) : "",
     focus: () => editor.tf.focus(),
     getSelectionSource: () => {
       const selection = editor.selection
+      if (binding) {
+        const [start, end] = selection && !editor.api.isCollapsed() ? editor.api.edges(selection) : []
+        return start && end && binding.spanOf(start, end)
+      }
       const map = selection && !editor.api.isCollapsed() ? mapping() : undefined
       if (!selection || !map) return undefined
       const [start, end] = editor.api.edges(selection)
@@ -343,6 +403,10 @@ export function DocumentEditor({
       return from === undefined || to === undefined ? undefined : shownToSource(loaded.markdown, map.source, map.shownToSource, from, to)
     },
     getSourceDomRange: span => {
+      if (binding) {
+        const range = binding.rangeOf(span)
+        try { return range && editor.api.toDOMRange(range) } catch { return undefined }
+      }
       const map = mapping()
       const shown = map && sourceToShown(loaded.markdown, map.source, map.sourceToShown, span)
       const anchor = shown && map.pointAt(shown.start, false)
@@ -350,7 +414,7 @@ export function DocumentEditor({
       if (!anchor || !focus) return undefined
       try { return editor.api.toDOMRange({ anchor, focus }) } catch { return undefined }
     },
-  }), [editor, loaded])
+  }), [binding, editor, loaded])
   React.useEffect(() => () => {
     for (const reader of imageReaders.current) reader.abort()
     flushMarkdown()
@@ -370,6 +434,7 @@ export function DocumentEditor({
   async function insertImages(input: FileList | File[]) {
     const images = Array.from(input).filter(file => /^image\/(?:png|jpeg|gif|webp|avif|bmp)$/.test(file.type))
     if (!images.length) return
+    if (binding) return leavePictureOut()
     const controller = new AbortController()
     imageReaders.current.add(controller)
     const selection = editor.selection
@@ -417,14 +482,19 @@ export function DocumentEditor({
     editor.tf.focus()
   }
 
+  /** Returns the link that the selection touches. */
+  const chosenLink = (): NodeEntry | undefined => editor.selection ? editor.api.nodes({ at: editor.selection, match: { type: "a" } }).next().value : undefined
   /** Opens the link dialog with the URL of a link intersecting the current selection. */
   function openLink() {
-    const match: NodeEntry | undefined = editor.selection
-      ? editor.api.nodes({ at: editor.selection, match: { type: "a" } }).next().value
-      : undefined
-    const node = match?.[0]
-    const url = node && "url" in node && typeof node.url === "string" ? node.url : ""
-    setLink({ url, editing: !!match, selection: match ? editor.api.range(match[1]) ?? editor.selection : editor.selection })
+    const node = chosenLink()?.[0]
+    setLink({ url: node && "url" in node && typeof node.url === "string" ? node.url : "", editing: !!node })
+  }
+  /** Links what is selected now, since someone else may have moved it while the dialog was open. */
+  function saveLink(url: string) {
+    const chosen = chosenLink()
+    editor.tf.select((chosen && editor.api.range(chosen[1])) ?? editor.selection ?? editor.api.end([]))
+    upsertLink(editor, { url })
+    setLink(undefined)
   }
 
   /** Formats the current caret or selection without moving focus into the toolbar. */
@@ -434,7 +504,7 @@ export function DocumentEditor({
     setPanel(undefined)
   }
 
-  return <DocumentSlots.Provider value={{ afterTitle, renderCodeBlock }}><DocumentTableActions.Provider value={getTableActions}><Plate editor={editor} readOnly={readOnly} onValueChange={onMarkdownChange ? queueMarkdownChange : undefined}>
+  return <DocumentSlots.Provider value={slots}><DocumentTableActions.Provider value={getTableActions}><Plate editor={editor} readOnly={readOnly} onChange={binding && (() => binding.changed())} onValueChange={onMarkdownChange && !binding ? queueMarkdownChange : undefined}>
     <section className={cn("nessa-document-editor", className)}
       onClickCapture={event => {
         const href = editorLink(event.target)
@@ -450,6 +520,12 @@ export function DocumentEditor({
       onPointerMove={event => {
         if (!readOnly && event.currentTarget.getBoundingClientRect().bottom - event.clientY < 90) revealToolbar()
       }}
+      onDropCapture={binding && (event => {
+        if (!event.dataTransfer.files.length) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (!readOnly) void insertImages(event.dataTransfer.files)
+      })}
       onPasteCapture={event => {
         if (readOnly) return
         setPasteNotice("")
@@ -475,8 +551,10 @@ export function DocumentEditor({
         if (!editor.selection) editor.tf.select(editor.api.end([]))
         editor.tf.withNewBatch(() => editor.tf.insertFragment(fragment))
       }}>
-      <PlateContent className="nessa-document-content" aria-label={label} placeholder={placeholder}
-        onFocus={() => { if (!readOnly) revealToolbar() }} />
+      <BeforeRedraw run={binding && (() => binding.redrawing())}><PlateContent className="nessa-document-content" aria-label={label} placeholder={placeholder}
+        {...binding && readOnly ? { role: "textbox", "aria-readonly": true, "aria-multiline": true } : undefined}
+        onFocus={() => { if (!readOnly) revealToolbar() }} /></BeforeRedraw>
+      {overlay}
       <div role="status" className={pasteNotice ? "mx-auto max-w-fit rounded-md bg-muted px-3 py-2 nessa-text-2" : "sr-only"}>{pasteNotice}</div>
       {!readOnly && <div className="nessa-document-dock">
         <div className="nessa-document-toolbar" role="group" aria-label="Document formatting"
@@ -493,7 +571,7 @@ export function DocumentEditor({
           <DocumentToolButton label="Bulleted list" onClick={() => apply(() => toggleList(editor, { listStyleType: "disc" }))}><List /></DocumentToolButton>
           <DocumentToolButton label="Checklist" onClick={() => apply(() => toggleList(editor, { listStyleType: "todo" }))}><ListChecks /></DocumentToolButton>
           <DocumentToolButton label="Table" aria-expanded={panel === "table"} onClick={() => setPanel(panel === "table" ? undefined : "table")}><Table2 /></DocumentToolButton>
-          <DocumentToolButton label="Image" onClick={() => files.current?.click()}><ImagePlus /></DocumentToolButton>
+          {!binding && <DocumentToolButton label="Image" onClick={() => files.current?.click()}><ImagePlus /></DocumentToolButton>}
           {toolbarEnd ? <><span className="nessa-document-tool-gap" aria-hidden="true" />{toolbarEnd}</> : null}
           <input hidden ref={files} type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp"
             onChange={event => { void insertImages(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = "" }} />
@@ -533,10 +611,7 @@ export function DocumentEditor({
           try {
             const url = new URL(link.url)
             if (url.protocol !== "https:" && url.protocol !== "http:") return
-            if (link.selection) editor.tf.select(link.selection)
-            else editor.tf.select(editor.api.end([]))
-            upsertLink(editor, { url: url.href })
-            setLink(undefined)
+            saveLink(url.href)
           } catch { urlField.current?.reportValidity() }
         }}>
           <label htmlFor={instance + "-url"}>URL</label>

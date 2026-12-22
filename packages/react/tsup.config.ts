@@ -22,6 +22,7 @@ export default defineConfig([
     dts: true,
     entry: {
       index: "src/index.ts",
+      "document-session-memory": "src/components/document-editor/live/memory-session.ts",
       "file-preview": "src/components/file-preview/file-preview-root.tsx",
       ...Object.fromEntries(
         ["audio", "csv", "image", "json", "markdown", "pdf", "text", "video"].map(kind => [

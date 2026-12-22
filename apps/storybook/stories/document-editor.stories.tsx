@@ -129,6 +129,36 @@ export const MarkdownUpdates: Story = {
   },
 }
 
+/** What a live document writes when a mark closes between a colon and a letter. */
+const written = "**Note:**&#8203;text\n\nBefore **you go:**&#8203;read\n"
+
+export const CopyingForOtherApps: Story = {
+  parameters: storyDocumentation("A live document may write a space without width beside a mark. Copied text does not carry it to other apps, and the Markdown keeps it."),
+  render: function CopyingExample() {
+    const ref = React.useRef<DocumentEditorHandle>(null)
+    const [snapshot, setSnapshot] = React.useState("")
+    return <>
+      <DocumentEditor ref={ref} defaultMarkdown={written} onMarkdownChange={() => {}} />
+      <Button type="button" onClick={() => setSnapshot(ref.current?.getMarkdown() ?? "")}>Read Markdown</Button>
+      <output aria-label="Markdown">{snapshot}</output>
+    </>
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const editor = await canvas.findByRole("textbox", { name: "Document text" })
+    await userEvent.click(editor)
+    await userEvent.keyboard("{Control>}a{/Control}")
+    await waitFor(() => expect(String(document.getSelection())).toContain("read"))
+    const clipboardData = new DataTransfer()
+    await React.act(async () => { editor.dispatchEvent(new ClipboardEvent("copy", { clipboardData, bubbles: true, cancelable: true })) })
+    await expect(clipboardData.getData("text/plain")).toMatch(/^Note:text\s+Before you go:read\s*$/)
+    await expect(clipboardData.getData("text/html")).toContain("read")
+    await expect(clipboardData.getData("text/html")).not.toContain("\u200B")
+    await userEvent.click(canvas.getByRole("button", { name: "Read Markdown" }))
+    await expect(canvas.getByLabelText("Markdown").textContent).toMatch(/^\*\*Note:\*\*(\u200B|&#x200[bB];|&#8203;)text/)
+  },
+}
+
 const unusual = "Intro 😀 with __bold words__, *soft* text and \\*stars\\* &amp; more,\nwrapped by the agent.\n\n* one\n+ two\n\n```js\nconst value = 1\n```\n"
 
 /** Shows the Markdown the handle reads, the source bytes of the selection, and the text a source range shows. */

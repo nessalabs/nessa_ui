@@ -4263,6 +4263,11 @@
           "target": "components/ui/document-editor.tsx"
         },
         {
+          "path": "packages/react/src/components/document-editor/copied-text.ts",
+          "type": "registry:ui",
+          "target": "components/ui/document-editor/copied-text.ts"
+        },
+        {
           "path": "packages/react/src/components/document-editor/table.tsx",
           "type": "registry:ui",
           "target": "components/ui/document-editor/table.tsx"
@@ -4281,6 +4286,16 @@
           "path": "packages/react/src/components/document-editor/remark.ts",
           "type": "registry:ui",
           "target": "components/ui/document-editor/remark.ts"
+        },
+        {
+          "path": "packages/react/src/components/document-editor/list-numbers.ts",
+          "type": "registry:ui",
+          "target": "components/ui/document-editor/list-numbers.ts"
+        },
+        {
+          "path": "packages/react/src/components/document-editor/image-source.ts",
+          "type": "registry:ui",
+          "target": "components/ui/document-editor/image-source.ts"
         },
         {
           "path": "packages/react/src/components/document-editor/tool-button.tsx",
@@ -4744,7 +4759,7 @@
             "block-size": "0",
             "pointer-events": "none"
           },
-          ".nessa-document-content:has(.nessa-document-table-menu) ~ .nessa-document-dock": {
+          ".nessa-document-editor[data-table-menu] > .nessa-document-dock": {
             "opacity": "0",
             "pointer-events": "none"
           },

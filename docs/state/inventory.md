@@ -136,6 +136,8 @@ These are reusable library APIs, not evidence that a single application wires ev
 | `components/chart-tooltip`                 | [charts](services/workspace/charts.md)       | [Declaration](../../packages/react/src/components/chart-tooltip.tsx)                 |
 | `components/proportion-bar`                | [charts](services/workspace/charts.md)       | [Declaration](../../packages/react/src/components/proportion-bar.tsx)                |
 | `components/file-preview`                  | [preview](services/content/previews.md)      | [Declaration](../../packages/react/src/components/file-preview/index.ts)             |
+| `components/live-document-editor`         | [live document](services/content/live-document.md) | [Declaration](../../packages/react/src/components/live-document-editor.tsx)          |
+| `components/document-people`              | [live document](services/content/live-document.md) | [Declaration](../../packages/react/src/components/document-people.tsx)               |
 | `components/window-deck`                   | [windows](services/workspace/windows.md)     | [Declaration](../../packages/react/src/components/window-deck/index.ts)              |
 | `lib/portal-container`                     | [layers](services/interface/layers.md)       | [Declaration](../../packages/react/src/lib/portal-container.tsx)                     |
 | `provider/nessa-color-mode`                | [theme](services/interface/theme.md)         | [Declaration](../../packages/react/src/provider/nessa-color-mode.ts)                 |
