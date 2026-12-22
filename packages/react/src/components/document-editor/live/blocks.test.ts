@@ -174,14 +174,14 @@ test("LIVE-EDIT-015 words that would take the square of their length to read are
 })
 
 test("LIVE-EDIT-015 covering words keeps where every block begins and ends", () => {
-  const starts = ["", "", "- ", "1. ", "> ", "# ", "  ", "    ", "<div>", "</div>", "<b>", "<!-- ", "<pre>", "<?a ", "``` ", "~~~ ", "- <div>", "> <!-- ", "## "]
+  const starts = ["", "", "- ", "1. ", "> ", "# ", "  ", "    ", "<div>", "</div>", "<b>", "<!-- ", "<pre>", "<?a ", "``` ", "~~~ ", "- <div>", "> <!-- ", "## ", "- ```js\n  ", "1. ~~~\n   ", "> ```\n> ", "<?", "- <?"]
   const ends = ["", "", "", "", "</pre>", "-->", "?>", "</b>", "\\"]
-  const rows = ["", "", "```", "~~~", "```js", "-->", "</pre>", "?>", "<div>", "</div>", "<b>", "---", "===", "- a", "word", "a </pre> b", "a --> b", "| - |"]
+  const rows = ["", "", "```", "~~~", "```js", "-->", "</pre>", "?>", "<div>", "</div>", "<b>", "---", "===", "- a", "word", "a </pre> b", "a --> b", "| - |", "  ```", "> ```"]
   const places = (text: string) => (markdownToAstProcessor(editor, text, { remarkPlugins: livePlugins }) as unknown as MarkdownNode).children!.map(node => [node.type, node.position!.start.offset, node.position!.end.offset])
   let hidden = 0
   for (let seed = 1; seed <= seeds; seed++) {
     const random = chance(seed)
-    const words = random.next() < 0.3 ? random.pick(["a\\\\b & ", "word "]).repeat(random.pick([2_000, 13_000])) : random.pick(["`a` <b> ", "`a ", "a <!-- ", "a <b ", "[a "]).repeat(130)
+    const words = random.next() < 0.1 ? random.pick(["a\\\\b & ", "word "]).repeat(random.pick([2_000, 13_000])) : random.pick(["`a` <b> ", "`a ", "a <!-- ", "a <b ", "[a ", "????", ".<!,"]).repeat(130)
     const text = Array.from({ length: 14 }, () => random.next() < 0.5 ? random.pick(rows) : random.pick(starts) + words + random.pick(ends)).join("\n")
     const { flat, lines } = covered(text)
     hidden += lines.length

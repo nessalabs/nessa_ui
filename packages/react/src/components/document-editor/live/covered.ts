@@ -1,7 +1,8 @@
 const deepestLine = 30
 const nestedLine = new RegExp(`^(?:[ \\t]*(?:>|(?:[-+*]|\\d{1,9}[.)])(?=[ \\t]))){${deepestLine},}`)
 /** What ends a block of HTML in the middle of a line stays. */
-const mark = /[*_~[\]`]|<(?!\/(?:pre|script|style|textarea)>)/gi
+const tag = "<(?!\\/(?:pre|script|style|textarea)>)"
+const mark = new RegExp(`[*_~[\\]\`]|${tag}`, "gi")
 /** Marks whose other end is looked for through all the words that follow. */
 const lookingAhead = /[[<`]/
 /** Pairing marks takes the square of how many there are in one stretch of words. */
@@ -12,7 +13,7 @@ const mostAhead = 20_000
 const longestStretch = 50_000
 const cut = new RegExp(`${mark.source}|[\\\\&]`, "gi")
 /** Each mark that may end an address is read together with all that follow it, which takes the square of how many there are. */
-const longEnding = /(?:[!"'),.:;<?_~\]]|&[a-z]+;){500,}/gi
+const longEnding = new RegExp(`(?:[!"'),.:;_~\\]]|\\?(?!>)|${tag}|&[a-z]+;){500,}`, "gi")
 /** Lines that go on without the mark of their quote or item take the square of how many there are too. So do unfinished definitions. */
 const mostLoose = 1_000
 const unfinished = /^[ \t>]*\[[^\]]*\]:/
@@ -26,11 +27,19 @@ const ruler = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
 
 /** The marks that hold a line in quotes and lists. */
 const markers = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*/
-/** They, and the mark that begins HTML. In the middle of a stretch a number is a word, and HTML can't begin after it. */
-const htmlInItem = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*<(?=[!?/a-z])/i
-const htmlInLine = /^[ \t>]*<(?=[!?/a-z])/i
+const quoted = /^[ \t>]*$/
 /** Lines that are no words: rulers and the ends of code. */
-const ownLine = /^[ \t>]*(?:~{3,}|`{3,}[^`]*$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$)/
+const ownLine = /^(?:~{3,}|`{3,}[^`]*$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$)/
+const html = /^<(?:!\[CDATA\[|!--|!(?=[a-z])|\?|\/?(?=[a-z]))/i
+
+/** The start of a line that says what block it is. In the middle of a stretch a number is a word, and no block begins after it. */
+function blockStart(line: string, begins: boolean) {
+  const lead = markers.exec(line)![0]
+  const rest = line.slice(lead.length)
+  if (ownLine.test(line.replace(/^[ \t>]*/, "")) || begins && ownLine.test(rest)) return line
+  if (!begins && !quoted.test(lead)) return lead
+  return lead + (html.exec(rest)?.[0] ?? "")
+}
 
 const widthOf = (spaces: string) => spaces.replaceAll("\t", "    ").length
 const indentOf = (line: string) => widthOf(/^[ \t]*/.exec(line)![0])
@@ -113,11 +122,7 @@ export function covered(text: string): { flat: string; lines: number[] } {
   }
   const hideMarks = () => {
     const pattern = length > longestStretch ? cut : mark
-    for (const { index, at, begins } of stretch) {
-      const line = parts[index]
-      const lead = (begins ? htmlInItem : htmlInLine).exec(line) ?? markers.exec(line)!
-      if (!ownLine.test(line)) hide(index, at, pattern, lead[0])
-    }
+    for (const { index, at, begins } of stretch) hide(index, at, pattern, blockStart(parts[index], begins))
     stretch = []
   }
   const endRun = () => {
@@ -141,7 +146,7 @@ export function covered(text: string): { flat: string; lines: number[] } {
     if (stretches.loose) loose++
     if (nested) hide(index, at, /[^]/g, spaces)
     else {
-      hide(index, at, longEnding, ownLine.test(line) ? line : "")
+      hide(index, at, longEnding, blockStart(line, begins))
       marks += line.match(mark)?.length ?? 0
       ahead ||= lookingAhead.test(line)
       length += line.length
