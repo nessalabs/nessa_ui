@@ -16,6 +16,7 @@ sources:
     "packages/react/src/components/document-editor/live/rewrite.ts",
     "packages/react/src/components/document-editor/live/blocks.ts",
     "packages/react/src/components/document-editor/live/markdown.ts",
+    "packages/react/src/components/document-editor/live/waiting.ts",
     "packages/react/src/components/document-editor/live/splices.ts",
     "packages/react/src/components/document-editor/live/carets.ts",
     "packages/react/src/components/document-editor/list-numbers.ts",
@@ -83,19 +84,39 @@ flowchart LR
   Between -->|differs| Whole["Write the whole group anew"]
   Whole -->|reads the same| Done
   Whole -->|differs| Filled["Try all three again, with something that stands for missing words"]
-  Filled --> Done
+  Filled -->|reads the same| Done
+  Filled -->|differs| Closest["Write the closest: every letter, and none that nobody typed"]
+  Closest --> Waits["The screen waits around the caret"]
 ```
 
-Nearly every key is done after the first way. A block written anew loses what the editor does not show, such as the title of a link or `&nbsp;` as a spelling. When Markdown can't say what the person sees at all, the way that comes closest is written, and the editor shows that.
+Nearly every key is done after the first way. A block written anew loses what the editor does not show, such as the title of a link or `&nbsp;` as a spelling.
+
+## What waits on the screen
+
+A person passes through things that Markdown can't say yet. Enter twice in an item with others under it makes an empty paragraph between them, and Markdown has no such thing until the paragraph holds a word. The editor never draws because of the person's own key in the place they are typing. It writes the closest Markdown, with every letter, and leaves the screen as the person made it.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Written
+  Written --> Written: A key that Markdown can say
+  Written --> Waiting: A key that it can't say yet
+  Waiting --> Waiting: More keys, or others write beside it
+  Waiting --> Written: A key that makes it something Markdown can say
+  Waiting --> Written: The caret leaves, someone else writes in it, undo, or no right to write. The screen now shows what the text reads as
+```
+
+For example, Maya presses Enter twice after "a" while Tom fixes a word three lines down. Her empty paragraph stays, and so does her caret. She types "x": the text now has a paragraph "x", and Tom sees it. Had Tom written in the item right under her caret instead, the empty paragraph would have gone.
+
+While something waits, others see the closest Markdown. It can lack a mark or an indent that Markdown can't hold, never a letter.
 
 Markdown has no spelling for some things that a person has only just started:
 
 - A checklist item without words is written as `- [ ]`. Other apps show those brackets until something is typed.
 - An item just hung under another one, and an empty paragraph in a quote or an item, are written with `&#8203;`, a space without width. It goes away with the first word. Other apps show nothing for it.
-- A space at the end of bold, italic or struck text, at the start of a paragraph, or beside a link in a table cell is written as `&#x20;`. At the end of a mark it becomes a plain space with the next word.
+- A space at the end of bold, italic or struck text, at the start of a paragraph, or beside a link in a table cell is written as `&#x20;`. At the end of a mark it becomes a plain space with the next word. After a line break the first space is written the same way.
 - A line break is written as `\` at the end of the line. In a heading and a table cell, and at the edge of a link or a mark, it is written as `<br />`.
 - Words typed at the edge of a bare address stand beside the link, not in it. When Markdown would read the address and the words as one, the address is written as `[https://x.y](https://x.y)`.
-- An empty paragraph anywhere else is not written. Only the person who made it sees it, until it holds a word.
+- An empty paragraph anywhere else is not written. Only the person who made it sees it, until it holds a word. Between an item and what hangs under it, it goes away when the caret leaves.
 
 A new item in a numbered list gets the next number. The numbers of the other items stay as they are written, even when two are then the same, because a list counts by itself and someone else may be typing in those lines.
 
@@ -103,7 +124,7 @@ When the content can't be read, or a new editor opens the same session, the edit
 
 ## Rules and their checks
 
-Every rule is a test in `packages/react/src/components/document-editor/live`, except LIVE-EDIT-019, which needs a browser and is the story MovingAndTyping. LIVE-EDIT-001 visits every state the pure transition function can reach. The rules that say "whatever" run random documents and edits; `LIVE_EDIT_SEEDS` sets how many.
+Every rule is a test in `packages/react/src/components/document-editor/live`, except LIVE-EDIT-019, which needs a browser and is the story MovingAndTyping. LIVE-EDIT-001 and LIVE-EDIT-020 visit every state their pure transition functions can reach. The rules that say "whatever" run random documents and edits; `LIVE_EDIT_SEEDS` sets how many.
 
 | Rule          | What holds                                                                                             |
 | ------------- | ------------------------------------------------------------------------------------------------------ |
@@ -126,6 +147,7 @@ Every rule is a test in `packages/react/src/components/document-editor/live`, ex
 | LIVE-EDIT-017 | Leaving hands over what was just typed, once. The host hears of a text only when it is a new one.       |
 | LIVE-EDIT-018 | Eight people have eight colors that stay theirs, and one with several windows is listed once.          |
 | LIVE-EDIT-019 | A caret the person just moved stays where they put it, whatever is drawn at that moment.              |
+| LIVE-EDIT-020 | The person's own keys never move their caret or change what they made. What Markdown can't say waits.  |
 
 When two people change the same marks at once, the result can be Markdown that does not close, such as `**bold`. It is shown as those letters. No text is dropped to repair it.
 

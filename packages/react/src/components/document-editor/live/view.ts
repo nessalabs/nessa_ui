@@ -1,15 +1,17 @@
 import { TextApi, type Descendant, type Point, type SlateEditor, type TElement } from "platejs"
 import { reread, touches } from "./blocks"
 import { amongLetters, caretMap, type CaretMap } from "./carets"
-import { definitionsOf, habitsOf, isBlank, readDocument, spanning, writeMarkdown, type Block } from "./markdown"
+import { definitionsOf, habitsOf, isBlank, readAs, readDocument, spanning, writeMarkdown, type Block } from "./markdown"
 import { keyOf, mergeNodes } from "./merge-nodes"
-import { freed, hung, rewrite } from "./rewrite"
+import { distance, freed, hung, rewrite, shapesOf } from "./rewrite"
 import { differing, movedAcross, spliced, type Splice } from "./splices"
+import { screenStep } from "./waiting"
 
 const blankParagraph = (): TElement => ({ type: "p", children: [{ text: "" }] })
 /**
  * Keeps an editor and one Markdown text showing the same thing.
  * Every top-level node belongs to the block that wrote it, or is a blank paragraph the Markdown does not hold.
+ * One stretch around the caret may wait: it shows what the person is making until Markdown can say it.
  */
 export class LiveView {
   text = ""
@@ -50,32 +52,76 @@ export class LiveView {
 
     const grown = children.length - held.length
     const starts = blocks.length ? this.nodeStarts() : [0]
+    const waitsAt = this.waitsAt
+    if (waitsAt >= 0) {
+      change.from = Math.min(change.from, starts[waitsAt])
+      change.to = Math.max(change.to, starts[waitsAt] + blocks[waitsAt].nodes.length)
+    }
     let [first, last] = this.group(starts, change.from, change.to, grown !== 0)
     const firstShown = children.slice(starts[first], (last < blocks.length ? starts[last] : held.length) + grown).find(node => !isBlank(node)) as TElement | undefined
     if (first > 0 && Number(firstShown?.indent) > 1 && blocks[first - 1].nodes[0].listStyleType) first--
     const nodeEnd = last < blocks.length ? starts[last] : held.length
-    const before = held.slice(starts[first], nodeEnd)
+    const before = first < last
+      ? blocks.slice(first, last).flatMap((block, index) => block.waiting ? readAs(block).flatMap(({ nodes }) => nodes) : held.slice(starts[first + index], first + index + 1 < blocks.length ? starts[first + index + 1] : held.length))
+      : held.slice(starts[first], nodeEnd)
     const after = hung(freed(children.slice(starts[first], nodeEnd + grown), before))
     const offset = first < last ? blocks[first].start : 0
     const source = first < last ? this.text.slice(offset, blocks[last - 1].end) : ""
     const style = this.text.slice(Math.max(0, offset - 2_000), offset) + "\n" + source + "\n" + this.text.slice(0, 2_000)
-    const splices = first < last
+    const { splices: found, says } = first < last
       ? rewrite(editor, { source, style, before, after, definitions: definitionsOf(blocks), ...this.apart(first, last, change, starts, after, grown) })
-        .map(splice => ({ ...splice, at: splice.at + offset }))
       : this.added(after, style)
+    const splices = found.map(splice => ({ ...splice, at: splice.at + offset }))
     const next = spliced(this.text, splices)
     const covering = differing(this.text, next)
+    const more = this.readWaiting(waitsAt)
     if (!covering) {
-      this.settle(first, last, starts[first], children.slice(starts[first], nodeEnd + grown))
+      this.settle(first, last + more, starts[first], children.slice(starts[first], nodeEnd + grown), says)
       return []
     }
     this.text = next
     const old = blocks.length
     const read = reread(editor, blocks, next, covering)
     const from = Math.min(first, read.from)
-    const to = Math.max(last, read.from + read.removed)
-    this.settle(from, to + blocks.length - old, starts[from], children.slice(starts[from], (to < old ? starts[to] : held.length) + grown))
+    const to = Math.max(last + more, read.from + read.removed)
+    this.settle(from, to + blocks.length - old, starts[from], children.slice(starts[from], (to < old ? starts[to - more] : held.length) + grown), says)
     return splices
+  }
+
+  /** Tells whether a stretch waits that the caret is no longer in. */
+  get left() {
+    return this.waitsAt >= 0 && !this.caretIn(this.nodeStarts()[this.waitsAt], this.blocks[this.waitsAt].nodes.length)
+  }
+
+  /** Shows what the text reads as where the screen waited, once the caret left or the person stopped. Tells whether it did. */
+  settled(stopped = false): boolean {
+    const { waitsAt, blocks } = this
+    if (waitsAt < 0 || this.stale) return false
+    const [, draw] = screenStep("waiting", stopped ? { type: "stopped" } : { type: "moved", inside: !this.left })
+    if (!draw) return false
+    const at = this.nodeStarts()[waitsAt]
+    const { nodes } = blocks[waitsAt]
+    const more = this.readWaiting(waitsAt)
+    this.drawAnew(at, nodes, blocks.slice(waitsAt, waitsAt + more + 1).flatMap(block => block.nodes))
+    return true
+  }
+
+  /** The index of the block that waits, or -1. There is one at most. */
+  private get waitsAt() {
+    return this.blocks.findIndex(block => block.waiting)
+  }
+
+  /** Puts the blocks that a waiting one reads as in its place. Returns how many more there are now. */
+  private readWaiting(index: number) {
+    if (index < 0) return 0
+    const read = readAs(this.blocks[index])
+    this.blocks.splice(index, 1, ...read)
+    return read.length - 1
+  }
+
+  private caretIn(at: number, count: number) {
+    const { selection } = this.editor
+    return !!selection && [selection.anchor, selection.focus].some(({ path: [node] }) => node >= at && node < at + count)
   }
 
   /** Shows changes that others made to the text, which stand against the same text. The person's changes must be taken first. */
@@ -101,6 +147,7 @@ export class LiveView {
   /** Shows the text again wherever the editor drifted from it, without the person's own change. */
   restore() {
     if (!this.stale) return
+    this.readWaiting(this.waitsAt)
     this.replaceNodes(0, this.editor.children as Descendant[], this.editor.children as Descendant[], this.blocks.flatMap(block => block.nodes))
     for (const block of this.blocks) block.blanks = 0
     this.trailing = 0
@@ -115,6 +162,7 @@ export class LiveView {
     const index = lastIndexWhere(starts, start => start <= node)
     const block = this.blocks[index]
     const inside = block && node - starts[index] - block.blanks
+    if (block?.waiting && isBlank(hung(block.nodes)[inside])) return this.settled(true)
     if (editor.children.length < 2 || !editor.selection || !block || inside >= 0 && inside < block.nodes.length) return false
     const place = editor.api.end([node - 1]) ?? editor.api.start([node + 1])
     if (!place) return false
@@ -153,14 +201,18 @@ export class LiveView {
   problems(): string[] {
     const found: string[] = []
     const whole = readDocument(this.editor, this.text)
-    const plain = this.blocks.map(block => ({ ...block, blanks: 0 }))
+    const plain = this.blocks.flatMap(block => block.waiting ? readAs(block) : [block]).map(block => ({ ...block, blanks: 0 }))
     if (JSON.stringify(whole) !== JSON.stringify(plain)) found.push("blocks")
     const starts = this.nodeStarts()
     const last = this.blocks.at(-1)
     const total = (last ? starts[this.blocks.length - 1] + last.blanks + last.nodes.length : 0) + this.trailing
     if (total !== this.editor.children.length) found.push("nodes")
-    const shown = (this.editor.children as Descendant[]).filter(node => !isBlank(node)).map(keyOf)
-    if (shown.join("\n") !== whole.flatMap(block => block.nodes).filter(node => !isBlank(node)).map(keyOf).join("\n")) found.push("shown")
+    const waits = this.blocks[this.waitsAt]
+    const at = waits ? starts[this.waitsAt] : -1
+    const shown = (this.editor.children as Descendant[]).filter((node, index) => !isBlank(node) && !(waits && index >= at && index < at + waits.nodes.length)).map(keyOf)
+    const read = whole.filter(block => !waits || block.start < waits.start || block.start > waits.end)
+    if (shown.join("\n") !== read.flatMap(block => block.nodes).filter(node => !isBlank(node)).map(keyOf).join("\n")) found.push("shown")
+    if (waits && this.left) found.push("waits")
     return found
   }
 
@@ -191,9 +243,10 @@ export class LiveView {
   }
 
   /** Writes the first words of a document that has none. */
-  private added(after: readonly Descendant[], style: string): Splice[] {
+  private added(after: readonly Descendant[], style: string): { splices: Splice[]; says: boolean } {
     const written = writeMarkdown(this.editor, after, habitsOf(style), { filled: true })
-    return written ? [{ at: 0, remove: 0, insert: this.text ? `${written}\n\n` : written }] : []
+    const says = !distance(shapesOf(readDocument(this.editor, written).flatMap(block => block.nodes)), shapesOf(after))
+    return { splices: written ? [{ at: 0, remove: 0, insert: this.text ? `${written}\n\n` : written }] : [], says }
   }
 
   /** Splits a group into the source of its untouched ends and the nodes between them. */
@@ -213,32 +266,44 @@ export class LiveView {
     }
   }
 
-  /** Gives the nodes the person sees to the blocks that were read, or shows what was read when they differ in shape. */
-  private settle(from: number, to: number, nodeFrom: number, shown: readonly Descendant[]) {
+  /** Gives the nodes the person sees to the blocks that were read. Where the two differ, the screen waits around the caret, and shows what was read elsewhere. */
+  private settle(from: number, to: number, nodeFrom: number, shown: readonly Descendant[], says: boolean) {
+    const level = hung(shown)
     const blocks = this.blocks.slice(from, to)
     const blanks: number[] = []
     let next = 0
     const fits = blocks.every(block => {
       const start = next
-      while (next < shown.length && isBlank(shown[next]) && !isBlank(block.nodes[0])) next++
+      while (next < shown.length && isBlank(level[next]) && !isBlank(block.nodes[0])) next++
       blanks.push(next - start)
       return block.nodes.every(node => sameShape(node, shown[next++]))
     })
-    const rest = shown.slice(next)
-    if (!fits || !rest.every(isBlank)) {
+    const rest = level.slice(next)
+    const holds = fits && rest.every(isBlank)
+    const [screen] = screenStep("written", { type: "typed", says: says && holds, inside: this.caretIn(nodeFrom, shown.length) })
+    if (screen === "waiting" && blocks.length) {
+      for (const block of blocks) block.blanks = 0
+      this.leaveBlanks(to, 0, from === 0 && to === this.blocks.length)
+      this.blocks.splice(from, to - from, {
+        start: blocks[0].start, end: blocks.at(-1)!.end, nodes: [...shown] as TElement[], follows: blocks[0].follows, definitions: definitionsOf(blocks), blanks: 0, waiting: blocks,
+      })
+      return
+    }
+    if (!holds) {
       for (const block of blocks) block.blanks = 0
       this.leaveBlanks(to, 0, from === 0 && to === this.blocks.length)
       this.drawAnew(nodeFrom, shown, blocks.flatMap(block => block.nodes))
       return
     }
     let at = 0
-    const read = blocks.flatMap((block, index) => {
+    const read: Descendant[] = blocks.flatMap((block, index) => {
       block.blanks = blanks[index]
       at += block.blanks + block.nodes.length
-      return [...shown.slice(at - block.nodes.length - block.blanks, at - block.nodes.length), ...block.nodes]
+      return [...level.slice(at - block.nodes.length - block.blanks, at - block.nodes.length), ...block.nodes]
     })
     this.leaveBlanks(to, rest.length, true)
-    if (read.some((node, index) => keyOf(node) !== keyOf(shown[index]))) this.drawAnew(nodeFrom, shown.slice(0, at), read)
+    read.push(...rest)
+    if (read.some((node, index) => keyOf(node) !== keyOf(shown[index]))) this.drawAnew(nodeFrom, shown, read)
   }
 
   /** Shows what the person's own change reads as, with their caret between the same letters. */
@@ -277,13 +342,25 @@ export class LiveView {
   }
 
   private showOne(splice: Splice) {
-    const { editor, held, blocks } = this
+    const { editor, held, blocks, waitsAt } = this
     const starts = this.nodeStarts()
     const old = [...blocks]
     const ends = blocks.map(block => block.end)
     this.text = spliced(this.text, [splice])
-    const { from, removed, added } = reread(editor, blocks, this.text, splice)
-    const to = from + removed
+    const more = this.readWaiting(waitsAt)
+    const read = reread(editor, blocks, this.text, splice)
+    let { from } = read
+    let to = from + read.removed
+    if (waitsAt >= 0) {
+      this.waitOn(old[waitsAt], splice)
+      if (from < waitsAt + more + 1 && to > waitsAt || !this.blocks.some(block => block.waiting)) {
+        from = Math.min(from, waitsAt)
+        to = Math.max(to, waitsAt + more + 1)
+      }
+      if (from > waitsAt) from -= more
+      if (to > waitsAt) to -= more
+    }
+    const added = blocks.slice(from, blocks.length - old.length + to)
     const toEnd = to === old.length
     const nodeFrom = old.length ? starts[from] ?? held.length - this.trailing : 0
     const nodeTo = toEnd ? held.length : starts[to]
@@ -315,8 +392,21 @@ export class LiveView {
     this.keepOneParagraph()
   }
 
+  /** Lets a block wait on after someone else's change, unless that touched it or made it read as something else. */
+  private waitOn(waits: Block, splice: Splice) {
+    const { blocks } = this
+    const [, draw] = screenStep("waiting", { type: "others", touching: splice.at <= waits.end && splice.at + splice.remove >= waits.start })
+    const moved = splice.at < waits.start ? splice.insert.length - splice.remove : 0
+    const start = waits.start + moved
+    const first = blocks.findIndex(block => block.start === start)
+    const read = first < 0 ? [] : blocks.slice(first, first + waits.waiting!.length)
+    if (draw || read.length !== waits.waiting!.length || read.some((block, index) => block.nodes.map(keyOf).join() !== waits.waiting![index].nodes.map(keyOf).join())) return
+    blocks.splice(first, read.length, { ...waits, start, end: waits.end + moved, follows: read[0].follows, definitions: definitionsOf(read), waiting: read })
+  }
+
   /** A last paragraph stands by while many nodes change, since Plate looks for the node after each, and takes O(n) to find there is none. */
   private replaceNodes(at: number, shown: readonly Descendant[], before: readonly Descendant[], after: readonly Descendant[]) {
+    this.forgetHistory()
     this.editor.tf.withoutSaving(() => this.editor.tf.withoutNormalizing(() => {
       const { editor } = this
       const many = shown.length + after.length > 20
@@ -325,6 +415,12 @@ export class LiveView {
       if (many) editor.tf.removeNodes({ at: [editor.children.length - 1] })
     }))
     this.held = this.editor.children
+  }
+
+  /** Undo belongs to the shared text. The editor's own would be worked over for every operation, and grow without end. */
+  private forgetHistory() {
+    const { history } = this.editor
+    if (history) history.undos = history.redos = []
   }
 
   /** An editor needs somewhere to type, so an empty text shows one blank paragraph. */

@@ -156,7 +156,7 @@ export class LiveDocument {
 
   /** Tells that the editor's text or selection changed. */
   changed() {
-    if (this.view.stale) return this.schedule()
+    if (this.view.stale || this.view.left) return this.schedule()
     this.tell()
   }
 
@@ -297,7 +297,11 @@ export class LiveDocument {
   private flush(now = false) {
     if (this.state.composing && !now) return
     this.hearCaret?.()
-    if (this.state.phase !== "open" || !this.view.stale) return
+    if (this.state.phase !== "open") return
+    if (!this.view.stale) {
+      if (this.view.settled(now)) this.report()
+      return
+    }
     if (!mayWrite(this.state)) return this.view.restore()
     const splices = this.taken()
     if (splices.length) {
@@ -312,6 +316,7 @@ export class LiveDocument {
       }, typed)
       this.agree()
     }
+    this.view.settled(now)
     this.tell()
     this.report()
   }

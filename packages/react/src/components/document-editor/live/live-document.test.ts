@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import type { TElement } from "platejs"
 import * as Y from "yjs"
 import { LiveDocument, type LiveClock } from "./live-document"
 import type { DocConnection, DocPerson, DocSessionListener } from "./session"
@@ -218,6 +219,61 @@ test("LIVE-EDIT-011 undo first takes back a paragraph that holds nothing yet", (
   assert.equal(live.markdown, "Hello world!\n")
   live.undo()
   assert.equal(live.markdown, "Hello world\n")
+})
+
+/** A person made a paragraph between an item and what hangs under it, which Markdown can't say until it holds a word. */
+function making() {
+  const all = alone("Intro\n\n- a\n  - b\n\nOutro\n")
+  const { editor, live, pass } = all
+  editor.tf.select(editor.api.end([1])!)
+  for (let count = 0; count < 2; count++) {
+    editor.tf.insertBreak()
+    live.changed()
+    pass(20)
+  }
+  const shown = () => editor.children.map(node => editor.api.string(node as TElement)).join("|")
+  assert.equal(shown(), "Intro|a||b|Outro")
+  assert.equal(live.markdown, "Intro\n\n- a\n  - b\n\nOutro\n")
+  return { ...all, shown }
+}
+
+test("LIVE-EDIT-020 what waits stays while others write beside it, and gives way when they write in it", () => {
+  const { shown, live, listener, elsewhere, pass, type, other, sent } = making()
+  listener.changed(elsewhere(0, "Our "))
+  pass(20)
+  assert.equal(shown(), "Our Intro|a||b|Outro")
+  listener.changed(elsewhere(live.markdown.indexOf("Outro"), "The "))
+  pass(20)
+  assert.equal(shown(), "Our Intro|a||b|The Outro")
+  type("x")
+  pass(20)
+  assert.equal(shown(), "Our Intro|a|x|b|The Outro")
+  assert.equal(live.markdown, "Our Intro\n\n- a\n\nx\n\n- b\n\nThe Outro\n")
+  for (const update of sent) Y.applyUpdate(other, update)
+  assert.equal(other.getText("markdown").toString(), live.markdown)
+
+  const touched = making()
+  touched.listener.changed(touched.elsewhere(touched.live.markdown.indexOf("b"), "big "))
+  touched.pass(20)
+  assert.equal(touched.shown(), "Intro|a|big b|Outro")
+  assert.deepEqual(touched.live.view.problems(), [])
+})
+
+test("LIVE-EDIT-020 what waits goes once the caret leaves, and with undo or the right to write", () => {
+  const left = making()
+  left.editor.tf.select(left.editor.api.start([0])!)
+  left.live.changed()
+  left.pass(20)
+  assert.equal(left.shown(), "Intro|a|b|Outro")
+
+  const undone = making()
+  undone.live.undo()
+  assert.equal(undone.shown(), "Intro|a|b|Outro")
+
+  const reading = making()
+  reading.live.readOnly(true)
+  assert.equal(reading.shown(), "Intro|a|b|Outro")
+  for (const { live } of [left, undone, reading]) assert.deepEqual(live.view.problems(), [])
 })
 
 test("LIVE-EDIT-012 nothing from others is shown while a word is being composed", () => {

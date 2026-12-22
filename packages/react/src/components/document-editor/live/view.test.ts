@@ -50,6 +50,7 @@ test("LIVE-EDIT-006 what a person edits is written, and the editor shows what wa
   const failures: string[] = []
   const reworded: string[] = []
   const reshaped: string[] = []
+  const unsaid: string[] = []
   let changed = 0
   for (let seed = 1; seed <= seeds; seed++) {
     const random = chance(seed)
@@ -64,10 +65,11 @@ test("LIVE-EDIT-006 what a person edits is written, and the editor shows what wa
       const typed = lettersIn(editor.children)
       const splices = view.take()
       assert.equal(spliced(text, splices), view.text)
+      const gaveUp = random.next() < 0.5 && view.settled(true)
       const problems = view.problems()
       const now = strip(editor.children)
       if (now.join() !== shown.join()) changed++
-      if (!raw && !planned.includes(outline(editor.children).join("\n"))) reshaped.push(`${seed}/${step} ${JSON.stringify(text)} -> ${JSON.stringify(view.text)}\n   shown ${planned[0].replaceAll("\n", " | ")}\n   now   ${outline(editor.children).join(" | ")}`)
+      if (!raw && now.join() !== shown.join() && !planned.includes(outline(editor.children).join("\n"))) (gaveUp ? unsaid : reshaped).push(`${seed}/${step} ${JSON.stringify(text)} -> ${JSON.stringify(view.text)}\n   shown ${planned[0].replaceAll("\n", " | ")}\n   now   ${outline(editor.children).join(" | ")}`)
       const besideAddress = /https?:\/\/\S*[*_~`[\]]/.test(seen)
       const backslash = seen.includes("\\")
       if (!raw && !besideAddress && !backslash && seen !== visible(editor.children)) reworded.push(`${seed}/${step} ${JSON.stringify(text)} -> ${JSON.stringify(view.text)}\n   shown ${seen}\n   now   ${visible(editor.children)}`)
@@ -81,6 +83,7 @@ test("LIVE-EDIT-006 what a person edits is written, and the editor shows what wa
   assert.equal(failures.length, 0, `${failures.length}\n${failures.slice(0, 4).join("\n")}`)
   assert.equal(reworded.length, 0, `${reworded.length}\n${reworded.slice(0, 12).join("\n")}`)
   assert.equal(reshaped.length, 0, `${reshaped.length}\n${reshaped.slice(0, 12).join("\n")}`)
+  assert.ok(unsaid.length <= seeds / 20, `${unsaid.length}\n${unsaid.slice(0, 12).join("\n")}`)
   assert.ok(changed < seeds * 1.5, `${changed} of ${seeds * 10} edits showed differently once written`)
 })
 
@@ -252,6 +255,100 @@ test("LIVE-EDIT-006 a phrase, a line break and code come out as the plainest Mar
   }
 })
 
+test("LIVE-EDIT-020 what is only just started stays around the caret, whatever Markdown can say of it", () => {
+  const bold = (editor: SlateEditor) => editor.tf.toggleMark("bold")
+  const italic = (editor: SlateEditor) => editor.tf.toggleMark("italic")
+  const enter = (editor: SlateEditor) => editor.tf.insertBreak()
+  const back = (editor: SlateEditor) => editor.tf.deleteBackward("character")
+  const deeper = (editor: SlateEditor) => setIndent(editor, { offset: 1 })
+  const cases: [text: string, chosen: string, keys: (string | ((editor: SlateEditor) => void))[], written: string][] = [
+    ["abc\n", "abc", [enter, deeper, "hello"], "abc\n\nhello\n"],
+    ["abc\n\nnext\n", "abc", [enter, deeper, "hello"], "abc\n\nhello\n\nnext\n"],
+    ["first para\n\n- item\n", "first para", [enter, deeper, "hi"], "first para\n\nhi\n\n- item\n"],
+    ["- abc\n", "abc", [enter, enter, deeper, "hello"], "- abc\n\nhello\n"],
+    ["> a\n>\n> b\n", "a", [enter, deeper, "x"], "> a\n>\n> x\n>\n> b\n"],
+    ["- a\n  - b\n", "a", [enter, enter, "xy"], "- a\n\nxy\n\n- b\n"],
+    ["- a\n  - b\n  - c\n- d\n", "b", [enter, enter, enter, "new"], "- a\n  - b\n\nnew\n\n- c\n- d\n"],
+    ["1. a\n   - b\n2. c\n", "a", [enter, enter, "x"], "1. a\n\nx\n\n- b\n\n2. c\n"],
+    ["- a\n\n  second\n- b\n", "a", [enter, enter, "x"], "- a\n\nx\n\nsecond\n\n- b\n"],
+    ["- [ ] a\n  - [ ] b\n", "a", [enter, back, "x"], "- [ ] a\n\nx\n\n- [ ] b\n"],
+    ["one\n", "one", ["\n", " x"], "one\\\n&#x20;x\n"],
+    ["one\n\nnext\n", "one", ["\n", "  in"], "one\\\n&#x20; in\n\nnext\n"],
+    ["- one\n", "one", ["\n", " z"], "- one\\\n  &#x20;z\n"],
+    ["see\n", "see", [" ", bold, "bold", italic, " both"], "see **bold** ***both***\n"],
+    ["one\n", "one", [bold, "\n", "word"], "one\\\n**word**\n"],
+    ["one two\n", "one ", [bold, "very big"], "one **very big**two\n"],
+  ]
+  const failures: string[] = []
+  for (const [text, chosen, keys, written] of cases) {
+    const { editor, view } = open(text)
+    const [leaf, path] = [...editor.api.nodes({ at: [], match: node => !!(node as { text?: string }).text?.includes(chosen) })][0]
+    editor.tf.select({ path, offset: (leaf as { text: string }).text.indexOf(chosen) + chosen.length })
+    for (const key of keys.flatMap((key): typeof keys => typeof key === "string" ? [...key] : [key])) {
+      if (typeof key !== "string") key(editor)
+      else if (key === "\n") editor.tf.insertSoftBreak()
+      else editor.tf.insertText(key)
+      const planned = whole(editor)
+      view.take()
+      if (JSON.stringify(whole(editor)) !== JSON.stringify(planned) || view.problems().length || lettersIn(readDocument(editor, view.text).flatMap(block => block.nodes)) !== lettersIn(editor.children))
+        failures.push(`${JSON.stringify(text)} ${JSON.stringify(planned)} is ${JSON.stringify(whole(editor))} from ${JSON.stringify(view.text)} ${view.problems()}`)
+    }
+    if (view.text !== written) failures.push(`${JSON.stringify(text)}\n  wants ${JSON.stringify(written)}\n  is    ${JSON.stringify(view.text)}`)
+    view.settled(true)
+    if (view.problems().length || lettersIn(editor.children) !== lettersIn(readDocument(editor, view.text).flatMap(block => block.nodes))) failures.push(`${JSON.stringify(text)} settled ${view.problems()}`)
+  }
+  assert.equal(failures.length, 0, failures.join("\n"))
+})
+
+test("LIVE-EDIT-020 whatever keys are pressed, the screen keeps what they made and the text has every letter", () => {
+  const failures: string[] = []
+  let waited = 0
+  for (let seed = 1; seed <= seeds * 3; seed++) {
+    const random = chance(seed)
+    const { editor, view } = open(random.pick(sampleDocuments.filter(text => text && !text.includes("<div"))))
+    editor.tf.select(random.pick(textPoints(editor)))
+    const from = view.text
+    const pressed: string[] = []
+    for (let step = 0; step < 12; step++) {
+      const key = random.pick(["x", "yz", " ", " ", "enter", "enter", "break", "tab", "tab", "untab", "back", "bold", "italic", "code", "others"])
+      pressed.push(key)
+      if (key === "others") {
+        const place = view.placeOf(editor.selection!.focus)
+        const at = random.pick([0, view.text.length])
+        const before = whole(editor)
+        view.show([{ at, remove: 0, insert: at ? "\n\nlast\n" : "first\n\n" }])
+        const now = whole(editor)
+        if (Math.abs(at - place) > 200 && (!(at ? now.text.startsWith(before.text) : now.text.endsWith(before.text)) || now.text.slice(now.caret, now.caret + 9) !== before.text.slice(before.caret, before.caret + 9)))
+          failures.push(`${seed}/${step} others ${pressed}\n   from ${JSON.stringify(from)}\n   had  ${JSON.stringify(before)}\n   now  ${JSON.stringify(now)}`)
+      } else {
+        if (key === "enter") editor.tf.insertBreak()
+        else if (key === "break") editor.tf.insertSoftBreak()
+        else if (key === "tab" || key === "untab") setIndent(editor, { offset: key === "tab" ? 1 : -1 })
+        else if (key === "back") editor.tf.deleteBackward("character")
+        else if (key === "bold" || key === "italic" || key === "code") editor.tf.toggleMark(key)
+        else editor.tf.insertText(key)
+        const planned = whole(editor)
+        view.take()
+        const now = whole(editor)
+        if (now.text !== planned.text || now.caret !== planned.caret) {
+          failures.push(`${seed}/${step} ${pressed}\n   from ${JSON.stringify(from)}\n   text ${JSON.stringify(view.text)}\n   made ${JSON.stringify(planned)}\n   now  ${JSON.stringify(now)}`)
+          break
+        }
+      }
+      const read = readDocument(editor, view.text).flatMap(block => block.nodes)
+      const problems = view.problems()
+      if (visible(read) !== visible(editor.children)) problems.push("letters")
+      if (problems.length) {
+        failures.push(`${seed}/${step} ${problems} ${pressed}\n   from ${JSON.stringify(from)}\n   text ${JSON.stringify(view.text)}\n   shown ${strip(editor.children)}\n   read  ${strip(read)}`)
+        break
+      }
+    }
+    if (view.settled(true)) waited++
+  }
+  assert.equal(failures.length, 0, `${failures.length}\n${failures.slice(0, 8).join("\n")}`)
+  assert.ok(waited > seeds / 20 && waited < seeds * 2.5, `${waited} of ${seeds * 3} waited`)
+})
+
 test("LIVE-EDIT-006 a list of some hundred numbered items is counted, written and kept like a short one", () => {
   const items = Array.from({ length: 700 }, (_, index) => `${index + 1}. item ${index + 1}`)
   const { editor, view } = open(`${items.join("\n")}\n`)
@@ -264,6 +361,21 @@ test("LIVE-EDIT-006 a list of some hundred numbered items is counted, written an
   view.take()
   assert.match(view.text, /^1\. first\n1\. item 1\n2\. item 2\n3\. Q\n3\. item 3\n/)
   assert.deepEqual(editor.selection!.focus, editor.api.end([3]))
+  assert.deepEqual(view.problems(), [])
+})
+
+test("LIVE-EDIT-006 a whole numbered list moves in as one change, however long it is", () => {
+  const { editor, view } = open(Array.from({ length: 1_000 }, (_, index) => `${index + 1}. item\n`).join(""))
+  let operations = 0
+  const target = editor as unknown as { apply: (operation: unknown) => void }
+  const { apply } = target
+  target.apply = operation => { operations++; apply(operation) }
+  editor.tf.select({ anchor: editor.api.start([])!, focus: editor.api.end([])! })
+  setIndent(editor, { offset: 1 })
+  view.take()
+  view.settled(true)
+  assert.ok(operations > 1_000 && operations < 5_000, `${operations} operations`)
+  assert.deepEqual([0, 1, 999].map(index => (editor.children[index] as TElement).listStart), [undefined, 2, 1_000])
   assert.deepEqual(view.problems(), [])
 })
 

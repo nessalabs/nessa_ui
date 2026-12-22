@@ -22,6 +22,13 @@ export interface Block {
   readonly definitions: string
   /** How many blank paragraphs the editor shows before it. The Markdown does not hold them. */
   blanks: number
+  /** The blocks it reads as, while the nodes above are what the person is making of them. */
+  readonly waiting?: readonly Block[]
+}
+
+/** Returns the blocks a waiting one reads as, where it stands now. */
+export function readAs({ start, waiting }: Block): Block[] {
+  return (waiting ?? []).map(block => ({ ...block, start: block.start + start - waiting![0].start, end: block.end + start - waiting![0].start }))
 }
 
 interface FromMarkdown { transforms?: unknown[] }

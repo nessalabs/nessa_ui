@@ -24,10 +24,28 @@ export function shapesOf(nodes: readonly Descendant[]): Shape[] {
   })
 }
 
+/** The distance from which a reading has lost, gained or moved letters. */
+const otherLetters = 100
+
 const withoutSpaces = (words: string) => words.replace(/\s+/g, "")
 const same = (left: Shape, right: Shape) => left.key === right.key && left.begins === right.begins
 
-/** Weighs how far one reading is from another: lost or moved words most, then what the blocks are, how deep, and their marks. */
+/** Weighs what differs between two blocks: letters where the other has none most, then other letters, then what they are, how deep, and their marks and spaces. */
+function apart(one: Shape, other: Shape) {
+  let far = 0
+  const [words, others] = [withoutSpaces(one.words), withoutSpaces(other.words)]
+  if (words !== others) far += words && others ? otherLetters : 1.5 * otherLetters
+  else if (one.words !== other.words) far += 3
+  if (one.kind !== other.kind) far += 20
+  if (one.indent !== other.indent) far += 5
+  if (one.begins !== other.begins) far += 2
+  if (one.key !== other.key) far += 1
+  return far
+}
+
+const mostPairs = 10_000
+
+/** Weighs how far one reading is from another. A block that only one of them has weighs as much as other letters. O(n + a·b) for a and b blocks between the equal ends. */
 export function distance(left: readonly Shape[], right: readonly Shape[]) {
   let head = 0
   while (head < left.length && head < right.length && same(left[head], right[head])) head++
@@ -35,16 +53,19 @@ export function distance(left: readonly Shape[], right: readonly Shape[]) {
   while (tail < Math.min(left.length, right.length) - head && same(left[left.length - 1 - tail], right[right.length - 1 - tail])) tail++
   const ours = left.slice(head, left.length - tail)
   const theirs = right.slice(head, right.length - tail)
-  let far = 100 * Math.abs(ours.length - theirs.length)
-  for (let index = 0; index < Math.min(ours.length, theirs.length); index++) {
-    const [one, other] = [ours[index], theirs[index]]
-    if (one.words !== other.words) far += withoutSpaces(one.words) === withoutSpaces(other.words) ? 3 : 100
-    if (one.kind !== other.kind) far += 20
-    if (one.indent !== other.indent) far += 5
-    if (one.begins !== other.begins) far += 2
-    if (one.key !== other.key) far += 1
-  }
-  return far
+  if (ours.length === theirs.length || ours.length * theirs.length > mostPairs)
+    return ours.slice(0, theirs.length).reduce((far, shape, index) => far + apart(shape, theirs[index]), otherLetters * Math.abs(ours.length - theirs.length))
+  let above = theirs.map((_, index) => (index + 1) * otherLetters)
+  ours.forEach((shape, row) => {
+    let before = row * otherLetters
+    let last = before + otherLetters
+    above = theirs.map((other, column) => {
+      const least = Math.min(last + otherLetters, above[column] + otherLetters, before + apart(shape, other))
+      before = above[column]
+      return last = least
+    })
+  })
+  return above.at(-1) ?? ours.length * otherLetters
 }
 
 /** Hangs items and paragraphs right under the item they belong to, as Markdown can write them. A paragraph under none stands by itself. O(n · d) at depth d. */
@@ -52,15 +73,19 @@ export function hung(nodes: readonly Descendant[]): Descendant[] {
   const indentOf = (node: TElement) => typeof node.indent === "number" ? node.indent : 0
   let open: { was: number; is: number }[] = []
   return nodes.map(node => {
-    const element = node as TElement
+    let element = node as TElement
+    if (element.type === "blockquote") {
+      const children = hung(element.children)
+      if (children.some((child, index) => child !== element.children[index])) element = { ...element, children }
+    }
     const indent = indentOf(element)
-    if (!indent && ["code_block", "blockquote", "table"].includes(element.type)) return node
+    if (!indent && ["code_block", "blockquote", "table"].includes(element.type)) return element
     const parents = open.filter(item => item.was < indent)
     const under = parents.at(-1)
     const is = element.listStyleType || under ? (under?.is ?? 0) + 1 : undefined
     if (element.listStyleType) open = [...parents, { was: indent, is: is! }]
     else if (!under && !isBlank(node)) open = []
-    return is === element.indent ? node : { ...element, indent: is }
+    return is === element.indent ? element : { ...element, indent: is }
   })
 }
 
@@ -148,6 +173,38 @@ const withoutStart = (nodes: readonly Descendant[]) => nodes.map(node => {
   return rest as TElement
 })
 
+const lettersOf = (nodes: readonly Descendant[]): string[] => nodes.flatMap(node => TextApi.isText(node) ? [JSON.stringify(node)] : lettersOf(node.children as Descendant[]))
+
+/** Counts letters written as numbers, which the writer does beside marks that could not close otherwise. Nobody could find such a word again. */
+const encoded = (text: string) => text.match(/&#x(?!20;)[\da-f]+;/gi)?.length ?? 0
+
+/** Takes spaces and line breaks at both ends of marked words out of the marks. O(n). */
+function loose(node: Descendant): Descendant {
+  if (TextApi.isText(node) || node.type === "code_block") return node
+  return { ...node, children: (node.children as Descendant[]).flatMap((child): Descendant[] => {
+    if (!TextApi.isText(child)) return [loose(child)]
+    const [, start, words, end] = /^(\s*)([^]*?)(\s*)$/.exec(child.text)!
+    return child.rawHtml || child.code || !start && !end ? [child] : [{ text: start }, { ...child, text: words }, { text: end }].filter(({ text }) => text)
+  }) } as TElement
+}
+
+/** Takes the marks off words that `keeps` does not know, and the spaces and line breaks at both ends of a block, so that nothing is left that Markdown could take for a letter. O(n). */
+function bare(node: Descendant, keeps: (text: TText) => boolean): Descendant {
+  if (TextApi.isText(node) || node.type === "code_block") return node
+  const children = (node.children as Descendant[]).map(child => !TextApi.isText(child) ? bare(child, keeps)
+    : child.rawHtml || keeps(child) ? child : { text: child.text.replace(/[ \t]*\n\s*/g, "\n") })
+  const trimmed = (from: number, step: number, end: RegExp) => {
+    for (let index = from; TextApi.isText(children[index]); index += step) {
+      const child = children[index] as TText
+      children[index] = { ...child, text: child.text.replace(end, "") }
+      if ((children[index] as TText).text) break
+    }
+  }
+  trimmed(0, 1, /^\s+/)
+  trimmed(children.length - 1, -1, /\s+$/)
+  return { ...node, children } as TElement
+}
+
 /** What stands for spaces and missing words. It goes away once words make it needless. */
 const standsIn = /&#(?:x20|8203);/
 
@@ -168,10 +225,10 @@ export interface Change {
 
 /**
  * Chooses how a changed group is written: with the least change of its source that reads back as what the person sees.
- * What Markdown can't say at all is written the way that comes closest.
+ * What Markdown can't say at all is written the way that comes closest, with every letter and none that nobody typed. `says` tells which it was.
  * O(n) in the group for each way that is tried. The first one nearly always fits.
  */
-export function rewrite(editor: SlateEditor, { source, style, before, after, head, touched, tail, definitions }: Change): Splice[] {
+export function rewrite(editor: SlateEditor, { source, style, before, after, head, touched, tail, definitions }: Change): { splices: Splice[]; says: boolean } {
   const habits = habitsOf(style)
   const goal = shapesOf(after)
   const counts = before.some(node => (node as TElement).listStyleType === "decimal")
@@ -181,21 +238,28 @@ export function rewrite(editor: SlateEditor, { source, style, before, after, hea
     const splices = ontoSource(source, written, asLines(written, splicesBetween(written, writeMarkdown(editor, plain(after), habits, { numbered: false, held: false, filled }))), every)
     return [...new Set([numberAdded(source, splices), spliced(source, splices)])]
   }
-  const ways = [false, true].flatMap(filled => [
+  const typed = new Set(lettersOf(before))
+  const known = encoded(source)
+  const ways = [...[false, true].flatMap(filled => [
     () => moved(filled),
     () => moved(filled, true),
     () => between(head, writeMarkdown(editor, touched, habits, { filled }), tail, habits),
     () => [writeMarkdown(editor, after, habits, { filled })],
-  ])
+  ]),
+    () => [writeMarkdown(editor, after.map(loose), habits, { filled: true })],
+    () => [writeMarkdown(editor, after.map(node => bare(loose(node), text => typed.has(JSON.stringify(text)))), habits, { filled: true })],
+    () => [writeMarkdown(editor, after.map(node => bare(loose(node), () => false)), habits, { filled: true })],
+  ]
   let closest = source
   let far = Infinity
   for (const way of ways) for (const text of way()) {
     const read = readBlocks(editor, text, 0, text.length, definitions).flatMap(block => block.nodes)
-    const away = distance(shapesOf(read), goal)
-    if (away < far) [closest, far] = [text, away]
-    if (!far) return splicesBetween(source, text)
+    const away = distance(shapesOf(read), goal) + (encoded(text) > known ? 50 : 0)
+    if (away < far || away === far && far >= otherLetters) [closest, far] = [text, away]
+    if (!far) return { splices: splicesBetween(source, text), says: true }
+    if (far < otherLetters && ways.indexOf(way) >= ways.length - 4) break
   }
-  return splicesBetween(source, closest)
+  return { splices: splicesBetween(source, closest), says: false }
 }
 
 /** Joins new text to the untouched source around it, with and without blank lines. */
