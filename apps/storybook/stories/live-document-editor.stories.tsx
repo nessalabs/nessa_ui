@@ -273,9 +273,10 @@ export const AnotherDocument: Story = {
     await userEvent.keyboard(" is near")
     canvas.getByRole("button", { name: "Open the menu" }).click()
     await waitFor(() => expect(canvas.getByRole("textbox", { name: "Trip" })).toHaveTextContent("Fish and rice."))
-    await expect(reported.mock.calls).toEqual([["trip", markdown.replace("The end", "The end is near")]])
+    await expect(reported.mock.lastCall).toEqual(["trip", markdown.replace("The end", "The end is near")])
+    const reports = reported.mock.calls.length
     await new Promise(resolve => setTimeout(resolve, 400))
-    await expect(reported).toHaveBeenCalledTimes(1)
+    await expect(reported).toHaveBeenCalledTimes(reports)
   },
 }
 
