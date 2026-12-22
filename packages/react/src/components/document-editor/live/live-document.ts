@@ -59,8 +59,9 @@ export class LiveDocument {
   private stopFrame?: () => void
   private stopPresence?: () => void
 
-  /** Everyone else who is here. A new list each time it changes. */
+  /** Everyone else who is here. A new list when someone comes, goes, or gains or loses a caret, but not when a caret moves. */
   people: readonly DocPerson[] = []
+  private latest: readonly DocPerson[] = []
   /** A new object each time it changes. */
   status: LiveStatus = { phase: "joining", status: "away", canWrite: false }
   /** Grows each time the text, the carets, the people or the status changed. */
@@ -84,7 +85,7 @@ export class LiveDocument {
       changed: update => this.on({ type: "changed", update }),
       people: people => {
         if (this.state.phase === "ended") return
-        this.people = people
+        this.meet(people)
         this.report()
       },
       access: canWrite => {
@@ -94,7 +95,7 @@ export class LiveDocument {
       },
       status: status => this.on({ type: "status", status }),
       ended: reason => {
-        this.people = []
+        this.meet([])
         this.on({ type: "ended", reason })
       },
     })
@@ -102,7 +103,7 @@ export class LiveDocument {
       if (this.state.phase === "ended") return
       this.flush()
       this.connection?.leave()
-      this.people = []
+      this.meet([])
       this.on({ type: "left" })
     }
   }
@@ -144,7 +145,7 @@ export class LiveDocument {
 
   /** Lists where the others stand, leaving out those who only read. O(p·b) for p people in blocks of b characters. */
   carets(): LiveCaret[] {
-    return this.people.flatMap(person => {
+    return this.latest.flatMap(person => {
       const places = person.at && this.placesOf(person.at)
       const anchor = places && this.view.pointAt(places[0])
       const head = places && this.view.pointAt(places[1])
@@ -181,6 +182,11 @@ export class LiveDocument {
     if (old.phase !== phase || old.status !== status || old.canWrite !== canWrite || old.ended !== ended) this.status = { phase, status, canWrite, ended }
     this.version++
     for (const listener of this.listeners) listener()
+  }
+
+  private meet(people: readonly DocPerson[]) {
+    this.latest = people
+    if (people.length !== this.people.length || people.some((person, index) => !sameWho(person, this.people[index]))) this.people = people
   }
 
   private forget() {
@@ -223,7 +229,7 @@ export class LiveDocument {
 
   private fail() {
     this.connection?.leave()
-    this.people = []
+    this.meet([])
     this.on({ type: "ended", reason: "failed" })
   }
 
@@ -354,6 +360,10 @@ function splicesOf(delta: Y.YTextEvent["delta"]): Splice[] {
     } else if (typeof step.insert === "string") open.insert += step.insert
   }
   return splices
+}
+
+function sameWho(left: DocPerson, right: DocPerson) {
+  return left.key === right.key && left.id === right.id && left.name === right.name && left.kind === right.kind && !left.at === !right.at
 }
 
 function sameBytes(left: Uint8Array | null, right: Uint8Array | null) {

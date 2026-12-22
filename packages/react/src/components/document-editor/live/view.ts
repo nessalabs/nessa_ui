@@ -1,7 +1,7 @@
 import { TextApi, type Descendant, type Point, type SlateEditor, type TElement } from "platejs"
 import { reread } from "./blocks"
 import { caretMap, type CaretMap } from "./carets"
-import { definitionsOf, isBlank, readBlocks, readDocument, shapeOf, writeMarkdown, type Block } from "./markdown"
+import { definitionsOf, habitsOf, isBlank, readBlocks, readDocument, shapeOf, writeMarkdown, type Block, type Habits } from "./markdown"
 import { keyOf, mergeNodes } from "./merge-nodes"
 import { differing, movedAcross, ontoSource, spliced, splicesBetween, type Splice } from "./splices"
 
@@ -31,6 +31,7 @@ export class LiveView {
   private blocks: Block[] = []
   private trailing = 1
   private held: Descendant[] = []
+  private last?: { readonly nodes: readonly Descendant[]; readonly habits: Habits; readonly text: string }
   private readonly maps = new WeakMap<Block, { nodes: readonly Descendant[]; start: number; map: CaretMap }>()
 
   constructor(private readonly editor: SlateEditor) {}
@@ -71,11 +72,12 @@ export class LiveView {
     const offset = first < last ? blocks[first].start : 0
     const source = first < last ? this.text.slice(offset, blocks[last - 1].end) : ""
     const style = this.text.slice(Math.max(0, offset - 2_000), offset) + "\n" + source + "\n" + this.text.slice(0, 2_000)
-    const written = writeMarkdown(editor, before, style)
-    const wanted = writeMarkdown(editor, after, style)
+    const habits = habitsOf(style)
+    const written = this.write(before, habits)
+    const wanted = this.write(after, habits)
 
     const splices = written === wanted ? [] : first < last
-      ? this.rewrite(source, written, wanted, style, after).map(splice => ({ ...splice, at: splice.at + offset }))
+      ? this.rewrite(source, written, wanted, habits, after).map(splice => ({ ...splice, at: splice.at + offset }))
       : [{ at: 0, remove: 0, insert: this.text ? `${wanted}\n\n` : wanted }]
     const next = spliced(this.text, splices)
     const covering = differing(this.text, next)
@@ -188,6 +190,15 @@ export class LiveView {
     })
   }
 
+  /** Writes nodes as Markdown. The next change usually starts from what the last one wrote. */
+  private write(nodes: readonly Descendant[], habits: Habits) {
+    const { last } = this
+    if (last && last.nodes.length === nodes.length && nodes.every((node, index) => node === last.nodes[index]) && JSON.stringify(last.habits) === JSON.stringify(habits)) return last.text
+    const text = writeMarkdown(this.editor, nodes, habits)
+    this.last = { nodes, habits, text }
+    return text
+  }
+
   /** Chooses the blocks to write again: those holding the changed nodes, and a neighbour when nodes came or went. */
   private group(starts: readonly number[], from: number, to: number, resized: boolean): [number, number] {
     const { blocks } = this
@@ -207,14 +218,14 @@ export class LiveView {
    * Moves a rewritten group onto its source. When that does not read back as what the person sees, the group is written
    * whole, unless its source says more than the editor shows and the words are right without it.
    */
-  private rewrite(source: string, written: string, wanted: string, style: string, after: readonly Descendant[]): Splice[] {
+  private rewrite(source: string, written: string, wanted: string, habits: Habits, after: readonly Descendant[]): Splice[] {
     const splices = ontoSource(source, written, splicesBetween(written, wanted))
     if (source === written) return splices
     const result = spliced(source, splices)
     const definitions = definitionsOf(this.blocks)
     const read = readBlocks(this.editor, result, 0, result.length, definitions)
     const nodes = read.flatMap(block => block.nodes)
-    if (writeMarkdown(this.editor, nodes, style) === wanted) return splices
+    if (writeMarkdown(this.editor, nodes, habits) === wanted) return splices
     if (!keepsLetters(source, written)) return splices
     const keepsWords = lettersOf(nodes) === lettersOf(after)
     const sameShape = shapeOf(this.editor, source, definitions) === shapeOf(this.editor, written, definitions)

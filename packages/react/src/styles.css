@@ -210,7 +210,7 @@
   .nessa-document-table-resize { width: 8px; cursor: col-resize; }
   .nessa-document-table-resize:is(:hover,:focus-visible) { background: var(--nessa-chart-series-1-strong); }
   .nessa-document-table-origin { position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 0; block-size: 0; pointer-events: none; }
-  .nessa-document-content:has(.nessa-document-table-menu) ~ .nessa-document-dock { opacity: 0; pointer-events: none; }
+  .nessa-document-editor[data-table-menu] > .nessa-document-dock { opacity: 0; pointer-events: none; }
   .nessa-document-table-line { position: fixed; background: var(--nessa-chart-series-1-strong); z-index: 5; }
   .nessa-document-table-label, .nessa-document-table-menu { position: fixed; z-index: 6; padding: calc(var(--spacing) * 2); }
   .nessa-document-table-label { max-inline-size: 180px; padding: 2px 8px; border-radius: 6px; font-size: var(--_nessa-font-size-1); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -223,7 +223,7 @@
   .nessa-document-table-menu button:disabled { color: var(--muted-foreground); opacity: .65; }
 
   .nessa-live-carets { position: absolute; inset: 0; z-index: 1; overflow: clip; overflow-clip-margin: 24px; pointer-events: none; }
-  .nessa-live-carets > div { position: absolute; inset-block-start: 0; left: 0; }
+  .nessa-live-carets > div:not([hidden]) { position: absolute; inset-block-start: 0; left: 0; }
   .nessa-live-selection { opacity: .28; }
   .nessa-live-selection > span { position: absolute; inset-block-start: 0; left: 0; border-radius: 3px; background: var(--nessa-live-color); }
   .nessa-live-caret {

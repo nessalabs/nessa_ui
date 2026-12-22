@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { reread } from "./blocks"
-import { readDocument, writeMarkdown } from "./markdown"
+import { habitsOf, readDocument, writeMarkdown } from "./markdown"
 import { ontoSource, spliced, splicesBetween, type Splice } from "./splices"
 import { chance, headlessEditor, sampleDocuments, seeds } from "./testing-editor"
 
@@ -49,6 +49,6 @@ test("LIVE-EDIT-004 every block that is read keeps its letters when it is writte
   for (const text of sampleDocuments) for (const block of readDocument(editor, text)) {
     const source = text.slice(block.start, block.end)
     if (source.includes("[ref]") && !source.includes("]:")) continue
-    assert.equal(letters(writeMarkdown(editor, block.nodes, source)), letters(source))
+    assert.equal(letters(writeMarkdown(editor, block.nodes, habitsOf(source))), letters(source))
   }
 })

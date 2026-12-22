@@ -1,4 +1,4 @@
-import { getMergedOptionsDeserialize, markdownToAstProcessor, mdastToSlate, serializeMd } from "@platejs/markdown"
+import { getMergedOptionsDeserialize, getMergedOptionsSerialize, markdownToAstProcessor, mdastToSlate, serializeMd } from "@platejs/markdown"
 import { ElementApi, TextApi, type Descendant, type SlateEditor, type TElement } from "platejs"
 import remarkGfm from "remark-gfm"
 import { softened } from "../remark"
@@ -194,8 +194,11 @@ function prepared(editor: SlateEditor, node: Descendant, inCell: boolean): Desce
   return { ...node, children: [...texts.slice(0, -1), { ...last, text: kept }, { text: (cell ? cellSpace : endSpace).repeat(spaces) }] }
 }
 
+/** The marker choices of a source. */
+export type Habits = ReturnType<typeof habitsOf>
+
 /** Reads the marker choices of a source, so new text is written the same way. */
-function habits(source: string) {
+export function habitsOf(source: string) {
   const bullet = /^[ \t>]*([-*+])[ \t]/m.exec(source)?.[1]
   const ordered = /^[ \t>]*\d+([.)])[ \t]/m.exec(source)?.[1]
   return {
@@ -205,15 +208,28 @@ function habits(source: string) {
     strong: (/(?:^|[^\w_])__(?=[^\s_])/m.test(source) ? "_" : "*") as "_" | "*",
     fence: (/^[ \t>]*~~~/m.test(source) ? "~" : "`") as "~" | "`",
     rule: "-" as const,
+    lines: source.includes("\r\n") ? "\r\n" : "\n",
   }
 }
 
-/** Writes nodes as Markdown in the style of the source they came from. O(n) in the nodes. */
-export function writeMarkdown(editor: SlateEditor, nodes: readonly Descendant[], source: string): string {
+const unusedMarks = new WeakMap<SlateEditor, Record<string, { mark: false }>>()
+
+/** Turns off marks that the editor has no form for. Looking for them in every word is most of the cost of writing. */
+function rulesFor(editor: SlateEditor) {
+  const known = unusedMarks.get(editor)
+  if (known) return known
+  const rules = Object.fromEntries(Object.entries(getMergedOptionsSerialize(editor).rules ?? {})
+    .filter(([key, rule]) => rule && "mark" in rule && rule.mark && !(key in editor.plugins)).map(([key]) => [key, { mark: false as const }]))
+  unusedMarks.set(editor, rules)
+  return rules
+}
+
+/** Writes nodes as Markdown with the habits of the source they came from. O(n) in the nodes. */
+export function writeMarkdown(editor: SlateEditor, nodes: readonly Descendant[], { lines, ...habits }: Habits): string {
   const value = nodes.filter(node => !isBlank(node)).map(node => prepared(editor, node, false))
   if (!value.length) return ""
   const written = serializeMd(editor, {
-    value, preserveEmptyParagraphs: false, remarkPlugins: livePlugins, remarkStringifyOptions: habits(source),
+    value, preserveEmptyParagraphs: false, remarkPlugins: livePlugins, remarkStringifyOptions: habits, rules: rulesFor(editor),
   }).replace(/\n$/, "").replace(almostMarker, "$1$2\\").replaceAll(endSpace, " ").replaceAll(cellSpace, "&#x20;").replaceAll(backslash, "\\\\")
-  return source.includes("\r\n") ? written.replaceAll("\n", "\r\n") : written
+  return written.replaceAll("\n", lines)
 }

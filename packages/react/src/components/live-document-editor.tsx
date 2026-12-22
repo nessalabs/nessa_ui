@@ -20,7 +20,7 @@ export interface LiveDocumentEditorProps extends Omit<DocumentEditorProps, "defa
   session: DocSession
   /** Markdown to show until the document is joined. */
   markdown?: string
-  /** Reports everyone else who is here, each time it changes. */
+  /** Reports everyone else who is here when someone comes or goes, or gains or loses a caret. */
   onPeople?: (people: readonly DocPerson[]) => void
   /** Reports whether the document is joined, connected and may be written. */
   onStatus?: (status: LiveStatus) => void

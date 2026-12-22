@@ -2,7 +2,7 @@ import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { DocumentPeople, LiveDocumentEditor, type DocPerson, type LiveDocumentEditorHandle, type LiveStatus } from "@nessalabs/ui"
 import { MemoryRoom, MemoryWriter } from "@/components/document-editor/live/testing-session"
-import { expect, userEvent, waitFor, within } from "storybook/test"
+import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test"
 import { storyDocumentation } from "./story-documentation"
 
 const markdown = `# Trip to Lisbon
@@ -120,9 +120,9 @@ export const Undo: Story = {
     await waitFor(() => expect(current.room.markdown).toContain("The end is near."))
     current.writers[0].type("Trip to Lisbon", " in May")
     await waitFor(() => expect(text).toHaveTextContent("in May"))
-    await userEvent.keyboard("{Control>}[KeyZ]{/Control}")
+    fireEvent.keyDown(text, { key: "z", code: "KeyZ", keyCode: 90, ctrlKey: true })
     await waitFor(() => expect(current.room.markdown).toBe(markdown.replace("to Lisbon", "to Lisbon in May")))
-    await userEvent.keyboard("{Control>}{Shift>}[KeyZ]{/Shift}{/Control}")
+    fireEvent.keyDown(text, { key: "z", code: "KeyZ", keyCode: 90, ctrlKey: true, shiftKey: true })
     await waitFor(() => expect(current.room.markdown).toContain("The end is near."))
   },
 }
@@ -199,3 +199,35 @@ export const Phone: Story = {
     await waitFor(() => expect(name.getBoundingClientRect().right).toBeLessThanOrEqual(page.getBoundingClientRect().right + 24))
   },
 }
+
+const longMarkdown = Array.from({ length: 60 }, (_, section) => `## Section ${section + 1}\n\n${Array.from({ length: 5 }, (_, line) =>
+  `- Section ${section + 1} line ${line + 1} with **some** words and a [link](https://a.b/${line})`).join("\n")}\n\nA closing paragraph for section ${section + 1} that is a little longer than the items above it, so lines wrap.\n`).join("\n")
+const five = [maya, tom, scout, ines, person("ada", "Ada")]
+
+/** Lets five others type about eight characters a second each. */
+function startTyping(writers: Room["writers"]) {
+  let tick = 0
+  const timer = setInterval(() => {
+    const writer = tick % writers.length
+    writers[writer].type(`Section ${writer * 2 + 1} line ${writer % 5 + 1} with`, " " + (tick % 10))
+    tick++
+  }, 25)
+  return () => clearInterval(timer)
+}
+
+function FiveTypingWindow() {
+  const { room, session, writers } = useRoom(five, longMarkdown)
+  const editor = React.useRef<LiveDocumentEditorHandle>(null)
+  React.useEffect(() => {
+    let stop: (() => void) | undefined
+    const controls = {
+      __others: (on: boolean) => { stop?.(); stop = on ? startTyping(writers) : undefined },
+      __same: async () => { stop?.(); await new Promise(resolve => setTimeout(resolve, 500)); return editor.current?.getMarkdown() === room.markdown },
+    }
+    Object.assign(window, controls)
+    return () => stop?.()
+  }, [room, writers])
+  return <LiveDocumentEditor session={session} markdown={longMarkdown} ref={editor} label="Trip" />
+}
+
+export const FiveTyping: Story = { name: "Five typing", tags: ["!test", "!autodocs"], render: () => <FiveTypingWindow />, parameters: storyDocumentation("Measures typing beside five others in a long document.") }

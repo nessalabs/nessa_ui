@@ -350,6 +350,8 @@ export function DocumentSurface({
     markdownTimer.current = setTimeout(flushMarkdown, 250)
   }
   const instance = React.useId()
+  const shared = !!binding
+  const slots = React.useMemo(() => ({ afterTitle, renderCodeBlock, shared }), [afterTitle, renderCodeBlock, shared])
 
   React.useImperativeHandle(ref, () => ({
     getMarkdown: () => binding ? binding.markdown : currentMarkdown(editor, loaded),
@@ -475,7 +477,7 @@ export function DocumentSurface({
     setPanel(undefined)
   }
 
-  return <DocumentSlots.Provider value={{ afterTitle, renderCodeBlock, shared: !!binding }}><DocumentTableActions.Provider value={getTableActions}><Plate editor={editor} readOnly={readOnly} onChange={binding && (() => binding.changed())} onValueChange={onMarkdownChange ? queueMarkdownChange : undefined}>
+  return <DocumentSlots.Provider value={slots}><DocumentTableActions.Provider value={getTableActions}><Plate editor={editor} readOnly={readOnly} onChange={binding && (() => binding.changed())} onValueChange={onMarkdownChange ? queueMarkdownChange : undefined}>
     <section className={cn("nessa-document-editor", className)}
       onCompositionStartCapture={binding && (() => binding.composing(true))}
       onCompositionEndCapture={binding && (() => binding.composing(false))}
