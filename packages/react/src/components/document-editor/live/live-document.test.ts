@@ -1,0 +1,274 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import * as Y from "yjs"
+import { LiveDocument, type LiveClock } from "./live-document"
+import type { DocConnection, DocPerson, DocSessionListener } from "./session"
+import { chance, headlessEditor, randomEdit, sampleDocuments, seeds } from "./testing-editor"
+import { MemoryRoom } from "./testing-session"
+
+/** Time that stands still until a test moves it. */
+function handClock() {
+  let time = 0
+  let waiting: { at: number; run: () => void }[] = []
+  const after = (milliseconds: number, run: () => void) => {
+    const entry = { at: time + milliseconds, run }
+    waiting.push(entry)
+    return () => { waiting = waiting.filter(each => each !== entry) }
+  }
+  const clock: LiveClock = { now: () => time, frame: run => after(16, run), after }
+  return {
+    clock,
+    pass(milliseconds: number) {
+      const end = time + milliseconds
+      for (;;) {
+        const next = waiting.filter(each => each.at <= end).sort((left, right) => left.at - right.at)[0]
+        if (!next) break
+        waiting = waiting.filter(each => each !== next)
+        time = Math.max(time, next.at)
+        next.run()
+      }
+      time = end
+    },
+  }
+}
+
+const person = (key: string, name = key): DocPerson => ({ key, id: key, name, kind: "person" })
+
+/** Opens one window on a document whose session the test plays itself. */
+function alone(markdown = "Hello world\n") {
+  const time = handClock()
+  const editor = headlessEditor()
+  const live = new LiveDocument({ editor, clock: time.clock })
+  const sent: Uint8Array[] = []
+  const told: (Uint8Array | null)[] = []
+  let listener!: DocSessionListener
+  let left = 0
+  const connection: DocConnection = { change: update => sent.push(update), presence: at => told.push(at), leave: () => left++ }
+  const leave = live.join({ open: given => { listener = given; return connection } })
+  const other = new Y.Doc()
+  other.clientID = 5
+  other.getText("markdown").insert(0, markdown)
+  const state = () => Y.encodeStateAsUpdate(other)
+  listener.joined({ writer: 2_000, canWrite: true, startOver: false, update: state() })
+  const type = (text: string, at?: number) => {
+    if (at !== undefined) {
+      editor.tf.select(live.view.pointAt(at)!)
+      live.changed()
+    }
+    editor.tf.insertText(text)
+    live.changed()
+  }
+  /** Writes as someone else, and returns the update. */
+  const elsewhere = (at: number, text: string, remove = 0) => {
+    const before = Y.encodeStateVector(other)
+    other.getText("markdown").delete(at, remove)
+    other.getText("markdown").insert(at, text)
+    return Y.encodeStateAsUpdate(other, before)
+  }
+  return { ...time, editor, live, sent, told, listener, leave, type, elsewhere, other, state, left: () => left }
+}
+
+test("LIVE-EDIT-009 everyone ends with the same text, whatever the network did", () => {
+  for (let seed = 1; seed <= seeds; seed++) {
+    const random = chance(seed)
+    let mail: (() => void)[] = []
+    const room = new MemoryRoom(random.pick(sampleDocuments), run => { mail.push(run) })
+    const time = handClock()
+    const people = Array.from({ length: 2 + random.below(3) }, (_, index) => {
+      const editor = headlessEditor()
+      const live = new LiveDocument({ editor, clock: time.clock })
+      const session = room.session(person(`p${index}`))
+      live.join(session)
+      return { editor, live, session }
+    })
+    const carry = (index: number, twice = false) => {
+      const [run] = mail.splice(index, 1)
+      run()
+      if (twice) run()
+    }
+    for (let step = 0; step < 40; step++) {
+      const { editor, live, session } = random.pick(people)
+      const kind = random.below(20)
+      if (kind < 9) {
+        randomEdit(editor, random)
+        live.changed()
+      } else if (kind < 14 && mail.length) carry(random.below(mail.length), random.next() < 0.1)
+      else if (kind < 17) time.pass(random.pick([5, 16, 600]))
+      else if (kind === 17) random.next() < 0.7 ? live.undo() : live.redo()
+      else if (random.next() < 0.5) session.drop()
+      else session.rejoin()
+    }
+    for (const { live, session } of people) {
+      time.pass(20)
+      session.rejoin()
+      assert.equal(live.status.status, "together")
+    }
+    for (let left = 5_000; mail.length && left; left--) carry(random.below(mail.length))
+    time.pass(1_000)
+    while (mail.length) carry(0)
+    time.pass(1_000)
+    for (const { live } of people) {
+      assert.equal(live.markdown, room.markdown, `seed ${seed}`)
+      assert.deepEqual(live.view.problems(), [], `seed ${seed}`)
+    }
+  }
+})
+
+test("LIVE-EDIT-010 nothing of the old text is handed over once a document starts over", () => {
+  const { type, sent, listener, live, editor, pass, elsewhere, state } = alone()
+  type("typed ", 0)
+  const late = elsewhere(0, "late ")
+  listener.changed(late)
+  const old = live.markdown
+  type("more ", 0)
+  const before = sent.length
+  const fresh = new Y.Doc()
+  fresh.getText("markdown").insert(0, "Another document\n")
+  listener.joined({ writer: 3_000, canWrite: true, startOver: true, update: Y.encodeStateAsUpdate(fresh) })
+  pass(1_000)
+  assert.equal(sent.length, before)
+  assert.notEqual(old, live.markdown)
+  assert.equal(live.markdown, "Another document\n")
+  live.undo()
+  pass(1_000)
+  assert.equal(sent.length, before)
+  type("New: ", 0)
+  pass(20)
+  assert.equal(sent.length, before + 1)
+  Y.applyUpdate(fresh, sent.at(-1)!)
+  assert.equal(fresh.getText("markdown").toString(), "New: Another document\n")
+  assert.equal(editor.children.length, 1)
+  assert.ok(state().length)
+})
+
+test("LIVE-EDIT-011 undo takes back only what the person wrote, and puts the caret where it was", () => {
+  const { type, listener, live, editor, pass, elsewhere } = alone()
+  type("X", 5)
+  pass(1_000)
+  type("Y", 12)
+  pass(1_000)
+  listener.changed(elsewhere(0, "Oh! "))
+  pass(20)
+  assert.equal(live.markdown, "Oh! HelloX worldY\n")
+  live.undo()
+  assert.equal(live.markdown, "Oh! HelloX world\n")
+  assert.equal(live.view.placeOf(editor.selection!.anchor), 16)
+  live.undo()
+  assert.equal(live.markdown, "Oh! Hello world\n")
+  assert.equal(live.view.placeOf(editor.selection!.anchor), 9)
+  live.undo()
+  assert.equal(live.markdown, "Oh! Hello world\n")
+  live.redo()
+  live.redo()
+  assert.equal(live.markdown, "Oh! HelloX worldY\n")
+})
+
+test("LIVE-EDIT-011 undo first takes back a paragraph that holds nothing yet", () => {
+  const { type, live, editor, pass } = alone()
+  type("!", 11)
+  pass(20)
+  editor.tf.insertBreak()
+  live.changed()
+  pass(20)
+  assert.equal(editor.children.length, 2)
+  live.undo()
+  assert.equal(editor.children.length, 1)
+  assert.equal(live.markdown, "Hello world!\n")
+  live.undo()
+  assert.equal(live.markdown, "Hello world\n")
+})
+
+test("LIVE-EDIT-012 nothing from others is shown while a word is being composed", () => {
+  const { listener, live, pass, elsewhere, editor, type } = alone()
+  type("", 5)
+  live.composing(true)
+  listener.changed(elsewhere(0, "Oh! "))
+  pass(1_000)
+  const { children } = editor
+  assert.equal(live.view.text, "Hello world\n")
+  type("にほん")
+  pass(1_000)
+  assert.notEqual(editor.children, children)
+  assert.equal(live.view.text, "Hello world\n")
+  live.composing(false)
+  pass(20)
+  assert.equal(live.markdown, "Oh! Helloにほん world\n")
+})
+
+test("LIVE-EDIT-013 someone who may not write changes nothing and has no caret for others", () => {
+  const { listener, live, pass, type, sent, told, editor } = alone()
+  editor.tf.select(live.view.pointAt(3)!)
+  live.changed()
+  assert.equal(told.length, 1)
+  listener.access(false)
+  pass(200)
+  assert.equal(told.at(-1), null)
+  type("no", 3)
+  pass(1_000)
+  assert.equal(sent.length, 0)
+  assert.equal(live.markdown, "Hello world\n")
+  assert.equal(editor.api.string([]), "Hello world")
+  live.undo()
+  assert.equal(live.status.canWrite, false)
+})
+
+test("LIVE-EDIT-014 a caret is told at most ten times a second, and the last one always", () => {
+  const { live, editor, pass, told } = alone()
+  for (let at = 0; at <= 10; at++) {
+    editor.tf.select(live.view.pointAt(at)!)
+    live.changed()
+    pass(10)
+  }
+  pass(500)
+  assert.ok(told.length <= 3, `${told.length}`)
+  const [mine, other] = [alone(), told.at(-1)!]
+  mine.listener.people([{ ...person("a"), at: other }])
+  assert.equal(mine.live.carets().length, 1)
+  assert.equal(mine.live.view.placeOf(mine.live.carets()[0].head), 10)
+})
+
+test("LIVE-EDIT-015 bytes that are no update or no caret do no harm", () => {
+  const { live, listener, pass, elsewhere } = alone()
+  const random = chance(7)
+  for (let round = 0; round < 200; round++) {
+    const junk = Uint8Array.from({ length: random.below(40) }, () => random.below(256))
+    listener.changed(junk)
+    listener.people([{ ...person("a"), at: junk }])
+    pass(20)
+    live.carets()
+  }
+  const good = elsewhere(0, "Oh! ")
+  listener.changed(good.slice(0, -3))
+  listener.changed(good)
+  pass(20)
+  assert.equal(live.markdown, "Oh! Hello world\n")
+  assert.equal(live.status.phase, "open")
+})
+
+test("LIVE-EDIT-016 the text leaves the screen when the person may no longer see it, and stays when only the session ended", () => {
+  for (const reason of ["no_access", "deleted", "stopped", "signed_out", "failed"] as const) {
+    const { live, listener, editor, type, sent, pass } = alone()
+    listener.people([person("a")])
+    listener.ended(reason)
+    assert.equal(editor.api.string([]), ["signed_out", "failed"].includes(reason) ? "Hello world" : "")
+    assert.deepEqual([live.status.phase, live.status.ended, live.status.canWrite, live.status.people.length], ["ended", reason, false, 0])
+    type("x")
+    pass(1_000)
+    listener.changed(new Uint8Array([1]))
+    assert.equal(sent.length, 0)
+  }
+})
+
+test("LIVE-EDIT-017 leaving hands over what was just typed, once, and reports nothing after", () => {
+  const { live, leave, type, sent, left, listener, pass, elsewhere, other } = alone()
+  type("X", 0)
+  leave()
+  leave()
+  assert.equal(left(), 1)
+  assert.equal(sent.length, 1)
+  Y.applyUpdate(other, sent[0])
+  assert.equal(other.getText("markdown").toString(), "XHello world\n")
+  listener.changed(elsewhere(0, "Y"))
+  pass(1_000)
+  assert.equal(live.view.text, "XHello world\n")
+})

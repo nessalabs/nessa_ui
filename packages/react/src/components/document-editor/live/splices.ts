@@ -15,6 +15,15 @@ export function insideCharacter(text: string, index: number) {
   return index > 0 && index < text.length && high(text.charCodeAt(index - 1)) && low(text.charCodeAt(index))
 }
 
+const loneHalf = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g
+
+/** Makes splices that replace whole characters only, and writes no half of one. Yjs loses halves on the way. O(n) once one is split. */
+export function wholeCharacters(text: string, splices: readonly Splice[]): readonly Splice[] {
+  if (!splices.some(({ at, remove, insert }) => insideCharacter(text, at) || insideCharacter(text, at + remove) || insert.search(loneHalf) >= 0)) return splices
+  const rest = differing(text, spliced(text, splices).replace(loneHalf, "\ufffd"))
+  return rest ? [rest] : []
+}
+
 /** Applies splices that are ordered and stand against the same text. O(n). */
 export function spliced(text: string, splices: readonly Splice[]) {
   let result = ""

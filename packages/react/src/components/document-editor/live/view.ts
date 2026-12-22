@@ -121,6 +121,25 @@ export class LiveView {
     this.keepOneParagraph()
   }
 
+  /** Removes the blank paragraph the caret stands in, which the text does not hold. Tells whether there was one. */
+  dropBlank(): boolean {
+    const { editor } = this
+    const node = editor.selection?.focus.path[0] ?? 0
+    const starts = this.nodeStarts()
+    const index = lastIndexWhere(starts, start => start <= node)
+    const block = this.blocks[index]
+    const inside = block && node - starts[index] - block.blanks
+    if (editor.children.length < 2 || !editor.selection || !block || inside >= 0 && inside < block.nodes.length) return false
+    const place = editor.api.end([node - 1]) ?? editor.api.start([node + 1])
+    if (!place) return false
+    editor.tf.withoutSaving(() => {
+      editor.tf.select(place)
+      editor.tf.removeNodes({ at: [node] })
+    })
+    this.take()
+    return true
+  }
+
   /** Returns where in the text a caret stands. */
   placeOf(point: Point): number {
     const starts = this.nodeStarts()

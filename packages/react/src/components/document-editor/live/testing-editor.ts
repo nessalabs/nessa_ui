@@ -2,7 +2,7 @@ import { BaseBlockquotePlugin, BaseBoldPlugin, BaseCodePlugin, BaseH1Plugin, Bas
 import { BaseCodeBlockPlugin } from "@platejs/code-block"
 import { BaseIndentPlugin } from "@platejs/indent"
 import { BaseLinkPlugin } from "@platejs/link"
-import { BaseListPlugin } from "@platejs/list"
+import { BaseListPlugin, toggleList } from "@platejs/list"
 import { MarkdownPlugin } from "@platejs/markdown"
 import { BaseTablePlugin } from "@platejs/table"
 import { createSlateEditor, createSlatePlugin, type SlateEditor } from "platejs"
@@ -46,3 +46,27 @@ export const sampleDocuments = [
 
 /** How many random stories a property test tells. Set LIVE_EDIT_SEEDS for a longer run. */
 export const seeds = Number(process.env.LIVE_EDIT_SEEDS ?? 100)
+
+export const words = ["x", " ", "word ", "*", "_a_", "**", "#", "- ", "1. ", "`", "[", "](", "😀", "é", "日", "<b>", "|", "\\", "&amp;", "http://a.b "]
+
+/** Makes one change a person could make. */
+export function randomEdit(editor: SlateEditor, random: ReturnType<typeof chance>) {
+  const leaves = [...editor.api.nodes({ at: [], match: node => typeof (node as { text?: unknown }).text === "string" })]
+    .filter(([, path]) => !["hr", "img"].includes((editor.api.parent(path)?.[0] as { type?: string })?.type ?? ""))
+  if (!leaves.length) return
+  const [leaf, path] = random.pick(leaves)
+  const offset = random.below((leaf as { text: string }).text.length + 1)
+  editor.tf.select({ path, offset })
+  const kind = random.below(12)
+  if (kind < 6) editor.tf.insertText(random.pick(words))
+  else if (kind === 6) editor.tf.insertBreak()
+  else if (kind === 7) editor.tf.deleteBackward("character")
+  else if (kind === 8) editor.tf.deleteForward("character")
+  else if (kind === 9) {
+    const [other, otherPath] = random.pick(leaves)
+    editor.tf.select({ anchor: { path, offset }, focus: { path: otherPath, offset: random.below((other as { text: string }).text.length + 1) } })
+    if (random.next() < 0.5) editor.tf.toggleMark(random.pick(["bold", "italic", "code"]))
+    else if (random.next() < 0.4) editor.tf.deleteFragment()
+  } else if (kind === 10) editor.tf.setNodes({ type: random.pick(["p", "h2", "h3"]) }, { match: node => (node as { type?: string }).type === "p" })
+  else toggleList(editor, { listStyleType: random.pick(["disc", "decimal", "todo"]) })
+}
