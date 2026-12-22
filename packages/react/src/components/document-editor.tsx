@@ -334,7 +334,7 @@ export function DocumentSurface({
   const [pasteNotice, setPasteNotice] = React.useState("")
   const leavePictureOut = React.useCallback(() => setPasteNotice("Pictures can't be added here yet."), [])
   const [panel, setPanel] = React.useState<"text" | "table">()
-  const [link, setLink] = React.useState<{ url: string; editing: boolean; selection: PlateEditor["selection"] }>()
+  const [link, setLink] = React.useState<{ url: string; editing: boolean }>()
   const [rows, setRows] = React.useState(3)
   const [columns, setColumns] = React.useState(3)
   const [customSize, setCustomSize] = React.useState(false)
@@ -482,14 +482,19 @@ export function DocumentSurface({
     editor.tf.focus()
   }
 
+  /** Returns the link that the selection touches. */
+  const chosenLink = (): NodeEntry | undefined => editor.selection ? editor.api.nodes({ at: editor.selection, match: { type: "a" } }).next().value : undefined
   /** Opens the link dialog with the URL of a link intersecting the current selection. */
   function openLink() {
-    const match: NodeEntry | undefined = editor.selection
-      ? editor.api.nodes({ at: editor.selection, match: { type: "a" } }).next().value
-      : undefined
-    const node = match?.[0]
-    const url = node && "url" in node && typeof node.url === "string" ? node.url : ""
-    setLink({ url, editing: !!match, selection: match ? editor.api.range(match[1]) ?? editor.selection : editor.selection })
+    const node = chosenLink()?.[0]
+    setLink({ url: node && "url" in node && typeof node.url === "string" ? node.url : "", editing: !!node })
+  }
+  /** Links what is selected now, since someone else may have moved it while the dialog was open. */
+  function saveLink(url: string) {
+    const chosen = chosenLink()
+    editor.tf.select((chosen && editor.api.range(chosen[1])) ?? editor.selection ?? editor.api.end([]))
+    upsertLink(editor, { url })
+    setLink(undefined)
   }
 
   /** Formats the current caret or selection without moving focus into the toolbar. */
@@ -606,10 +611,7 @@ export function DocumentSurface({
           try {
             const url = new URL(link.url)
             if (url.protocol !== "https:" && url.protocol !== "http:") return
-            if (link.selection) editor.tf.select(link.selection)
-            else editor.tf.select(editor.api.end([]))
-            upsertLink(editor, { url: url.href })
-            setLink(undefined)
+            saveLink(url.href)
           } catch { urlField.current?.reportValidity() }
         }}>
           <label htmlFor={instance + "-url"}>URL</label>

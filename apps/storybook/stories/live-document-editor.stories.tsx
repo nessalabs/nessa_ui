@@ -116,6 +116,27 @@ export const Together: Story = {
   },
 }
 
+export const Linking: Story = {
+  render: () => <LiveWindow others={[maya]} />,
+  parameters: storyDocumentation("The link dialog links the words that were selected, also when someone writes before them while it is open."),
+  play: async ({ canvasElement }) => {
+    const { text } = await ready(canvasElement)
+    await caretAfter(text, "Pack flat shoes")
+    const selection = document.getSelection()!
+    selection.extend(selection.anchorNode!, selection.anchorOffset - "shoes".length)
+    await waitFor(() => expect(String(selection)).toBe("shoes"))
+    await new Promise(resolve => setTimeout(resolve, 200))
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Link" }))
+    const dialog = within(within(document.body).getByRole("dialog", { name: "Insert link" }))
+    current.writers[0].type("Pack", " two pairs of")
+    await waitFor(() => expect(text).toHaveTextContent("two pairs of"))
+    await userEvent.type(dialog.getByRole("textbox", { name: "URL" }), "https://a.b/")
+    await userEvent.click(dialog.getByRole("button", { name: "Insert link" }))
+    await waitFor(() => expect(current.room.markdown).toBe(markdown.replace("Pack flat shoes", "Pack two pairs of flat [shoes](https://a.b/)")))
+    await rested(canvasElement)
+  },
+}
+
 export const Undo: Story = {
   render: () => <LiveWindow others={[maya]} />,
   parameters: storyDocumentation("Undo takes back only what the person here wrote."),
