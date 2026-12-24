@@ -60,9 +60,9 @@ function SurfaceChipView({ node, editor }: NodeViewProps) {
 const chipToken = /NESSACHIP[a-f0-9]+END/g
 const wordToken = /NESSAWORD[a-f0-9]+END/g
 /** What may stand around a word: formatting and punctuation. */
-const wrapping = new Set("*_~\"'“”‘’(){}<>.,;:!?")
+const wrapping = new Set("*_~\"'“”‘’(){}.,;:!?")
 /** Inside a word these can only be code, a link, a table, an escape or formatting that has to be read. */
-const formatting = /[`|[\]\\*~]/
+const formatting = /[`|[\]\\*~<>]/
 /** Replaces each word of a source that formatting does not touch, given without what stands around it. */
 function replaceBareWords(source: string, replace: (word: string) => string | null): string {
   return source.replace(/\S+/g, (run) => {
@@ -141,6 +141,8 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
     ...format.extensions(() => latest.current.context.submitOnEnter),
     createChipExtension(SurfaceChipView, recognize),
   ], [format, recognize])
+  /** The chip a draft came back with right before the caret, whose word may be half typed. */
+  const unfinished = React.useRef<string | null>(null)
   /** A press is giving the editor focus, and places the caret itself. */
   const pressing = React.useRef(false)
   /** The draft's text as the host last heard or gave it. */
@@ -186,6 +188,18 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
           return true
         },
       },
+      handleTextInput: (view, from, to, text) => {
+        const before = view.state.doc.resolve(from).nodeBefore
+        const chip = before?.attrs.chip as ChatComposerChip | undefined
+        if (from !== to || !before || !chip || chip.id !== unfinished.current || !/^[\p{L}\p{N}_./-]/u.test(text)) return false
+        // A chip the host put in stands for more than its word, and stays.
+        const word = chip.textValue ?? ""
+        const drawn = recognize(word, true)
+        if (!drawn || drawn.label !== chip.label || drawn.kind !== chip.kind) return false
+        // The word goes on: it is text again until it is finished.
+        view.dispatch(view.state.tr.replaceWith(from - 1, from, view.state.schema.text(word + text, before.marks)).scrollIntoView())
+        return true
+      },
       handlePaste: (_view, event) => {
         const { onPasteAttachment, pasteAttachmentMinLength = 500, onPasteFiles } = latest.current.props
         const text = event.clipboardData?.getData("text/plain") ?? ""
@@ -212,6 +226,7 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
       },
     },
     onUpdate: ({ editor: current }) => {
+      unfinished.current = null
       current.view.dom.dataset.empty = String(showsPlaceholder(current))
       const content = readContent()
       shown.current = content.text
@@ -221,6 +236,12 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
   })
   const editorRef = React.useRef(editor)
   editorRef.current = editor
+
+  /** Remembers the chip the caret was put right after, in a draft that was being typed elsewhere. */
+  function noteUnfinished(current: Editor) {
+    const { empty, $from } = current.state.selection
+    unfinished.current = empty ? $from.nodeBefore?.attrs.chip?.id ?? null : null
+  }
 
   /** Starts over with another draft: the caret is after it, and undo does not reach the one before. */
   function restore(current: Editor, content: ChatComposerContent) {
@@ -234,6 +255,7 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
     current.commands.setContent(parseDraft(source, { draft: true, inLine: false }, { chips }), { emitUpdate: false })
     const { doc, plugins } = current.state
     current.view.updateState(EditorState.create({ doc, plugins, selection: Selection.atEnd(doc) }))
+    noteUnfinished(current)
     current.view.dom.dataset.empty = String(showsPlaceholder(current))
   }
 
@@ -348,6 +370,7 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
     select: (start, end = start) => {
       const { doc, tr } = editor.state
       editor.view.dispatch(tr.setSelection(TextSelection.between(doc.resolve(positionAt(doc, start)), doc.resolve(positionAt(doc, end)))).scrollIntoView())
+      noteUnfinished(editor)
       editor.view.focus()
     },
     clear: () => { editor?.commands.clearContent() },

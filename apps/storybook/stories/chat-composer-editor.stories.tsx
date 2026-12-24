@@ -469,6 +469,7 @@ function HeldTextExample() {
       <ChatComposerEditor ref={editor} value={text} chips={[...githubChips, skillChip, fileChip]} placeholder="Message" onContentChange={(content) => setText(content.text.slice(0, 60))} />
     </ChatComposer>
     <Button onClick={() => setText((now) => `${now} dictated`)}>Dictate</Button>
+    <Button onClick={() => setText("/code-")}>Half a word</Button>
     <Button onClick={() => editor.current?.select(text.indexOf("|"), text.indexOf("|") + 1)}>Find the bar</Button>
     <pre data-testid="held-text" className="whitespace-pre-wrap">{text}</pre>
     <pre data-testid="sent-text" className="whitespace-pre-wrap">{sent.join("|")}</pre>
@@ -516,8 +517,20 @@ export const HeldText: Story = {
     await userEvent.keyboard(`{${modifier}>}z{/${modifier}}`)
     await expect(held()).toBe(" dictated")
 
+    // A draft can come back in the middle of a word: it goes on as that word, and is a pill once it is whole.
+    await userEvent.keyboard(`{${modifier}>}a{/${modifier}}{Backspace}`)
+    await userEvent.click(canvas.getByRole("button", { name: "Half a word" }))
+    await waitFor(() => expect(pills()).toEqual(["code-"]))
+    editor.focus()
+    await userEvent.keyboard("review")
+    await expect(pills()).toEqual([])
+    await userEvent.keyboard(" it")
+    await expect(pills()).toEqual(["code-review"])
+    await expect(held()).toBe("/code-review it")
+    await userEvent.keyboard(`{${modifier}>}a{/${modifier}}{Backspace}`)
+
     // The host may refuse an edit: what it holds is what is shown.
-    for (let i = 0; i < 80; i++) await userEvent.keyboard("x")
+    await userEvent.keyboard("x".repeat(80))
     await expect(held()).toHaveLength(60)
     await expect(editor.textContent).toHaveLength(60)
     await userEvent.keyboard("{Alt>}{Enter}{/Alt}")

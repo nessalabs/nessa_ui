@@ -80,6 +80,14 @@ function spareCharacters(source: string): string[] {
   for (let code = 0xe000; spare.length < 2; code++) if (!source.includes(String.fromCharCode(code))) spare.push(String.fromCharCode(code))
   return spare
 }
+/** Whether a `<` opens a link's address, as in `[file](<my file.md>)`. */
+const opensAddress = (source: string, at: number) =>
+  source.startsWith("](", at - 2) && source.lastIndexOf("[", at - 2) >= 0 && /^<[^<>\n]*>(?:\)|\s)/.test(source.slice(at))
+/** Whether Markdown finds this whole address, and no less, where it stands without any link syntax. */
+function standsAlone(address: string): boolean {
+  if (!/^https?:\/\/[^\s<>]+$/.test(address) || /[?!.,:;*_~'"]$/.test(address)) return false
+  return !address.endsWith(")") || address.split("(").length >= address.split(")").length
+}
 const chipToken = /^NESSACHIP[a-f0-9]+END$/
 const textToken = /NESSATEXT[a-f0-9]+END/g
 
@@ -94,6 +102,12 @@ const markdownFormat: ComposerFormat = {
     Link.extend({
       // Text typed after a link is not part of it: the address would not follow.
       inclusive: false,
+      // An address with a space in it is only an address between angle brackets.
+      renderMarkdown: (node, helpers) => {
+        const { href = "", title } = node.attrs ?? {}
+        const address = /[\s()]/.test(href) && !standsAlone(href) ? `<${href}>` : href
+        return `[${helpers.renderChildren(node)}](${address}${title ? ` "${title}"` : ""})`
+      },
     }).configure({ openOnClick: false, markdownLinks: true }),
     CodeBlock.extend({
       addProseMirrorPlugins() { return [...(this.parent?.() ?? []), codeSyntaxPlugin()] },
@@ -170,7 +184,7 @@ const markdownFormat: ComposerFormat = {
     const tags = draft ? /<(?!https?:|mailto:|\/?(?:em|strong)>)/g : /<(?!https?:|mailto:)/g
     // One stands for a literal `<`, which would vanish as HTML; the other holds the start of a line where `#` or `1.` is not a new block.
     const [literalAngle, lineText] = spareCharacters(source) as [string, string]
-    const marked = editor.markdown!.parse((inLine ? lineText + source : source).replace(tags, literalAngle))
+    const marked = editor.markdown!.parse((inLine ? lineText + source : source).replace(tags, (angle, at: number, whole: string) => opensAddress(whole, at) ? angle : literalAngle))
     return JSON.parse(JSON.stringify(marked).replaceAll(literalAngle, "<").replace(lineText, ""))
   },
 
@@ -188,7 +202,7 @@ const markdownFormat: ComposerFormat = {
         const token = mintToken("TEXT")
         // An address on its own is its own link: sent as pasted, not as `[address](address)`.
         const link = node.marks?.find((mark) => mark.type === "link")
-        const address = link?.attrs?.href === node.text
+        const address = link?.attrs?.href === node.text && !link?.attrs?.title && standsAlone(node.text)
         // A label ends at its first bare bracket, and a line that opens with `>` is a quote.
         texts.set(token, address ? run : (opens && run.startsWith(">") ? "\\" : "") + markdownLiteral(run, link ? { ...block, bracketed: true } : block))
         if (address) return { ...node, text: token, marks: node.marks?.filter((mark) => mark.type !== "link") }
