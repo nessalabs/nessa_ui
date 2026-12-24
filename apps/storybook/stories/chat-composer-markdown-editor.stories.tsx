@@ -450,8 +450,18 @@ export const PillsBehaveAsText: Story = {
     await expect(Math.abs(rows - Math.round(rows))).toBeLessThan(0.02)
 
     // From the end of the last word back over " please", the pull request, " against ", both pills and the space between.
+    const surface = () => getComputedStyle(pills()[0]!.querySelector("[data-slot=chat-composer-chip]")!, "::before").backgroundColor
+    const plain = surface()
     await userEvent.click(editor)
     await userEvent.keyboard(`{${modifier}>}a{/${modifier}}`)
+    // A selected pill is drawn as selected text is: only while the editor has the focus.
+    await expect(surface()).not.toBe(plain)
+    editor.blur()
+    await waitFor(() => expect(surface()).toBe(plain))
+    editor.focus()
+    await userEvent.keyboard(`{${modifier}>}a{/${modifier}}`)
+    // Lines wrap as in a text area: the space at the end of one never opens the next.
+    await expect(getComputedStyle(editor).whiteSpace).toBe("pre-wrap")
     await userEvent.keyboard("{ArrowLeft}")
     await userEvent.keyboard("{ArrowRight}x")
     await sent(`/code-reviewx @src/composer.tsx against ${reviewed} please`)
