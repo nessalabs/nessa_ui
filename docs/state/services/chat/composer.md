@@ -19,7 +19,7 @@ sources:
     "packages/react/src/components/chat-annotations.tsx",
     "packages/react/src/components/pill-composer.tsx",
   ]
-sourceRevision: "6d308c1bc15262a27a0ac5e209d5afeff0cd70c3"
+sourceRevision: "19d556f45a97120680c9d7401176c6264680549e"
 diagramLinks: {}
 ---
 
