@@ -74,10 +74,12 @@ function MarkdownCodeView({ node, editor, updateAttributes }: NodeViewProps) {
   </NodeViewWrapper>
 }
 
-/** Stands for a literal `<` while Markdown is parsed, so a pasted tag stays text instead of vanishing as HTML. */
-const literalAngle = "\ue000"
-/** Marks the start of text pasted inside a line, where `#` or `1.` is not a new block. */
-const lineText = "\ue001"
+/** Two characters the source does not hold, to stand in it for others while it is parsed. */
+function spareCharacters(source: string): string[] {
+  const spare: string[] = []
+  for (let code = 0xe000; spare.length < 2; code++) if (!source.includes(String.fromCharCode(code))) spare.push(String.fromCharCode(code))
+  return spare
+}
 const chipToken = /^NESSACHIP[a-f0-9]+END$/
 const textToken = /NESSATEXT[a-f0-9]+END/g
 
@@ -166,6 +168,8 @@ const markdownFormat: ComposerFormat = {
   // A draft this format wrote may hold the two tags its serializer falls back to; anywhere else they are text.
   read: (editor, source, { draft, inLine }) => {
     const tags = draft ? /<(?!https?:|mailto:|\/?(?:em|strong)>)/g : /<(?!https?:|mailto:)/g
+    // One stands for a literal `<`, which would vanish as HTML; the other holds the start of a line where `#` or `1.` is not a new block.
+    const [literalAngle, lineText] = spareCharacters(source) as [string, string]
     const marked = editor.markdown!.parse((inLine ? lineText + source : source).replace(tags, literalAngle))
     return JSON.parse(JSON.stringify(marked).replaceAll(literalAngle, "<").replace(lineText, ""))
   },
@@ -173,7 +177,7 @@ const markdownFormat: ComposerFormat = {
   write: (editor, document) => {
     const texts = new Map<string, string>()
     // The serializer escapes every special character and entity; text it never sees comes back as it was typed.
-    const visit = (node: JSONContent, block = blockMarks("")): JSONContent => {
+    const visit = (node: JSONContent, block = blockMarks(""), opens = false): JSONContent => {
       if (node.type === "codeBlock") return node
       if (node.type === "text" && node.text && !isCode(node)) {
         // Spaces around a run decide where bold and italic may close, so they stay in sight.
@@ -183,8 +187,10 @@ const markdownFormat: ComposerFormat = {
         if (!/[\\`*_[\]~&<>:]/.test(run)) return node
         const token = mintToken("TEXT")
         // An address on its own is its own link: sent as pasted, not as `[address](address)`.
-        const address = node.marks?.find((mark) => mark.type === "link")?.attrs?.href === node.text
-        texts.set(token, address ? run : markdownLiteral(run, block))
+        const link = node.marks?.find((mark) => mark.type === "link")
+        const address = link?.attrs?.href === node.text
+        // A label ends at its first bare bracket, and a line that opens with `>` is a quote.
+        texts.set(token, address ? run : (opens && run.startsWith(">") ? "\\" : "") + markdownLiteral(run, link ? { ...block, bracketed: true } : block))
         if (address) return { ...node, text: token, marks: node.marks?.filter((mark) => mark.type !== "link") }
         return { ...node, text: node.text.slice(0, at) + token + node.text.slice(at + run.length) }
       }
@@ -194,7 +200,7 @@ const markdownFormat: ComposerFormat = {
         node.content.map((child) => (child.text?.replace(chipToken, "\ufffc")) ?? (child.type === "hardBreak" ? "\n" : "\ufffc")).join(""),
         node.content.flatMap((child) => marksOf(child).map((mark) => formattingMarks[mark.type] ?? "")),
       ) : block
-      return { ...node, content: node.content.map((child) => visit(child, marks)) }
+      return { ...node, content: node.content.map((child, index, all) => visit(child, marks, inline && (index === 0 || all[index - 1]!.type === "hardBreak"))) }
     }
     return editor.markdown!.serialize(visit(document)).replace(textToken, (token) => texts.get(token) ?? token)
   },

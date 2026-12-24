@@ -486,6 +486,13 @@ export const PillsBehaveAsText: Story = {
     await userEvent.keyboard("{Backspace}*")
     await expect(editor.querySelector("em")).not.toBeNull()
 
+    // A draft that comes back holds what was pasted, whatever its characters could have meant.
+    for (const literal of ["\\> quote", "\\[a\\]: https://example.com", "[a\\]b](https://example.com)", "A\ue000B\ue001<C"]) {
+      await userEvent.keyboard(`{${modifier}>}a{/${modifier}}{Backspace}`)
+      paste(literal)
+      await sent(literal)
+    }
+
     // A pill's word is out of reach of formatting, whatever characters it holds; text beside it is not.
     await userEvent.keyboard(`{${modifier}>}a{/${modifier}}{Backspace}`)
     paste("**see** @src/__init__.py and @src/_app_/_x_.ts, `run @src/__init__.py x`")

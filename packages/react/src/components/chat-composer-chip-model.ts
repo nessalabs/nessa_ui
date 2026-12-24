@@ -119,7 +119,7 @@ const punctuation = /[!-/:-@[-`{-~]/
 export interface BlockMarks {
   /** Characters that some pair in the block could turn into formatting. */
   paired: ReadonlySet<string>
-  /** Whether square brackets in the block could read as a link. */
+  /** Whether square brackets in the block could read as a link or the address of one. */
   bracketed: boolean
 }
 
@@ -127,7 +127,7 @@ export interface BlockMarks {
 export function blockMarks(text: string, used: Iterable<string> = []): BlockMarks {
   return {
     paired: new Set([...[..."*_~`"].filter((mark) => formats(text, mark)), ...used]),
-    bracketed: /\[[^\]]*\][([]/.test(text),
+    bracketed: /\[[^\]]*\][([:]/.test(text),
   }
 }
 
