@@ -401,6 +401,32 @@ function PillsExample() {
   </div>
 }
 
+/** Restores a bold draft that ends in a word still being typed. */
+export const RestoredHalfWord: Story = {
+  parameters: storyDocumentation("A draft can come back in the middle of a word that a rule draws as a pill. Typing on continues the word, in the formatting it had, and it is a pill again once it is finished."),
+  render: () => {
+    const [text, setText] = React.useState("")
+    return <div className="mx-auto w-full max-w-xl space-y-4">
+      <ChatComposer>
+        <ChatComposerMarkdownEditor defaultContent={{ text: "**see @src/a.ts**", parts: [] }} chips={[fileChip]} onContentChange={(content) => setText(content.text)} />
+      </ChatComposer>
+      <pre data-testid="pill-draft" className="whitespace-pre-wrap">{text}</pre>
+    </div>
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const editor = canvas.getByRole("textbox", { name: "Message" })
+    await waitFor(() => expect(editor.querySelectorAll("[data-chip-id]")).toHaveLength(1))
+    editor.focus()
+    await userEvent.keyboard("x")
+    await expect(editor.querySelectorAll("[data-chip-id]")).toHaveLength(0)
+    await waitFor(() => expect(canvas.getByTestId("pill-draft").textContent).toBe("**see @src/a.tsx**"))
+    await userEvent.keyboard(" ")
+    await expect(editor.querySelectorAll("[data-chip-id]")).toHaveLength(1)
+  },
+}
+
+
 export const PillsBehaveAsText: Story = {
   parameters: storyDocumentation("The chips list draws links, skills and files as pills while the draft keeps their text. A pill is one character to the caret: one arrow press steps over it, Backspace deletes it, typing beside it never replaces it, undo and paste bring it back, and it never changes the height of its line or leaves the composer."),
   render: () => <PillsExample />,

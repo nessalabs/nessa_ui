@@ -189,12 +189,15 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
         },
       },
       handleTextInput: (view, from, to, text) => {
-        const chip = view.state.doc.resolve(from).nodeBefore?.attrs.chip as ChatComposerChip | undefined
-        const word = chip?.textValue ?? ""
-        // A chip the host put in stands for more than a word, and stays.
-        if (from !== to || !chip || chip.id !== unfinished.current || !recognize(word, true) || !/^[\p{L}\p{N}_./-]/u.test(text)) return false
+        const before = view.state.doc.resolve(from).nodeBefore
+        const chip = before?.attrs.chip as ChatComposerChip | undefined
+        if (from !== to || !before || !chip || chip.id !== unfinished.current || !/^[\p{L}\p{N}_./-]/u.test(text)) return false
+        // A chip the host put in stands for more than its word, and stays.
+        const word = chip.textValue ?? ""
+        const drawn = recognize(word, true)
+        if (!drawn || drawn.label !== chip.label || drawn.kind !== chip.kind) return false
         // The word goes on: it is text again until it is finished.
-        view.dispatch(view.state.tr.replaceWith(from - 1, from, view.state.schema.text(word + text)).scrollIntoView())
+        view.dispatch(view.state.tr.replaceWith(from - 1, from, view.state.schema.text(word + text, before.marks)).scrollIntoView())
         return true
       },
       handlePaste: (_view, event) => {
@@ -265,12 +268,11 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
   }, [editor])
 
   // As with any controlled input, once an edit has been answered the draft is the host's text.
-  const value = typeof props.value === "string" ? props.value : props.value?.text
+  const { value } = props
   React.useLayoutEffect(() => {
     if (!editor || value === undefined || value === shown.current || editor.view.composing) return
     shown.current = value
-    const held = latest.current.props.value
-    restore(editor, typeof held === "object" ? held : { text: value, parts: [] })
+    restore(editor, { text: value, parts: [] })
   }, [editor, value, edits])
 
   /** Reads draft text into the document's shape, with its tokens and the words the rules answer for as chips. */

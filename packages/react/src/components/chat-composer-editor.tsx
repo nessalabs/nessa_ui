@@ -79,12 +79,11 @@ export interface ChatComposerEditorProps
    */
   chips?: readonly ChipRule[]
   /**
-   * The draft, when the host holds it, as with any controlled input: give back what `onContentChange` reported in the
-   * same update. Any other text starts a new draft, with the caret after it and nothing to undo. A host that inserts
-   * chips gives back the whole content, to keep them; one that has only text gives the text, whose words a rule in
-   * `chips` draws as pills.
+   * The draft's text, when the host holds it, as with any controlled input: give back what `onContentChange` reported
+   * in the same update. Any other text starts a new draft, with the caret after it and nothing to undo. Chips the host
+   * inserted come back as their text unless a rule in `chips` draws them.
    */
-  value?: string | ChatComposerContent
+  value?: string
   /** Reports the serialized content after every edit, chip insertion, or chip removal. */
   onContentChange?: (content: ChatComposerContent) => void
   /**

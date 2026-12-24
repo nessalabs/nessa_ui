@@ -33,7 +33,7 @@ ChatComposerEditor and ChatComposerMarkdownEditor are one editor over two draft 
 
 In either editor a chip is one character of the text around it: the caret steps over it, a selection covers it, and deleting, copying, pasting and undo treat it like a letter. `chips` is the host's list of rules for which words are drawn as chips. A rule is a pattern, a function that turns the match into a label, and an icon; `githubChips`, `skillChip` and `fileChip` are ready-made, and a host adds its own beside them. The first rule that matches a whole word wins. The word stays in the draft's text, so the pill is only how it is drawn. Words are asked about when they are pasted, restored, or finished with a space, and never inside code.
 
-A host that keeps the draft itself passes it as `value`, as its text or, to keep the chips it inserted, as the whole content. It gives back what `onContentChange` reported; any other text, such as a cleared draft, a dictated word or another conversation's draft, replaces what is there with the caret after it.
+A host that keeps the draft itself passes it as `value`. It gives back the text `onContentChange` reported; any other text, such as a cleared draft, a dictated word or another conversation's draft, replaces what is there with the caret after it.
 
 `fileDrop` merges FileDropZone into the form and filters by accepted type, size and count. The host receives Files and creates its own attachments. Without that prop, the composer takes no attachments but still cancels file drops over itself to prevent browser navigation. Directory expansion and rejection are explicit FileDropZone options; rejected entries carry type, size, count or folder reasons. A partial accepted set is not an uploaded set.
 
