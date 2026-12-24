@@ -4,7 +4,7 @@ import * as React from "react"
 import type { Editor, Extensions, JSONContent } from "@tiptap/core"
 import { EditorContent, NodeViewWrapper, useEditor, type NodeViewProps } from "@tiptap/react"
 import { closeHistory } from "@tiptap/pm/history"
-import { EditorState, Selection } from "@tiptap/pm/state"
+import { EditorState, Selection, TextSelection } from "@tiptap/pm/state"
 import { Fragment, Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { cn } from "@/lib/utils"
 import { ChatComposerChipView } from "./chat-composer-editor-chip"
@@ -91,6 +91,29 @@ function mapText(node: JSONContent, rewrite: (node: JSONContent, block: boolean)
 
 const marksOf = (node: JSONContent) => node.marks ?? []
 
+/** Where a character of the text stands in the document; one inside a chip's word is after the chip. */
+function positionAt(doc: ProseMirrorNode, offset: number): number {
+  let left = offset
+  let found: number | null = null
+  let last = 0
+  doc.descendants((node, pos) => {
+    if (found !== null) return false
+    if (node.isTextblock) {
+      if (last > 0) left--
+      last = pos + 1
+      if (left <= 0) found = last
+      return true
+    }
+    if (!node.isInline) return true
+    const length = node.isText ? node.nodeSize : (node.attrs.chip?.textValue ?? node.attrs.chip?.label ?? " ").length
+    last = pos + node.nodeSize
+    if (left <= length) found = node.isText ? pos + left : last
+    left -= length
+    return false
+  })
+  return found ?? last
+}
+
 /** Native events a host's bubble handler stopped, which it saw while they were still on their way down. */
 const stopped = new WeakSet<Event>()
 /** Runs a host's handler before the editor's, which it may prevent. Stopping the event still only shields what is around the composer. */
@@ -118,6 +141,8 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
     ...format.extensions(() => latest.current.context.submitOnEnter),
     createChipExtension(SurfaceChipView, recognize),
   ], [format, recognize])
+  /** A press is giving the editor focus, and places the caret itself. */
+  const pressing = React.useRef(false)
   /** The draft's text as the host last heard or gave it. */
   const shown = React.useRef("")
   const [edits, countEdit] = React.useReducer((count: number) => count + 1, 0)
@@ -138,6 +163,16 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
       handleDOMEvents: {
         // A host's text waits for the input method, whose last word the editor reads just after this.
         compositionend: () => { setTimeout(countEdit, 50); return false },
+        mousedown: () => {
+          pressing.current = true
+          setTimeout(() => { pressing.current = false })
+          return false
+        },
+        // Focus given by code or a key brings the caret back to where it was at once, before the next letter.
+        focus: (view) => {
+          if (!pressing.current) view.focus()
+          return false
+        },
         keydown: (view, event) => {
           // Escape belongs to the surrounding pane/dialog rather than node selection.
           if (event.key === "Escape" && !event.isComposing) return true
@@ -310,6 +345,11 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
 
   React.useImperativeHandle<ChatComposerEditorHandle | null, ChatComposerEditorHandle | null>(props.ref, () => editor ? ({
     focus: () => { editor?.commands.focus() },
+    select: (start, end = start) => {
+      const { doc, tr } = editor.state
+      editor.view.dispatch(tr.setSelection(TextSelection.between(doc.resolve(positionAt(doc, start)), doc.resolve(positionAt(doc, end)))).scrollIntoView())
+      editor.view.focus()
+    },
     clear: () => { editor?.commands.clearContent() },
     insertText: (text) => { if (!latest.current.props.disabled) insertDraft(text) },
     insertChip: (chip) => {

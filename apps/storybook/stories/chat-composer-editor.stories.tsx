@@ -463,11 +463,13 @@ export const MentionTrigger: Story = {
 function HeldTextExample() {
   const [text, setText] = React.useState("**not bold** @src/my_file.ts")
   const [sent, setSent] = React.useState<string[]>([])
+  const editor = React.useRef<ChatComposerEditorHandle>(null)
   return <div className="mx-auto w-full max-w-xl space-y-4">
     <ChatComposer submitOnEnter onSubmit={(event) => { event.preventDefault(); setSent((all) => [...all, text]); setText("") }}>
-      <ChatComposerEditor value={text} chips={[...githubChips, skillChip, fileChip]} placeholder="Message" onContentChange={(content) => setText(content.text.slice(0, 60))} />
+      <ChatComposerEditor ref={editor} value={text} chips={[...githubChips, skillChip, fileChip]} placeholder="Message" onContentChange={(content) => setText(content.text.slice(0, 60))} />
     </ChatComposer>
     <Button onClick={() => setText((now) => `${now} dictated`)}>Dictate</Button>
+    <Button onClick={() => editor.current?.select(text.indexOf("|"), text.indexOf("|") + 1)}>Find the bar</Button>
     <pre data-testid="held-text" className="whitespace-pre-wrap">{text}</pre>
     <pre data-testid="sent-text" className="whitespace-pre-wrap">{sent.join("|")}</pre>
   </div>
@@ -497,6 +499,13 @@ export const HeldText: Story = {
     await waitFor(() => expect(editor).toHaveAttribute("data-empty", "true"))
     await userEvent.keyboard("again")
     await waitFor(() => expect(held()).toBe("again"))
+
+    // Characters are counted as a text box counts them, whatever is drawn as a pill.
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}@src/a.ts now{Shift>}{Enter}{Enter}{/Shift}b|c")
+    await userEvent.click(canvas.getByRole("button", { name: "Find the bar" }))
+    await userEvent.keyboard("-")
+    await waitFor(() => expect(held()).toBe("again\n@src/a.ts now\n\nb-c"))
+    await expect(editor).toHaveFocus()
 
     // Another draft starts over: undo cannot bring the one before it into this one.
     const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "Meta" : "Control"

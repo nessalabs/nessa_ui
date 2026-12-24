@@ -47,6 +47,11 @@ export interface ChatComposerContent {
 /** The imperative surface of a ChatComposerEditor. */
 export interface ChatComposerEditorHandle {
   focus: () => void
+  /**
+   * Gives focus with these characters selected, or the caret there when `end` is left out. They are counted as a text
+   * box counts its own: a line break is one, and a pill is as long as its word.
+   */
+  select: (start: number, end?: number) => void
   /** Empties the editor and reports the empty content. */
   clear: () => void
   /** Inserts an atomic chip at the caret, followed by a space. */
