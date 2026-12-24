@@ -1370,6 +1370,7 @@ export { GitHistory, layoutGitHistory, type GitHistoryProps, type GitCommit, typ
 export { GitCommitDetails, type GitCommitDetailsProps, type GitCommitDetailsData, type GitChangedFile, type GitCommitResource } from "./components/git-commit-details"
 
 export { ChatComposerMarkdownEditor, type ChatComposerMarkdownEditorProps } from "./components/chat-composer-markdown-editor"
+export { fileChip, githubChips, skillChip, type ChipRule } from "./components/chat-composer-chips"
 
 export { CodeEditor, type CodeEditorProps, type CodeEditorLanguage } from "./components/code-editor"
 export {
