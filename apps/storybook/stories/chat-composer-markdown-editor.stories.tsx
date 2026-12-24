@@ -485,5 +485,26 @@ export const PillsBehaveAsText: Story = {
     await userEvent.keyboard("*see @src/a.ts ")
     await userEvent.keyboard("{Backspace}*")
     await expect(editor.querySelector("em")).not.toBeNull()
+
+    // A pill's word is out of reach of formatting, whatever characters it holds; text beside it is not.
+    await userEvent.keyboard(`{${modifier}>}a{/${modifier}}{Backspace}`)
+    paste("**see** @src/__init__.py and @src/_app_/_x_.ts, `run @src/__init__.py x`")
+    await sent("**see** @src/__init__.py and @src/_app_/_x_.ts, `run @src/__init__.py x`")
+    await expect(pills()).toHaveLength(2)
+    await expect(editor.querySelectorAll("strong")).toHaveLength(1)
+    for (const formatted of [
+      "**see https://github.com/a/b/pull/1/files**",
+      "`gh pr view https://github.com/a/b/pull/1/files`",
+      "[the pr https://github.com/a/b/pull/1/files](https://x.com)",
+      "~~old https://github.com/a/b/issues/1#c~~",
+      "**see @src/__init__.py**",
+      "**see https://github.com/a/b/pull/1/files**, then",
+      "(**see https://github.com/a/b/pull/1/files**)",
+    ]) {
+      await userEvent.keyboard(`{${modifier}>}a{/${modifier}}{Backspace}`)
+      paste(formatted)
+      await sent(formatted)
+      await expect(editor.querySelector("strong, code, a, s")).not.toBeNull()
+    }
   },
 }

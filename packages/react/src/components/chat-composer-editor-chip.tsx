@@ -39,7 +39,7 @@ export function ChatComposerChipView({
         "relative inline-flex max-w-full min-w-0 select-none items-baseline gap-1 whitespace-nowrap leading-none px-[0.4em] text-accent-foreground in-data-[chip-selected]:text-[var(--nessa-text-selection-foreground)]",
         // The box is shorter than the text around it and the surface is drawn past it, so a pill never sets a line's or a caret's height.
         "before:absolute before:inset-x-0 before:-inset-y-[0.14em] before:rounded-[0.4em] before:bg-accent in-data-[chip-selected]:before:bg-[var(--nessa-text-selection)]",
-        onPress && "cursor-pointer",
+        "cursor-default",
         chip.className,
       )}
     >

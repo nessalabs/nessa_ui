@@ -2,6 +2,7 @@ import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, userEvent, waitFor, within } from "storybook/test"
 import {
+  Button,
   ChatComposer,
   ChatComposerAction,
   ChatComposerActions,
@@ -9,6 +10,9 @@ import {
   ChatComposerFooter,
   ChatComposerSubmit,
   ChatComposerTrigger,
+  fileChip,
+  githubChips,
+  skillChip,
   SectionedListbox,
   type ChatComposerContent,
   type ChatComposerEditorHandle,
@@ -301,20 +305,10 @@ export const InlineAttachments: Story = {
       canvasElement.querySelector('[data-slot="chip-press-note"]'),
     ).toHaveTextContent("Chip pressed: Mira Chen")
 
-    // Backspace directly after a chip removes the whole chip at once. (The
-    // caret is placed explicitly because user-event's click on a
-    // contenteditable leaves a whole-content selection.)
-    const doc = canvasElement.ownerDocument
-    const secondHost = chips()[1]!.closest<HTMLElement>(
-      '[data-slot="chat-composer-chip-host"]',
-    )!
-    const afterSecond = secondHost.nextSibling as globalThis.Text
-    editor.focus()
-    const caretRange = doc.createRange()
-    caretRange.setStart(afterSecond, 0)
-    caretRange.collapse(true)
-    doc.getSelection()!.removeAllRanges()
-    doc.getSelection()!.addRange(caretRange)
+    // Backspace directly after a chip removes the whole chip at once.
+    await userEvent.click(editor)
+    await userEvent.keyboard("{End}{Backspace}")
+    await expect(chips()).toHaveLength(2)
     await userEvent.keyboard("{Backspace}")
     await waitFor(async () => expect(chips()).toHaveLength(1))
     await expect(chips()[0]).toHaveTextContent(/Mira Chen$/)
@@ -462,5 +456,62 @@ export const MentionTrigger: Story = {
     await waitFor(async () => expect(panel()).toBeNull())
     await waitFor(async () => expect(chips()).toHaveLength(1))
     await expect(chips()[0]).toHaveTextContent(/Noah Patel$/)
+  },
+}
+
+/** Holds the draft's text itself, the way a host with its own store does. */
+function HeldTextExample() {
+  const [text, setText] = React.useState("**not bold** @src/my_file.ts")
+  const [sent, setSent] = React.useState<string[]>([])
+  return <div className="mx-auto w-full max-w-xl space-y-4">
+    <ChatComposer submitOnEnter onSubmit={(event) => { event.preventDefault(); setSent((all) => [...all, text]); setText("") }}>
+      <ChatComposerEditor value={text} chips={[...githubChips, skillChip, fileChip]} placeholder="Message" onContentChange={(content) => setText(content.text.slice(0, 60))} />
+    </ChatComposer>
+    <Button onClick={() => setText((now) => `${now} dictated`)}>Dictate</Button>
+    <pre data-testid="held-text" className="whitespace-pre-wrap">{text}</pre>
+    <pre data-testid="sent-text" className="whitespace-pre-wrap">{sent.join("|")}</pre>
+  </div>
+}
+
+export const HeldText: Story = {
+  parameters: storyDocumentation(
+    "The host holds the draft through value: it gives back what onContentChange reported, and any other text, such as a dictated word or an emptied draft, replaces what is there. Nothing typed is formatted, and words the chips rules answer for are pills.",
+  ),
+  render: () => <HeldTextExample />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const editor = canvas.getByRole("textbox", { name: "Message" })
+    const held = () => canvas.getByTestId("held-text").textContent
+    const pills = () => [...editor.querySelectorAll("[data-chip-id]")].map((pill) => pill.textContent)
+    await waitFor(() => expect(pills()).toEqual(["my_file.ts"]))
+    await userEvent.click(editor)
+    await userEvent.keyboard("{End} # one{Shift>}{Enter}{/Shift}- two *x*")
+    await waitFor(() => expect(held()).toBe("**not bold** @src/my_file.ts # one\n- two *x*"))
+    await expect(editor.querySelector("strong, h1, li, em")).toBeNull()
+    await userEvent.click(canvas.getByRole("button", { name: "Dictate" }))
+    await waitFor(() => expect(editor.textContent).toContain("two *x* dictated"))
+    await expect(pills()).toEqual(["my_file.ts"])
+    editor.focus()
+    await userEvent.keyboard("{Enter}")
+    await waitFor(() => expect(canvas.getByTestId("sent-text").textContent).toBe("**not bold** @src/my_file.ts # one\n- two *x* dictated"))
+    await waitFor(() => expect(editor).toHaveAttribute("data-empty", "true"))
+    await userEvent.keyboard("again")
+    await waitFor(() => expect(held()).toBe("again"))
+
+    // Another draft starts over: undo cannot bring the one before it into this one.
+    const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "Meta" : "Control"
+    await userEvent.keyboard(`{${modifier}>}a{/${modifier}}{Backspace}`)
+    await userEvent.click(canvas.getByRole("button", { name: "Dictate" }))
+    await waitFor(() => expect(editor.textContent).toContain("dictated"))
+    editor.focus()
+    await userEvent.keyboard(`{${modifier}>}z{/${modifier}}`)
+    await expect(held()).toBe(" dictated")
+
+    // The host may refuse an edit: what it holds is what is shown.
+    for (let i = 0; i < 80; i++) await userEvent.keyboard("x")
+    await expect(held()).toHaveLength(60)
+    await expect(editor.textContent).toHaveLength(60)
+    await userEvent.keyboard("{Alt>}{Enter}{/Alt}")
+    await waitFor(() => expect(held()).toBe(""))
   },
 }
