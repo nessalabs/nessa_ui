@@ -55,6 +55,9 @@ export function acrossChip(
   return isChip(next) ? pos + direction : null
 }
 
+const opening = new Set("([\"'")
+const closing = new Set(".,;:!?)]\"'")
+
 /** One part of a run of text: words to keep, or a word a chip stands for. */
 export type RecognizedText<Chip> = { text: string; chip?: Chip }
 
@@ -73,8 +76,11 @@ export function recognizeWords<Chip>(
   let kept = ""
   let first = opens
   for (const word of text.split(/(\s+)/)) {
-    const [, open = "", inner = "", close = ""] =
-      /^([("'[]*)(.*?)([.,;:!?)"'\]]*)$/s.exec(word) ?? []
+    let start = 0
+    let end = word.length
+    while (start < end && opening.has(word[start]!)) start++
+    while (end > start && closing.has(word[end - 1]!)) end--
+    const [open, inner, close] = [word.slice(0, start), word.slice(start, end), word.slice(end)]
     const whole = word.trim() ? recognize(word, first) : null
     const chip = whole ?? (inner && inner !== word ? recognize(inner, first && open === "") : null)
     if (word.trim()) first = false
@@ -109,15 +115,29 @@ function formats(text: string, mark: string): boolean {
 
 const punctuation = /[!-/:-@[-`{-~]/
 
+/** What Markdown could read formatting from across one block, whose text a chip or a mark may split into runs. */
+export interface BlockMarks {
+  /** Characters that some pair in the block could turn into formatting. */
+  paired: ReadonlySet<string>
+  /** Whether square brackets in the block could read as a link. */
+  bracketed: boolean
+}
+
+/** Reads a whole block, with one character for each chip in it. `used` are the characters its own formatting is written with. */
+export function blockMarks(text: string, used: Iterable<string> = []): BlockMarks {
+  return {
+    paired: new Set([...[..."*_~`"].filter((mark) => formats(text, mark)), ...used]),
+    bracketed: /\[[^\]]*\][([]/.test(text),
+  }
+}
+
 /**
  * Text as a Markdown draft holds it: what was typed, with a backslash only
  * where Markdown would otherwise read formatting into it. `snake_case`,
  * `a < b` and `C:\src` reach the reader as written.
  */
-export function markdownLiteral(text: string): string {
-  const paired = new Set([..."*_~`"].filter((mark) => formats(text, mark)))
-  const bracketed = /\[[^\]]*\][([]/.test(text)
-  return text.replace(/[\\`*_[\]~&]/g, (char, at: number) => {
+export function markdownLiteral(text: string, { paired, bracketed }: BlockMarks = blockMarks(text)): string {
+  return text.replace(/[\\`*_[\]~&<]/g, (char, at: number) => {
     const before = text[at - 1] ?? ""
     const after = text[at + 1] ?? ""
     const escaped = `\\${char}`
@@ -126,10 +146,14 @@ export function markdownLiteral(text: string): string {
         return punctuation.test(after) || after === "\n" || after === "" ? escaped : char
       case "&":
         return /^&(#\d+|#x[\da-f]+|\w+);/i.test(text.slice(at)) ? "&amp;" : char
+      case "<":
+        // The two tags the serializer writes itself, when bold and italic overlap.
+        return /^<\/?(?:em|strong)>/i.test(text.slice(at, at + 10)) ? escaped : char
       case "[":
       case "]":
         return bracketed ? escaped : char
       default:
+        if (/^\s/.test(before) && /^\s/.test(after) && char !== "`") return char
         return paired.has(char) && !(char === "_" && letter.test(before) && letter.test(after)) ? escaped : char
     }
   })

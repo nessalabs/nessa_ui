@@ -4,7 +4,7 @@ import * as React from "react"
 import { Extension, textblockTypeInputRule, type NodeViewProps, type Editor, type JSONContent } from "@tiptap/core"
 import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor } from "@tiptap/react"
 import { closeHistory } from "@tiptap/pm/history"
-import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state"
+import { Plugin, PluginKey, Selection } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
 import { Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { useCodeSyntax, type CodeSyntaxToken } from "./code-editor-syntax"
@@ -19,8 +19,8 @@ import Link from "@tiptap/extension-link"
 import { cn } from "@/lib/utils"
 import { CodeEditor } from "./code-editor"
 import { ChatComposerChipView } from "./chat-composer-editor-chip"
-import { createChipExtension, opensMessage } from "./chat-composer-chip-extension"
-import { chipNode, chipNodeName, markdownLiteral, recognizeWords } from "./chat-composer-chip-model"
+import { createChipExtension, maybeChip, opensMessage } from "./chat-composer-chip-extension"
+import { blockMarks, chipNode, chipNodeName, markdownLiteral, recognizeWords } from "./chat-composer-chip-model"
 import { chipForWord, type ChipRule } from "./chat-composer-chips"
 import { ChatComposerContext, requestComposerSubmit, scanTriggerToken, type ChatComposerInputAdapter } from "./chat-composer"
 import type { ChatComposerChip, ChatComposerContent, ChatComposerEditorHandle, ChatComposerEditorProps } from "./chat-composer-editor"
@@ -110,8 +110,8 @@ const chipToken = /NESSACHIP[a-f0-9]+END/g
 const textToken = /NESSATEXT[a-f0-9]+END/g
 const mintToken = (kind: string) => `NESSA${kind}${crypto.randomUUID().replaceAll("-", "")}END`
 
-/** What this page's composers last copied, so a paste of the same text keeps its chips. */
-let lastCopied: { text: string; slice: { content?: JSONContent[] } | null } | null = null
+/** What this page's composers last copied, so a paste of the same text keeps its chips; `plain` is its text for a code block. */
+let lastCopied: { text: string; plain: string; slice: { content?: JSONContent[] } | null } | null = null
 
 /** Rewrites every text run; `rewrite` answers with the nodes that replace it, told whether the run is code. */
 function mapText(node: JSONContent, rewrite: (node: JSONContent, code: boolean) => JSONContent[]): JSONContent {
@@ -121,7 +121,10 @@ function mapText(node: JSONContent, rewrite: (node: JSONContent, code: boolean) 
     : [mapText(child, rewrite)]) }
 }
 
-const isCode = (node: JSONContent) => node.marks?.some((mark) => mark.type === "code") ?? false
+const marksOf = (node: JSONContent) => node.marks ?? []
+const isCode = (node: JSONContent) => marksOf(node).some((mark) => mark.type === "code")
+/** The character each kind of formatting is written with, which cannot stand beside it as itself. */
+const formattingMarks: Record<string, string> = { bold: "*", italic: "*", strike: "~", code: "`" }
 
 /** Props shared with the plain editor, with Markdown parsing and serialization semantics. */
 export interface ChatComposerMarkdownEditorProps extends ChatComposerEditorProps {
@@ -239,8 +242,11 @@ export function ChatComposerMarkdownEditor(props: ChatComposerMarkdownEditorProp
     editable: !props.disabled,
     editorProps: {
       clipboardTextSerializer: (slice) => {
-        const text = readContent({ type: "doc", content: slice.content.toJSON() }).text
-        lastCopied = { text, slice: slice.toJSON() }
+        const plain = slice.content.textBetween(0, slice.content.size, "\n", (leaf) => leaf.attrs.chip?.textValue ?? leaf.attrs.chip?.label ?? "\n")
+        const only = slice.content.childCount === 1 ? slice.content.firstChild : null
+        // Part of a code block is copied as its characters, not as a block of its own.
+        const text = only?.type.name === "codeBlock" && slice.openStart > 0 ? plain : readContent({ type: "doc", content: slice.content.toJSON() }).text
+        lastCopied = { text, plain, slice: slice.toJSON() }
         return text
       },
       handleDOMEvents: {
@@ -261,7 +267,7 @@ export function ChatComposerMarkdownEditor(props: ChatComposerMarkdownEditorProp
         const { onPasteAttachment, pasteAttachmentMinLength = 500, onPasteFiles } = latest.current.props
         const text = event.clipboardData?.getData("text/plain") ?? ""
         if (text && _view.state.selection.$from.parent.type.name === "codeBlock") {
-          _view.dispatch(_view.state.tr.insertText(text))
+          _view.dispatch(_view.state.tr.insertText(text === lastCopied?.text ? lastCopied.plain : text))
           return true
         }
         if (text && onPasteAttachment && text.length >= pasteAttachmentMinLength) onPasteAttachment(text)
@@ -304,13 +310,17 @@ export function ChatComposerMarkdownEditor(props: ChatComposerMarkdownEditorProp
       chips.set(token, part.chip)
       return token
     }).join("") : content.text
-    editor.chain().setContent(parseMarkdown(source, chips), { emitUpdate: false }).command(({ tr }) => { tr.setMeta("addToHistory", false); return true }).run()
+    editor.chain().setContent(parseMarkdown(source, { chips, draft: true }), { emitUpdate: false }).command(({ tr }) => { tr.setMeta("addToHistory", false); return true }).run()
     editor.commands.setTextSelection(editor.state.doc.content.size - 1)
   }, [editor])
 
-  /** Parses Markdown into the document's shape, with its tokens and recognized words as chips and its tags as text. */
-  function parseMarkdown(source: string, chips?: ReadonlyMap<string, ChatComposerChip>, opens = true): JSONContent {
-    const marked = editorRef.current!.markdown!.parse(source.replace(/<(?!(?:https?:|mailto:))/g, literalAngle))
+  /**
+   * Parses Markdown into the document's shape, with its tokens and recognized words as chips and its tags as text.
+   * A `draft` this editor wrote may hold the two tags its serializer falls back to; anywhere else they are text.
+   */
+  function parseMarkdown(source: string, { chips, opens = true, draft = false }: { chips?: ReadonlyMap<string, ChatComposerChip>; opens?: boolean; draft?: boolean }): JSONContent {
+    const tags = draft ? /<(?!https?:|mailto:|\/?(?:em|strong)>)/g : /<(?!https?:|mailto:)/g
+    const marked = editorRef.current!.markdown!.parse(source.replace(tags, literalAngle))
     const parsed: JSONContent = JSON.parse(JSON.stringify(marked).replaceAll(literalAngle, "<").replace(lineText, ""))
     let first = opens
     const text = (node: JSONContent, value: string): JSONContent[] => value ? [{ ...node, text: value }] : []
@@ -324,10 +334,10 @@ export function ChatComposerMarkdownEditor(props: ChatComposerMarkdownEditorProp
       const nodes: JSONContent[] = []
       let offset = 0
       const words = (run: string) => {
-        const parts = recognizeWords(run, recognize, first)
+        const parts = recognizeWords(run, (word, opening) => maybeChip(marksOf(node), word) ? recognize(word, opening) : null, first)
         if (run.trim()) first = false
         for (const part of parts) {
-          nodes.push(...(part.chip ? [{ type: chipNodeName, attrs: { chip: part.chip } }] : text(node, part.text)))
+          nodes.push(...(part.chip ? [{ type: chipNodeName, attrs: { chip: part.chip }, marks: marksOf(node).filter((mark) => mark.type !== "link") }] : text(node, part.text)))
         }
       }
       for (const match of value.matchAll(chipToken)) {
@@ -357,7 +367,7 @@ export function ChatComposerMarkdownEditor(props: ChatComposerMarkdownEditorProp
       slice = Slice.fromJSON(schema, { ...lastCopied.slice, content: lastCopied.slice?.content?.map(renew) })
     } else {
       const inLine = selection.$from.parentOffset > 0 && !source.includes("\n")
-      const doc = schema.nodeFromJSON(parseMarkdown(inLine ? lineText + source : source, undefined, opensMessage(current.state.doc, selection.from)))
+      const doc = schema.nodeFromJSON(parseMarkdown(inLine ? lineText + source : source, { opens: opensMessage(current.state.doc, selection.from) }))
       const joins = (node: ProseMirrorNode | null) => node?.type.name === "paragraph" ? 1 : 0
       slice = new Slice(doc.content, joins(doc.firstChild), joins(doc.lastChild))
     }
@@ -371,7 +381,7 @@ export function ChatComposerMarkdownEditor(props: ChatComposerMarkdownEditorProp
     const chips = new Map<string, ChatComposerChip>()
     const texts = new Map<string, string>()
     // The serializer escapes every special character and entity; text it never sees comes back as it was typed.
-    const visit = (node: JSONContent): JSONContent => {
+    const visit = (node: JSONContent, block = blockMarks("")): JSONContent => {
       if (node.type === "codeBlock") return node
       if (node.type === chipNodeName && node.attrs) {
         const token = mintToken("CHIP")
@@ -380,16 +390,23 @@ export function ChatComposerMarkdownEditor(props: ChatComposerMarkdownEditorProp
       }
       if (node.type === "text" && node.text && !isCode(node)) {
         // Spaces around a run decide where bold and italic may close, so they stay in sight.
-        const [, lead = "", run = "", trail = ""] = /^(\s*)(.*?)(\s*)$/s.exec(node.text) ?? []
+        const run = node.text.trim()
+        const at = node.text.length - node.text.trimStart().length
         if (!/[\\`*_[\]~&<>:]/.test(run)) return node
         const token = mintToken("TEXT")
         // An address on its own is its own link: sent as pasted, not as `[address](address)`.
         const address = node.marks?.find((mark) => mark.type === "link")?.attrs?.href === node.text
-        texts.set(token, address ? run : markdownLiteral(run))
+        texts.set(token, address ? run : markdownLiteral(run, block))
         if (address) return { ...node, text: token, marks: node.marks?.filter((mark) => mark.type !== "link") }
-        return { ...node, text: lead + token + trail }
+        return { ...node, text: node.text.slice(0, at) + token + node.text.slice(at + run.length) }
       }
-      return node.content ? { ...node, content: node.content.map(visit) } : node
+      if (!node.content) return node
+      const inline = node.content.some((child) => child.type === "text" || child.type === chipNodeName)
+      const marks = inline ? blockMarks(
+        node.content.map((child) => child.text ?? (child.type === "hardBreak" ? "\n" : "\ufffc")).join(""),
+        node.content.flatMap((child) => marksOf(child).map((mark) => formattingMarks[mark.type] ?? "")),
+      ) : block
+      return { ...node, content: node.content.map((child) => visit(child, marks)) }
     }
     const markdown = current.markdown.serialize(visit(document ?? current.getJSON())).replace(textToken, (token) => texts.get(token) ?? token)
     const parts: ChatComposerContent["parts"] = []
@@ -417,7 +434,8 @@ export function ChatComposerMarkdownEditor(props: ChatComposerMarkdownEditorProp
       const { from, to } = state.selection
       const tr = closeHistory(state.tr.replaceWith(from, to, nodes))
       // The caret is past the space either way, ready for the next word.
-      view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + 2)).scrollIntoView())
+      const end = tr.mapping.map(to) + (spaced ? 1 : 0)
+      view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(end), -1)).scrollIntoView())
       view.focus()
     },
     getContent: readContent,

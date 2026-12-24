@@ -469,5 +469,21 @@ export const PillsBehaveAsText: Story = {
     paste(code)
     await sent(code)
     await expect(pills()).toHaveLength(0)
+
+    // Formatting reaches over a pill, and a link keeps its own address.
+    await userEvent.keyboard(`{${modifier}>}a{/${modifier}}{Backspace}{Backspace}`)
+    await userEvent.keyboard("**see @src/a.ts now** ok")
+    await sent("**see @src/a.ts now** ok")
+    await expect(editor.querySelector("strong [data-chip-id]")).not.toBeNull()
+    await userEvent.keyboard(`{${modifier}>}a{/${modifier}}{Backspace}`)
+    paste("[@src/a.ts](https://example.com/a)")
+    await sent("[@src/a.ts](https://example.com/a)")
+    await expect(pills()).toHaveLength(0)
+
+    // Characters on both sides of a pill are still characters when the draft comes back.
+    await userEvent.keyboard(`{${modifier}>}a{/${modifier}}{Backspace}`)
+    await userEvent.keyboard("*see @src/a.ts ")
+    await userEvent.keyboard("{Backspace}*")
+    await expect(editor.querySelector("em")).not.toBeNull()
   },
 }

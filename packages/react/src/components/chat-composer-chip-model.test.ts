@@ -4,7 +4,7 @@ import { MarkdownManager } from "@tiptap/markdown"
 import { Schema, type Node } from "@tiptap/pm/model"
 import StarterKit from "@tiptap/starter-kit"
 
-import { acrossChip, bareChipEdges, chipNodeName, markdownLiteral, recognizeWords } from "./chat-composer-chip-model"
+import { acrossChip, bareChipEdges, blockMarks, chipNodeName, markdownLiteral, recognizeWords } from "./chat-composer-chip-model"
 
 const schema = new Schema({
   nodes: {
@@ -101,4 +101,14 @@ test("only the first word of a message is offered as its first", () => {
   recognizeWords("  /review now, ", recognize, true)
   recognizeWords("/review", recognize)
   assert.deepEqual(seen, [["/review", true], ["now,", false], ["now", false], ["/review", false]])
+})
+
+test("characters that pair across a chip or beside formatting are escaped, and the serializer's tags stay text", () => {
+  const across = blockMarks("*see \ufffc now*")
+  assert.equal(markdownLiteral("*see ", across), "\\*see ")
+  assert.equal(markdownLiteral(" now*", across), " now\\*")
+  assert.equal(markdownLiteral("x*", blockMarks("x*bold", ["*"])), "x\\*")
+  assert.equal(markdownLiteral("2 * 3", blockMarks("2 * 3 bold", ["*"])), "2 * 3")
+  assert.equal(markdownLiteral("](x)", blockMarks("[\ufffc](x)")), "\\](x)")
+  assert.equal(markdownLiteral("<em>x</em> <b>"), "\\<em>x\\</em> <b>")
 })

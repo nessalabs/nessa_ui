@@ -1,8 +1,9 @@
 import { Node as TiptapNode } from "@tiptap/core"
 import { ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react"
 import { closeHistory } from "@tiptap/pm/history"
+import { ReplaceStep } from "@tiptap/pm/transform"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
-import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state"
+import { Plugin, PluginKey, Selection, TextSelection, type EditorState } from "@tiptap/pm/state"
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view"
 import type * as React from "react"
 import { acrossChip, bareChipEdges, chipNode, chipNodeName, recognizeWords } from "./chat-composer-chip-model"
@@ -12,7 +13,7 @@ const chipKey = new PluginKey<ChipState>("composerChip")
 const caretText = "\u200b"
 
 interface ChipState {
-  /** The last change was typed, so a word it finished may become a chip. */
+  /** The last change wrote something, so a word it finished may become a chip. */
   typed: boolean
   /** Counts anchors that were written in: each is replaced by a clean one. */
   written: number
@@ -89,6 +90,8 @@ function goToLineEdge(view: EditorView, direction: -1 | 1, extend: boolean, rtl:
   if (!chips) return false
   const block = view.nodeDOM($head.before())
   if (!(block instanceof HTMLElement)) return false
+  // Between two lines the browser alone knows which of them the caret is on.
+  if (view.coordsAtPos($head.pos, -1).top !== view.coordsAtPos($head.pos, 1).top && $head.nodeBefore && $head.nodeAfter) return false
   const box = block.getBoundingClientRect()
   const caret = view.coordsAtPos($head.pos)
   const left = (direction < 0) === rtl ? box.right - 1 : box.left + 1
@@ -98,7 +101,9 @@ function goToLineEdge(view: EditorView, direction: -1 | 1, extend: boolean, rtl:
   // Between words the browser also knows which of two lines a wrapped position belongs to.
   const wrapped = nodeBefore?.isText && nodeAfter
   if (wrapped && !touchesChip(view.state)) return false
-  moveTo(view, pos, extend ? selection.anchor : pos)
+  // Before the space that wraps, since after it the caret is drawn on the next line.
+  const edge = wrapped && direction > 0 && /\s$/.test(nodeBefore.text ?? "") ? pos - 1 : pos
+  moveTo(view, edge, extend ? selection.anchor : edge)
   return true
 }
 
@@ -198,24 +203,35 @@ export function opensMessage(doc: ProseMirrorNode, pos: number): boolean {
   return doc.textBetween(0, pos, "", "\ufffc").trim() === ""
 }
 
+/** A word in code is only characters, and one inside a link with another address would lose that address. */
+export function maybeChip(marks: readonly { type: string | { name: string }; attrs?: Record<string, unknown> }[], word: string): boolean {
+  return marks.every(({ type, attrs }) => {
+    const name = typeof type === "string" ? type : type.name
+    return name !== "code" && (name !== "link" || attrs?.href === word)
+  })
+}
+
 /** Turns the word a space or a new line just finished into its chip, as a step of its own to undo. */
 function chipFinishedWord(view: EditorView, recognize: RecognizeChip) {
   const { state } = view
   const { empty, $from } = state.selection
   if (!empty || view.composing || !chipKey.getState(state)?.typed) return
-  const next = $from.parentOffset > 0
-  if (next && !/^\s$/.test($from.parent.textBetween($from.parentOffset - 1, $from.parentOffset, "", "\ufffc"))) return
-  const end = next ? $from.pos - 1 : $from.before() - 1
-  if (end < 1) return
-  const $end = state.doc.resolve(end)
-  if (!$end.parent.isTextblock || $end.parent.type.spec.code) return
-  const word = /\S+$/.exec($end.parent.textBetween(0, $end.parentOffset, "", " "))?.[0]
-  if (!word || state.doc.rangeHasMark(end - word.length, end, state.schema.marks.code)) return
+  const { nodeBefore } = $from
+  if (nodeBefore && nodeBefore.type.name !== "hardBreak" && !/\s$/.test(nodeBefore.text ?? "")) return
+  const $end = nodeBefore ? state.doc.resolve($from.pos - 1) : Selection.findFrom(state.doc.resolve($from.before()), -1, true)?.$head
+  if (!$end || $end.parent.type.spec.code) return
+  const end = $end.pos
+  const word = $end.nodeBefore?.text?.split(/\s/).at(-1)
+  if (!word || !maybeChip($end.nodeBefore?.marks ?? [], word)) return
+  // Formatting that changes inside a word says it is more than a name.
+  const $start = state.doc.resolve(end - word.length)
+  if ($start.nodeBefore?.isText && !/\s$/.test($start.nodeBefore.text ?? "")) return
+  const marks = $end.nodeBefore!.marks.filter((mark) => mark.type.name !== "link")
   const parts = recognizeWords(word, recognize, opensMessage(state.doc, end - word.length))
   const tr = state.tr
   let at = end - word.length
   for (const { text, chip } of parts) {
-    if (chip) tr.replaceWith(tr.mapping.map(at), tr.mapping.map(at + text.length), chipNode(state.schema, chip))
+    if (chip) tr.replaceWith(tr.mapping.map(at), tr.mapping.map(at + text.length), chipNode(state.schema, chip).mark(marks))
     at += text.length
   }
   if (tr.docChanged) view.dispatch(closeHistory(tr))
@@ -236,13 +252,15 @@ export function createChipExtension(view: React.ComponentType<ReactNodeViewProps
     parseHTML: () => [],
     renderHTML: ({ node }) => ["span", { "data-chip-id": node.attrs.chip.id }, node.attrs.chip.label],
     renderMarkdown: (node) => node.attrs?.chip.textValue ?? node.attrs?.chip.label ?? "",
+    // One character for input rules too, so formatting typed around a chip closes over it.
+    extendNodeSchema: (extension) => extension.name === chipNodeName ? { leafText: () => "\ufffc" } : {},
     addNodeView: () => ReactNodeViewRenderer(view, { stopEvent: () => false }),
     addProseMirrorPlugins: () => [new Plugin<ChipState>({
       key: chipKey,
       state: {
         init: () => ({ typed: false, written: 0 }),
         apply: (tr, value) => ({
-          typed: tr.docChanged && tr.getMeta("history$") === undefined && tr.getMeta("addToHistory") !== false,
+          typed: ((value.typed && tr.getMeta("appendedTransaction") !== undefined) || tr.steps.some((step) => step instanceof ReplaceStep && step.slice.size > 0)) && tr.getMeta("history$") === undefined && tr.getMeta("addToHistory") !== false,
           written: value.written + (tr.getMeta(chipKey) === "written" ? 1 : 0),
         }),
       },
@@ -255,6 +273,14 @@ export function createChipExtension(view: React.ComponentType<ReactNodeViewProps
           beforeinput: editBesideChip,
           mousedown: pressChip,
           input: (current, event) => { if (!(event as InputEvent).isComposing) takeFromAnchor(current); return false },
+          // The engine would write into what is selected and leave the chips in it standing.
+          compositionstart: (current) => {
+            const { from, to } = current.state.selection
+            let chips = false
+            current.state.doc.nodesBetween(from, to, (node) => { chips ||= node.type.name === chipNodeName })
+            if (chips && from !== to) current.dispatch(current.state.tr.deleteSelection())
+            return false
+          },
           compositionend: (current) => { queueMicrotask(() => takeFromAnchor(current)); return false },
         },
       },
