@@ -60,9 +60,9 @@ function SurfaceChipView({ node, editor }: NodeViewProps) {
 const chipToken = /NESSACHIP[a-f0-9]+END/g
 const wordToken = /NESSAWORD[a-f0-9]+END/g
 /** What may stand around a word: formatting and punctuation. */
-const wrapping = new Set("*_~\"'“”‘’(){}<>.,;:!?")
+const wrapping = new Set("*_~\"'“”‘’(){}.,;:!?")
 /** Inside a word these can only be code, a link, a table, an escape or formatting that has to be read. */
-const formatting = /[`|[\]\\*~]/
+const formatting = /[`|[\]\\*~<>]/
 /** Replaces each word of a source that formatting does not touch, given without what stands around it. */
 function replaceBareWords(source: string, replace: (word: string) => string | null): string {
   return source.replace(/\S+/g, (run) => {
