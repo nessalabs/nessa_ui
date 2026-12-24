@@ -13,6 +13,7 @@ const schema = new Schema({
     text: { group: "inline" },
     composerChip: { group: "inline", inline: true, atom: true },
   },
+  marks: { bold: {} },
 })
 
 /** A line from a sketch: `#` is a chip, anything else is text. */
@@ -63,6 +64,20 @@ test("by word, the spaces before a chip go with it and any letter stops it", () 
       assert.equal(acrossChip(doc, at + 1, -1, true), behind ? at + 1 - behind : null)
     }
   }
+})
+
+test("by word, spaces in different formatting are all stepped over", () => {
+  const bold = schema.marks.bold!.create()
+  const doc = schema.node("doc", null, [schema.node("paragraph", null, [schema.node(chipNodeName), schema.text(" ", [bold]), schema.text(" ")])])
+  assert.equal(acrossChip(doc, 4, -1, true), 1)
+})
+
+test("square brackets read as a link only when one opens before the pair closes", () => {
+  assert.equal(blockMarks("[a](b)").bracketed, true)
+  assert.equal(blockMarks("[a]: b").bracketed, true)
+  assert.equal(blockMarks("a](b)").bracketed, false)
+  assert.equal(blockMarks("[a] (b)").bracketed, false)
+  assert.equal(blockMarks("[".repeat(200_000)).bracketed, false)
 })
 
 test("recognized words keep every character and leave punctuation as text", () => {

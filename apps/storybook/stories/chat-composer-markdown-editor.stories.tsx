@@ -518,7 +518,7 @@ export const PillsBehaveAsText: Story = {
     await expect(pills()).toHaveLength(1)
 
     // A draft that comes back holds what was pasted, whatever its characters could have meant.
-    for (const literal of ["\\> quote", "\\[a\\]: https://example.com", "[a\\]b](https://example.com)", "A\ue000B\ue001<C"]) {
+    for (const literal of ["\\> quote", "\\[a\\]: https://example.com", "[a\\]b](https://example.com)", "A\ue000B\ue001<C", "[file](<../my file.md>)", '[https://example.com](https://example.com "Docs")', "[docs](docs)", "https://example.com/a_(b)"]) {
       await userEvent.keyboard(`{${modifier}>}a{/${modifier}}{Backspace}`)
       paste(literal)
       await sent(literal)

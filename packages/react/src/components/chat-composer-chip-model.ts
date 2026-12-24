@@ -45,7 +45,7 @@ export function acrossChip(
   if (!$from.parent.isTextblock) return null
   let pos = from
   let next = direction < 0 ? $from.nodeBefore : $from.nodeAfter
-  if (byWord && next?.isText) {
+  while (byWord && next?.isText) {
     const text = next.text ?? ""
     if (text.trim() !== "") return null
     pos += direction * text.length
@@ -127,7 +127,7 @@ export interface BlockMarks {
 export function blockMarks(text: string, used: Iterable<string> = []): BlockMarks {
   return {
     paired: new Set([...[..."*_~`"].filter((mark) => formats(text, mark)), ...used]),
-    bracketed: /\[[^\]]*\][([:]/.test(text),
+    bracketed: text.split("]").some((part, at, parts) => part.includes("[") && /^[([:]/.test(parts[at + 1] ?? "")),
   }
 }
 
