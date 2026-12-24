@@ -1,7 +1,7 @@
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, userEvent, waitFor, within } from "storybook/test"
-import { Button, ChatBubble, ChatComposerInput, ChatComposerEditor, MessageMarkdown, ChatComposer, ChatComposerFooter, ChatComposerSubmit, ChatComposerTrigger, SectionedListbox, ChatComposerMarkdownEditor, type ChatComposerEditorHandle } from "@nessalabs/ui"
+import { Button, ChatBubble, ChatComposerInput, ChatComposerEditor, MessageMarkdown, ChatComposer, ChatComposerFooter, ChatComposerSubmit, ChatComposerTrigger, SectionedListbox, ChatComposerMarkdownEditor, fileChip, githubChips, skillChip, type ChatComposerEditorHandle } from "@nessalabs/ui"
 import { storyDocumentation } from "./story-documentation"
 
 const meta = { title: "Conversation/ChatComposerMarkdownEditor", component: ChatComposerMarkdownEditor, tags: ["autodocs", "test"], parameters: { layout: "padded" } } satisfies Meta<typeof ChatComposerMarkdownEditor>
@@ -382,5 +382,92 @@ export const CanceledEvents: Story = {
     await userEvent.click(editor)
     await userEvent.keyboard("{Control>}{Enter}{/Control}")
     await expect(canvas.getByTestId("canceled-events-counts")).toHaveTextContent("1:1:")
+  },
+}
+
+const reviewed = "https://github.com/nessalabs/nessa_ui/pull/21"
+
+const chips = [...githubChips, skillChip, fileChip]
+
+/** Shows the draft beside the editor, so what a pill sends can be read. */
+function PillsExample() {
+  const [text, setText] = React.useState("")
+  const initial = `/code-review @src/composer.tsx against ${reviewed} please`
+  return <div className="mx-auto w-full max-w-[22rem] space-y-4">
+    <ChatComposer>
+      <ChatComposerMarkdownEditor defaultContent={{ text: initial, parts: [] }} chips={chips} onContentChange={(content) => setText(content.text)} />
+    </ChatComposer>
+    <pre data-testid="pill-draft" className="whitespace-pre-wrap">{text}</pre>
+  </div>
+}
+
+export const PillsBehaveAsText: Story = {
+  parameters: storyDocumentation("The chips list draws links, skills and files as pills while the draft keeps their text. A pill is one character to the caret: one arrow press steps over it, Backspace deletes it, typing beside it never replaces it, undo and paste bring it back, and it never changes the height of its line or leaves the composer."),
+  render: () => <PillsExample />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const editor = canvas.getByRole("textbox", { name: "Message" })
+    const draft = canvas.getByTestId("pill-draft")
+    const pills = () => editor.querySelectorAll<HTMLElement>("[data-chip-id]")
+    const sent = async (text: string) => waitFor(() => expect(draft.textContent).toBe(text))
+    const paste = (text: string) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData("text/plain", text)
+      editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
+    }
+    const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "Meta" : "Control"
+    await waitFor(() => expect(pills()).toHaveLength(3))
+
+    // Pills take no part in the height of a line: three are as tall as the words they stand for.
+    const line = parseFloat(getComputedStyle(editor).lineHeight)
+    const rows = editor.querySelector("p")!.getBoundingClientRect().height / line
+    await expect(Math.abs(rows - Math.round(rows))).toBeLessThan(0.02)
+
+    // From the end of the last word back over " please", the pull request, " against ", both pills and the space between.
+    await userEvent.click(editor)
+    await userEvent.keyboard(`{${modifier}>}a{/${modifier}}`)
+    await userEvent.keyboard("{ArrowLeft}")
+    await userEvent.keyboard("{ArrowRight}x")
+    await sent(`/code-reviewx @src/composer.tsx against ${reviewed} please`)
+    await userEvent.keyboard("{Backspace}{Backspace}")
+    await sent(` @src/composer.tsx against ${reviewed} please`)
+    await expect(pills()).toHaveLength(2)
+    await userEvent.keyboard(`{${modifier}>}z{/${modifier}}`)
+    await waitFor(() => expect(pills()).toHaveLength(3))
+
+    // A press on a pill leaves a caret beside it, so the next letter joins the text instead of replacing the pill.
+    const box = pills()[1]!.getBoundingClientRect()
+    pills()[1]!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, detail: 1, clientX: box.right - 2, clientY: box.top + 2 }))
+    await userEvent.keyboard("!")
+    await sent(`/code-review @src/composer.tsx! against ${reviewed} please`)
+
+    // A paste joins the line it lands in; a link in it becomes a pill and a tag stays text.
+    await userEvent.keyboard(`{${modifier}>}a{/${modifier}}{Backspace}`)
+    await userEvent.keyboard("see ")
+    paste(`<div>, my_file_name and ${reviewed}.`)
+    await sent(`see <div>, my_file_name and ${reviewed}.`)
+    await expect(pills()).toHaveLength(1)
+    await expect(pills()[0]!).toHaveTextContent("nessa_ui #21")
+
+    // Copied text keeps its pills when it comes back.
+    await userEvent.keyboard(`{${modifier}>}a{/${modifier}}`)
+    const clipboardData = new DataTransfer()
+    editor.dispatchEvent(new ClipboardEvent("cut", { clipboardData, bubbles: true, cancelable: true }))
+    await expect(clipboardData.getData("text/plain")).toBe(`see <div>, my_file_name and ${reviewed}.`)
+    await expect(pills()).toHaveLength(0)
+    paste(clipboardData.getData("text/plain"))
+    await waitFor(() => expect(pills()).toHaveLength(1))
+
+    // A name longer than the line is cut short inside the composer.
+    paste(` @${"a-long-name-".repeat(12)}.ts`)
+    await waitFor(() => expect(pills()).toHaveLength(2))
+    await expect(editor.scrollWidth).toBeLessThanOrEqual(editor.clientWidth)
+
+    // Code is only characters: nothing in it becomes a pill or a tag.
+    const code = "`@src/a.ts`\n\n```ts\n@src/a.ts a<b\n```"
+    await userEvent.keyboard(`{${modifier}>}a{/${modifier}}{Backspace}`)
+    paste(code)
+    await sent(code)
+    await expect(pills()).toHaveLength(0)
   },
 }

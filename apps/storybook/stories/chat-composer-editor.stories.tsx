@@ -227,7 +227,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A rich chat-composer input where attachments are true inline chips: atomic non-editable tokens that flow with the text on its baseline and type metrics, carry kind or custom icons (including images), delete as a whole with Backspace, and surface press and hover actions. Pastes and drops land as plain text; large pastes route to the host as attachments. Composes with ChatComposer and ChatComposerTrigger in place of the plain textarea input.",
+          "A rich chat-composer input where attachments are true inline chips: atomic non-editable pills that flow with the text on its baseline and type metrics, carry kind or custom icons (including images), delete as a whole with Backspace, and surface press and hover actions. Pastes and drops land as plain text; large pastes route to the host as attachments. Composes with ChatComposer and ChatComposerTrigger in place of the plain textarea input.",
       },
     },
   },
@@ -238,7 +238,7 @@ type Story = StoryObj<typeof meta>
 
 export const InlineAttachments: Story = {
   parameters: storyDocumentation(
-    "Attachments render as atomic inline tokens — an icon plus colored text on the same baseline and type metrics as the message, with no pill surface — so \"talk to [Mira Chen] and then [Sasha Ortiz]\" keeps its meaning. Tokens carry custom icons (here avatar images) and custom classes, delete as a whole with Backspace, report presses through onChipPress, and report hover through onChipHoverChange — here a contact card. Chip press and hover are pointer affordances (the declared inline-text exception): the caret can never land inside a chip, and Backspace remains the keyboard path.",
+    "Attachments render as atomic inline pills — an icon plus colored text on the same baseline and type metrics as the message, drawn within one line — so \"talk to [Mira Chen] and then [Sasha Ortiz]\" keeps its meaning. Tokens carry custom icons (here avatar images) and custom classes, delete as a whole with Backspace, report presses through onChipPress, and report hover through onChipHoverChange — here a contact card. Chip press and hover are pointer affordances (the declared inline-text exception): the caret can never land inside a chip, and Backspace remains the keyboard path.",
   ),
   render: () => <InlineComposerExample />,
   play: async ({ canvasElement }) => {
@@ -266,11 +266,9 @@ export const InlineAttachments: Story = {
     const editorStyle = getComputedStyle(editor)
     for (const chip of chips()) {
       const chipStyle = getComputedStyle(chip)
-      // Tokens are plain inline text: no pill surface, and the same type
-      // metrics and baseline as the surrounding message text.
-      await expect(chipStyle.backgroundColor).toBe("rgba(0, 0, 0, 0)")
+      // A pill keeps the message's type size and never sets the height of its line.
       await expect(chipStyle.fontSize).toBe(editorStyle.fontSize)
-      await expect(chipStyle.lineHeight).toBe(editorStyle.lineHeight)
+      await expect(chip.getBoundingClientRect().height).toBeLessThanOrEqual(parseFloat(editorStyle.lineHeight))
       // The chips demonstrate custom chip classes via a token text color.
       await expect(chipStyle.color).toBe(
         rootStyle.getPropertyValue("--primary").trim(),

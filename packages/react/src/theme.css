@@ -176,6 +176,10 @@
   --nessa-activity-ring-cap-shadow: oklch(0 0 0 / 0.38);
   --nessa-diff-addition: oklch(0.5 0.137 150);
   --nessa-diff-deletion: oklch(0.55 0.19 27);
+  /* The system's own selected text, for a control that stands inside a
+     selection of text and has to look as selected as the words around it. */
+  --nessa-text-selection: Highlight;
+  --nessa-text-selection-foreground: HighlightText;
   --nessa-invalid-ring: color-mix(in oklab, var(--destructive) 20%, transparent);
   --nessa-diff-dark-addition: oklch(0.6222 0.1661 146.22);
   /* Market direction — a second colour axis beside the categorical series

@@ -169,6 +169,8 @@
           "nessa-boat-sail-rim": "oklch(0.4 0.18 272 / 0.5)",
           "nessa-boat-hull": "oklch(0.3 0.13 272)",
           "nessa-boat-mast": "oklch(0.3 0.13 272)",
+          "nessa-text-selection": "Highlight",
+          "nessa-text-selection-foreground": "HighlightText",
           "nessa-invalid-ring": "color-mix(in oklab, var(--destructive) 20%, transparent)",
           "nessa-diff-dark-addition": "oklch(0.6222 0.1661 146.22)",
           "nessa-chat-accent": "#2a2a2c",
@@ -3789,7 +3791,9 @@
         "@tiptap/extension-task-item",
         "@tiptap/extension-table",
         "@tiptap/extension-image",
-        "@tiptap/pm"
+        "@tiptap/extension-link",
+        "@tiptap/pm",
+        "lucide-react"
       ],
       "registryDependencies": [
         "nessalabs/nessa_ui/nessa-base",
@@ -3803,6 +3807,21 @@
           "path": "packages/react/src/components/chat-composer-markdown-editor.tsx",
           "type": "registry:ui",
           "target": "components/ui/chat-composer-markdown-editor.tsx"
+        },
+        {
+          "path": "packages/react/src/components/chat-composer-chip-extension.ts",
+          "type": "registry:ui",
+          "target": "components/ui/chat-composer-chip-extension.ts"
+        },
+        {
+          "path": "packages/react/src/components/chat-composer-chip-model.ts",
+          "type": "registry:ui",
+          "target": "components/ui/chat-composer-chip-model.ts"
+        },
+        {
+          "path": "packages/react/src/components/chat-composer-chips.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/chat-composer-chips.tsx"
         }
       ]
     },
