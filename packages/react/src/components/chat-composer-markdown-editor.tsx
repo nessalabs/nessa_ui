@@ -113,11 +113,11 @@ const mintToken = (kind: string) => `NESSA${kind}${crypto.randomUUID().replaceAl
 /** What this page's composers last copied, so a paste of the same text keeps its chips; `plain` is its text for a code block. */
 let lastCopied: { text: string; plain: string; slice: { content?: JSONContent[] } | null } | null = null
 
-/** Rewrites every text run; `rewrite` answers with the nodes that replace it, told whether the run is code. */
-function mapText(node: JSONContent, rewrite: (node: JSONContent, code: boolean) => JSONContent[]): JSONContent {
+/** Rewrites every text run; `rewrite` answers with the nodes that replace it, told whether it stands in a code block. */
+function mapText(node: JSONContent, rewrite: (node: JSONContent, block: boolean) => JSONContent[]): JSONContent {
   if (!node.content) return node
   return { ...node, content: node.content.flatMap((child) => child.type === "text"
-    ? rewrite(child, node.type === "codeBlock" || isCode(child))
+    ? rewrite(child, node.type === "codeBlock")
     : [mapText(child, rewrite)]) }
 }
 
@@ -196,7 +196,7 @@ export function ChatComposerMarkdownEditor(props: ChatComposerMarkdownEditorProp
               }).run()
         const startCodeBlock = () => {
           const { empty, $from } = this.editor.state.selection
-          const fence = /^(?:```|~~~)([^\s`~]*)$/.exec($from.parent.textContent)
+          const fence = /^(?:```|~~~)([^\s`~\ufffc]*)$/.exec($from.parent.textContent)
           if (!empty || !fence || $from.parent.type.name !== "paragraph" || $from.parentOffset !== $from.parent.content.size) return false
           return this.editor.chain().deleteRange({ from: $from.start(), to: $from.end() }).setCodeBlock({ language: fence[1] }).run()
         }
@@ -324,11 +324,11 @@ export function ChatComposerMarkdownEditor(props: ChatComposerMarkdownEditorProp
     const parsed: JSONContent = JSON.parse(JSON.stringify(marked).replaceAll(literalAngle, "<").replace(lineText, ""))
     let first = opens
     const text = (node: JSONContent, value: string): JSONContent[] => value ? [{ ...node, text: value }] : []
-    return mapText(parsed, (node, code) => {
+    return mapText(parsed, (node, block) => {
       const value = node.text ?? ""
-      if (code) {
+      if (block) {
         first = false
-        // Code holds only characters, so a chip there is its text.
+        // A code block holds only characters, so a chip in it is its text.
         return text(node, value.replace(chipToken, (token) => chips?.get(token)?.textValue ?? chips?.get(token)?.label ?? token))
       }
       const nodes: JSONContent[] = []
