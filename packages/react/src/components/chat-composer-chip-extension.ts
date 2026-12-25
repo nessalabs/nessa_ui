@@ -65,8 +65,15 @@ function moveTo(view: EditorView, head: number, anchor = head) {
   view.dispatch(view.state.tr.setSelection(new TextSelection(doc.resolve(anchor), doc.resolve(head))).scrollIntoView())
 }
 
-const touchesChip = ({ $from, $to }: Selection) => {
+const touchesChip = (state: EditorState) => {
+  const { $from, $to } = state.selection
   return [$from.nodeBefore, $from.nodeAfter, $to.nodeBefore, $to.nodeAfter].some((node) => node?.type.name === chipNodeName)
+}
+
+function isRtl(view: EditorView, pos: number): boolean {
+  const line = view.domAtPos(pos).node
+  const element = line instanceof Element ? line : line.parentElement
+  return element !== null && getComputedStyle(element).direction === "rtl"
 }
 
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform)
@@ -81,8 +88,8 @@ function lineKey(event: KeyboardEvent, rtl: boolean): -1 | 1 | null {
 }
 
 /** Engines lose their way between chips when asked for the end of a line, so it is read from where the line is drawn. */
-function goToLineEdge(view: EditorView, selection: TextSelection, direction: -1 | 1, extend: boolean, rtl: boolean): boolean {
-  const { doc } = view.state
+function goToLineEdge(view: EditorView, direction: -1 | 1, extend: boolean, rtl: boolean): boolean {
+  const { selection, doc } = view.state
   const { $head } = selection
   let chips = false
   $head.parent.forEach((node) => { chips ||= node.type.name === chipNodeName })
@@ -99,7 +106,7 @@ function goToLineEdge(view: EditorView, selection: TextSelection, direction: -1 
   const { nodeBefore, nodeAfter } = doc.resolve(pos)
   // Between words the browser also knows which of two lines a wrapped position belongs to.
   const wrapped = nodeBefore?.isText && nodeAfter
-  if (wrapped && !touchesChip(selection)) return false
+  if (wrapped && !touchesChip(view.state)) return false
   // Before the space that wraps, since after it the caret is drawn on the next line.
   const edge = wrapped && direction > 0 && /\s$/.test(nodeBefore.text ?? "") ? pos - 1 : pos
   moveTo(view, edge, extend ? selection.anchor : edge)
@@ -117,23 +124,35 @@ function readCaret(view: EditorView) {
   domObserver.flush()
 }
 
+/**
+ * An arrow on a selected message goes to its start or end. Just after a focus the
+ * view draws its old selection again, which would undo the browser's own move.
+ * A message that opens or closes with anything but text is left to the browser.
+ */
+function leaveWholeMessage(view: EditorView, event: KeyboardEvent): boolean {
+  const { doc } = view.state
+  if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false
+  if (!doc.firstChild?.isTextblock || !doc.lastChild?.isTextblock) return false
+  const start = Selection.atStart(doc).from
+  const end = Selection.atEnd(doc).to
+  moveTo(view, (event.key === "ArrowLeft") === isRtl(view, end) ? end : start)
+  return true
+}
+
 /** Arrow keys step over a chip in one press, by letter and by word, and extend a selection over it. */
 function stepOverChip(view: EditorView, event: KeyboardEvent): boolean {
   if (event.isComposing) return false
-  const { doc } = view.state
-  // Selecting everything reaches past the text, so it is read as the text from its start to its end.
-  const selection = view.state.selection instanceof AllSelection ? TextSelection.between(doc.resolve(0), doc.resolve(doc.content.size)) : view.state.selection
+  const { selection, doc } = view.state
+  if (selection instanceof AllSelection) return leaveWholeMessage(view, event)
   if (!(selection instanceof TextSelection)) return false
-  const line = view.domAtPos(selection.head).node
-  const element = line instanceof Element ? line : line.parentElement
-  const rtl = element !== null && getComputedStyle(element).direction === "rtl"
+  const rtl = isRtl(view, selection.head)
   const lineEdge = lineKey(event, rtl)
-  if (lineEdge) return goToLineEdge(view, selection, lineEdge, event.shiftKey, rtl)
+  if (lineEdge) return goToLineEdge(view, lineEdge, event.shiftKey, rtl)
   if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.metaKey) return false
   const direction = (event.key === "ArrowLeft") === rtl ? 1 : -1
   const byWord = event.altKey || event.ctrlKey
   if (!selection.empty && !event.shiftKey) {
-    if (byWord || !touchesChip(selection)) return false
+    if (byWord || !touchesChip(view.state)) return false
     moveTo(view, direction < 0 ? selection.from : selection.to)
     return true
   }
@@ -149,7 +168,7 @@ function editBesideChip(view: EditorView, event: InputEvent): boolean {
   readCaret(view)
   const { state } = view
   const { from, to, empty } = state.selection
-  if (event.inputType === "insertText" && event.data && touchesChip(state.selection)) {
+  if (event.inputType === "insertText" && event.data && touchesChip(state)) {
     const text = event.data
     const insert = () => state.tr.insertText(text, from, to).scrollIntoView()
     if (!view.someProp("handleTextInput", (handle) => handle(view, from, to, text, insert))) view.dispatch(insert())
