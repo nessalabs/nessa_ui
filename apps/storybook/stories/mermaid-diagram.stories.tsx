@@ -1,6 +1,6 @@
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect, userEvent, waitFor, within } from "storybook/test"
+import { expect, fn, userEvent, waitFor, within } from "storybook/test"
 import { MermaidDiagram } from "@nessalabs/ui"
 
 import { storyDocumentation } from "./story-documentation"
@@ -91,7 +91,7 @@ export const Flowchart: Story = {
 export const FullscreenViewer: Story = {
   args: { chart: flowchart },
   parameters: storyDocumentation(
-    "The fullscreen pan-and-zoom viewer, opened from the hover expand control: drag to pan, wheel-zoom toward the cursor, and reset to refit. Kept as its own story so the flagship diagram stories rest on the inline drawing instead of flashing a dialog while their interaction test runs.",
+    "The pan-and-zoom viewer, a panel over the page opened from the hover expand control: drag to pan, wheel-zoom toward the cursor, and reset to refit. It keeps a margin on every side; a host with taller chrome at the top of its window sets `--nessa-viewer-top`. Escape or a click outside closes it. Kept as its own story so the flagship diagram stories rest on the inline drawing instead of flashing a dialog while their interaction test runs.",
   ),
   render: (args) => (
     <DiagramFrame>
@@ -107,7 +107,7 @@ export const FullscreenViewer: Story = {
         ).toBeTruthy(),
       { timeout: 15000 },
     )
-    // Expand opens the fullscreen pan-and-zoom viewer as a modal dialog.
+    // Expand opens the pan-and-zoom viewer as a modal dialog.
     const expand = diagram.querySelector<HTMLButtonElement>(
       'button[aria-label="Expand diagram"]',
     )!
@@ -118,13 +118,88 @@ export const FullscreenViewer: Story = {
       expect((viewer as HTMLDialogElement).open).toBe(true)
       expect(viewer!.querySelector("svg")).toBeTruthy()
     })
-    const close = document.querySelector<HTMLButtonElement>(
-      '[data-slot="mermaid-viewer"] button[aria-label="Close viewer"]',
-    )!
+    const viewer = document.querySelector('[data-slot="mermaid-viewer"]')!
+    // The panel keeps clear of every edge of the window, and of more at the
+    // top where the host asks for it.
+    const panel = viewer.getBoundingClientRect()
+    await expect(panel.left).toBeGreaterThanOrEqual(24)
+    await expect(panel.top).toBeGreaterThanOrEqual(24)
+    await expect(window.innerWidth - panel.right).toBeGreaterThanOrEqual(24)
+    await expect(window.innerHeight - panel.bottom).toBeGreaterThanOrEqual(24)
+    document.documentElement.style.setProperty("--nessa-viewer-top", "80px")
+    await expect(viewer.getBoundingClientRect().top).toBe(80)
+    document.documentElement.style.removeProperty("--nessa-viewer-top")
+    // A key pressed in the viewer never reaches the page's own shortcuts.
+    const pageKeys = fn()
+    window.addEventListener("keydown", pageKeys)
+    viewer.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    )
+    window.removeEventListener("keydown", pageKeys)
+    await expect(pageKeys).not.toHaveBeenCalled()
+    // A click on the dimmed page closes it, as the Close button does.
+    viewer.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    await waitFor(() =>
+      expect(document.querySelector('[data-slot="mermaid-viewer"]')).toBeNull(),
+    )
+    expand.click()
+    const close = await waitFor(() => {
+      const button = document.querySelector<HTMLButtonElement>(
+        '[data-slot="mermaid-viewer"] button[aria-label="Close viewer"]',
+      )
+      expect(button).toBeTruthy()
+      return button!
+    })
     close.click()
     await waitFor(() =>
       expect(document.querySelector('[data-slot="mermaid-viewer"]')).toBeNull(),
     )
+  },
+}
+
+const smallChart = `flowchart TD
+  a[One] --> b[Two]`
+const wideChart = `flowchart LR
+${Array.from({ length: 12 }, (_, step) => `  s${step}[Step ${step} of the work] --> s${step + 1}[Step ${step + 1} of the work]`).join("\n")}`
+
+export const SmallAndWide: Story = {
+  args: { chart: smallChart },
+  parameters: storyDocumentation(
+    "A diagram narrower than the page is drawn at its own size in the middle. One too wide for the page shrinks only as far as its labels stay readable, then scrolls sideways.",
+  ),
+  render: (args) => (
+    <DiagramFrame>
+      <MermaidDiagram {...args} />
+      <MermaidDiagram chart={wideChart} />
+    </DiagramFrame>
+  ),
+  play: async ({ canvasElement }) => {
+    const drawing = async (index: number) =>
+      waitFor(
+        () => {
+          const svg = canvasElement
+            .querySelectorAll('[data-slot="mermaid-diagram"]')
+            [index]!.querySelector<SVGSVGElement>('svg[id^="nessa-mermaid"]')
+          expect(svg).toBeTruthy()
+          return svg!
+        },
+        { timeout: 15000 },
+      )
+    const small = await drawing(0)
+    const box = small.getBoundingClientRect()
+    const page = small.parentElement!.getBoundingClientRect()
+    await expect(Math.abs(box.width - small.viewBox.baseVal.width)).toBeLessThan(1)
+    await expect(
+      Math.abs(box.left - page.left - (page.right - box.right)),
+    ).toBeLessThan(2)
+    const wide = await drawing(1)
+    const port = wide.parentElement!
+    await expect(
+      wide.getBoundingClientRect().width / wide.viewBox.baseVal.width,
+    ).toBeGreaterThanOrEqual(0.59)
+    await expect(port.scrollWidth).toBeGreaterThan(port.clientWidth)
+    await waitFor(() => expect(port).toHaveAttribute("tabindex", "0"))
+    await expect(small.parentElement!).not.toHaveAttribute("tabindex")
   },
 }
 

@@ -1523,7 +1523,7 @@
       "name": "mermaid-diagram",
       "type": "registry:ui",
       "title": "Mermaid Diagram",
-      "description": "Mermaid diagrams \u2014 flowcharts, sequence diagrams, and every other Mermaid grammar \u2014 rendered to SVG with app-wide light and dark theming and a fullscreen pan-and-zoom viewer.",
+      "description": "Mermaid diagrams \u2014 flowcharts, sequence diagrams, and every other Mermaid grammar \u2014 rendered to SVG with app-wide light and dark theming and a pan-and-zoom viewer.",
       "dependencies": [
         "lucide-react",
         "mermaid"
@@ -1533,6 +1533,7 @@
         "nessalabs/nessa_ui/generating-surface",
         "nessalabs/nessa_ui/nessa-base",
         "nessalabs/nessa_ui/nessa-provider",
+        "nessalabs/nessa_ui/size-observer",
         "nessalabs/nessa_ui/utils"
       ],
       "files": [
