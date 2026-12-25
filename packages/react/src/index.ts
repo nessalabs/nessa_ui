@@ -1282,6 +1282,7 @@ export {
   type FilePreviewFile,
   type FilePreviewHeaderProps,
   type FilePreviewKind,
+  type FilePreviewMarkdownProps,
   type FilePreviewProps,
   type FilePreviewRootProps,
   type FilePreviewRenderer,
@@ -1378,6 +1379,7 @@ export { GitHistory, layoutGitHistory, type GitHistoryProps, type GitCommit, typ
 export { GitCommitDetails, type GitCommitDetailsProps, type GitCommitDetailsData, type GitChangedFile, type GitCommitResource } from "./components/git-commit-details"
 
 export { ChatComposerMarkdownEditor, type ChatComposerMarkdownEditorProps } from "./components/chat-composer-markdown-editor"
+export { fileChip, githubChips, skillChip, type ChipRule } from "./components/chat-composer-chips"
 
 export { CodeEditor, type CodeEditorProps, type CodeEditorLanguage } from "./components/code-editor"
 export {
@@ -1422,12 +1424,14 @@ export {
 } from "./components/focus-view"
 export {
   FileBrowser,
+  FileBrowserMarkdown,
   activateFileTab,
   closeFileTab,
   openFileTab,
   pruneFileTabs,
   type FileBrowserFile,
   type FileBrowserFrame,
+  type FileBrowserMarkdownProps,
   type FileBrowserProps,
   type FileTabs,
 } from "./composites/file-browser"

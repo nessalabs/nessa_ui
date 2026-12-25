@@ -5,6 +5,7 @@ import {
   Button,
   FilePreview,
   FilePreviewImage,
+  FilePreviewMarkdown,
   FilePreviewRoot,
   FilePreviewContent,
   FilePreviewHeader,
@@ -289,6 +290,50 @@ export const MarkdownPreview: Story = {
     })
     const root = canvasElement.querySelector('[data-slot="file-preview"]')
     await expect(root).toHaveAttribute("data-kind", "markdown")
+  },
+}
+
+const REMOTE_PREVIEW_PATH = "/nessa-preview-request/"
+
+const hostDrawnRenderers = {
+  markdown: (props: FilePreviewRendererProps) => (
+    <FilePreviewMarkdown
+      {...props}
+      components={{
+        a: ({ node: _node, ...link }) => <a {...link} data-host-link />,
+        img: ({ alt }) => <Button type="button">{`Load ${alt}`}</Button>,
+      }}
+    />
+  ),
+}
+
+export const HostDrawnMarkdown: Story = {
+  parameters: storyDocumentation(
+    "Give FilePreviewMarkdown a components map, as MessageMarkdown takes, and register it for the markdown kind to draw elements in the host's own way. Here a file from an agent asks no site for its pictures or link icons.",
+  ),
+  beforeEach: () => {
+    performance.clearResourceTimings()
+  },
+  render: () => {
+    const text = `A ![plan](${window.location.origin}${REMOTE_PREVIEW_PATH}plan.png) and [a site](https://example.com/a).`
+    return (
+      <FilePreview
+        file={{ src: `data:text/markdown;utf8,${encodeURIComponent(text)}`, name: "PLAN.md", mimeType: "text/markdown" }}
+        renderers={hostDrawnRenderers}
+        className="h-96 w-[28rem]"
+      />
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole("button", { name: "Load plan" })).toBeVisible()
+    const site = canvas.getByRole("link", { name: "a site" })
+    await expect(site).toBeVisible()
+    await expect(site).toHaveAttribute("data-host-link")
+    await expect(canvasElement.querySelectorAll("img")).toHaveLength(0)
+    await expect(
+      performance.getEntriesByType("resource").filter((entry) => entry.name.includes(REMOTE_PREVIEW_PATH)),
+    ).toEqual([])
   },
 }
 

@@ -6,6 +6,7 @@ import { Hand, Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react"
 
 import { useOptionalNessaColorMode } from "@/provider/nessa-color-mode"
 import { cn } from "@/lib/utils"
+import { chartFetchesOnDraw } from "./mermaid-remote-content"
 import { mermaidRenderQueue } from "./mermaid-render-queue"
 import { CopyButton, useCodeBlockConfig, type CodeBlockMode } from "./code-block"
 import { GeneratingSurface } from "./generating-surface"
@@ -19,6 +20,21 @@ let renderSequence = 0
  * resolves cannot pin this placeholder, or every later diagram's, forever.
  */
 const RENDER_TIMEOUT = 10000
+
+/** Mermaid's own locked settings, plus the label sanitizer below. */
+const LOCKED_SETTINGS = [
+  "secure", "securityLevel", "startOnLoad", "maxTextSize",
+  "suppressErrorRendering", "maxEdges", "dompurifyConfig",
+]
+
+/** Label HTML keeps its text formatting and loses everything that loads. */
+const LABEL_SANITIZER = {
+  FORBID_TAGS: [
+    "style", "img", "image", "feimage", "picture", "source",
+    "video", "audio", "track", "input",
+  ],
+  FORBID_ATTR: ["src", "srcset", "poster", "background"],
+}
 
 const MIN_SCALE = 0.2
 const MAX_SCALE = 8
@@ -275,7 +291,10 @@ export interface MermaidDiagramProps
   extends Omit<React.ComponentProps<"div">, "children"> {
   /**
    * The Mermaid source: flowcharts, sequence diagrams, state and class
-   * diagrams, gantt charts — anything Mermaid parses.
+   * diagrams, gantt charts — anything Mermaid parses. Drawing never requests
+   * anything: images in labels are dropped, and a chart that names a node
+   * image, a CSS `url()`, or a sequence actor's `properties` or `details`
+   * stays as its source text.
    */
   chart: string
   /**
@@ -446,11 +465,18 @@ function MermaidDiagram({
     // a short pause renders once per lull instead, and a static chart (the
     // usual case outside streaming) only defers its first paint by the delay.
     const timer = window.setTimeout(() => {
+      if (chartFetchesOnDraw(chart)) {
+        setRendered(null)
+        setFailedChart(chart)
+        return
+      }
       void mermaidRenderQueue
         .run(() => {
           mermaid.initialize({
             startOnLoad: false,
             securityLevel: "strict",
+            secure: LOCKED_SETTINGS,
+            dompurifyConfig: LABEL_SANITIZER,
             suppressErrorRendering: true,
             theme: appearance === "document" ? "base" : isDark ? "dark" : "default",
             ...(appearance === "document" ? {

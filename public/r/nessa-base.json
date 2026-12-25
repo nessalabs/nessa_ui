@@ -154,6 +154,8 @@
       "nessa-boat-sail-rim": "oklch(0.4 0.18 272 / 0.5)",
       "nessa-boat-hull": "oklch(0.3 0.13 272)",
       "nessa-boat-mast": "oklch(0.3 0.13 272)",
+      "nessa-text-selection": "Highlight",
+      "nessa-text-selection-foreground": "HighlightText",
       "nessa-invalid-ring": "color-mix(in oklab, var(--destructive) 20%, transparent)",
       "nessa-diff-dark-addition": "oklch(0.6222 0.1661 146.22)",
       "nessa-chat-accent": "#2a2a2c",

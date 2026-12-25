@@ -1,6 +1,6 @@
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect, waitFor } from "storybook/test"
+import { expect, userEvent, waitFor, within } from "storybook/test"
 import { MermaidDiagram } from "@nessalabs/ui"
 
 import { storyDocumentation } from "./story-documentation"
@@ -260,5 +260,109 @@ export const StreamingSource: Story = {
       expect(surface.getAnimations({ subtree: true }).length).toBe(0),
     )
     await expect(diagram.querySelector("svg")).toBeTruthy()
+  },
+}
+
+const REMOTE_PATH = "/nessa-diagram-request/"
+
+function remoteCharts(remote: string) {
+  return {
+    drawn: [
+      `graph TD\n  A["Label<img src='${remote}label.png'/>"] --> B`,
+      `graph TD\n  A["Media<video poster='${remote}poster.png'></video><input type='image' src='${remote}input.png'>"]`,
+      `graph TD\n  A["Svg<svg><image href='${remote}svg.png'/></svg>"]`,
+      `%%{init: {"dompurifyConfig": {"FORBID_TAGS": []}, "securityLevel": "loose"}}%%\ngraph TD\n  A["Loose<img src='${remote}loose.png'/>"]`,
+    ],
+    refused: [
+      `graph TD\n  A@{ img: "${remote}node.png", w: 60, h: 60 }`,
+      `graph TD\n  A["<span style='background:url(${remote}style.png)'>x</span>"]`,
+      `%%{init: {"themeCSS": "span{background:\\u0075rl(${remote}theme.png)}"}}%%\ngraph TD\n  A`,
+      `---\nconfig:\n  themeCSS: "span{background:\\x75rl(${remote}matter.png)}"\n---\ngraph TD\n  A`,
+      `stateDiagram-v2\n  S\n  classDef k background:url(${remote}class.png)\n  class S k`,
+      `sequenceDiagram\n  participant A\n  properties A: {"icon": "${remote}icon.png"}\n  A->>A: hi`,
+      `stateDiagram-v2\n  S\n  classDef k fill:#fff,background:u;rl(${remote}semicolon.png)\n  class S k`,
+      `graph TD\n  A["<span style='color:#fff;background:u;rl(${remote}label-semicolon.png)'>x</span>"]`,
+      `graph TD\n  A@{ label: "style :#", im;g: "${remote}node-semicolon.png", w: 60, h: 60 }`,
+      `stateDiagram-v2\n  S: <span style='background#58;url(#Tab;${remote}entity.png)'>x</span>`,
+      `---\nconfig:\n  fontFamily: "x; background:u/**/rl(${remote}comment.png)"\n---\ngraph TD\n  A`,
+      `sequenceDiagram\n  participant A\n  A->>A: style:#a;propert;ies A: {"icon": "${remote}icon-semicolon.png"}`,
+    ],
+  }
+}
+
+export const RemoteContent: Story = {
+  args: { chart: flowchart },
+  parameters: storyDocumentation(
+    "Diagram source is often written by a model, so drawing it never requests anything: pictures inside labels are dropped, and a chart that names a node image, a CSS url(), or a sequence actor icon stays as its source text.",
+  ),
+  beforeEach: () => {
+    performance.clearResourceTimings()
+  },
+  render: () => {
+    const { drawn, refused } = remoteCharts(window.location.origin + REMOTE_PATH)
+    return (
+      <DiagramFrame>
+        {[...drawn, ...refused].map((chart) => (
+          <MermaidDiagram key={chart} chart={chart} />
+        ))}
+      </DiagramFrame>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const { drawn, refused } = remoteCharts(window.location.origin + REMOTE_PATH)
+    const diagrams = [
+      ...canvasElement.querySelectorAll('[data-slot="mermaid-diagram"]'),
+    ]
+    await waitFor(
+      () => {
+        for (const diagram of diagrams) {
+          expect(
+            diagram.querySelector('svg[id^="nessa-mermaid"], pre'),
+          ).toBeTruthy()
+        }
+      },
+      { timeout: 30000 },
+    )
+    const requested = () =>
+      performance
+        .getEntriesByType("resource")
+        .filter((entry) => entry.name.includes(REMOTE_PATH))
+        .map((entry) => entry.name)
+    const probe = `${window.location.origin}${REMOTE_PATH}probe.png`
+    new Image().src = probe
+    await waitFor(() => expect(requested()).toContain(probe))
+    await expect(requested()).toEqual([probe])
+    await expect(
+      diagrams.filter((diagram) => diagram.querySelector("pre")).length,
+    ).toBe(refused.length)
+    await expect(
+      diagrams.filter((diagram) =>
+        diagram.querySelector('svg[id^="nessa-mermaid"]'),
+      ).length,
+    ).toBe(drawn.length)
+  },
+}
+
+export const RefusedAfterDrawn: Story = {
+  args: { chart: flowchart },
+  parameters: storyDocumentation(
+    "When a drawn diagram's source changes to one that would request something, the new source is shown instead of the old drawing.",
+  ),
+  render: function RefusedAfterDrawnExample() {
+    const [chart, setChart] = React.useState(flowchart)
+    const refused = remoteCharts(window.location.origin + REMOTE_PATH).refused[0]
+    return (
+      <DiagramFrame>
+        <button type="button" onClick={() => setChart(refused)}>Change source</button>
+        <MermaidDiagram chart={chart} />
+      </DiagramFrame>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const drawing = () => canvasElement.querySelector('svg[id^="nessa-mermaid"]')
+    await waitFor(() => expect(drawing()).toBeTruthy(), { timeout: 30000 })
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Change source" }))
+    await waitFor(() => expect(canvasElement.querySelector("pre")).toHaveTextContent("node.png"))
+    await expect(drawing()).toBeNull()
   },
 }
