@@ -280,13 +280,12 @@ function tableLabel(node: MarkdownNode | undefined) {
  * hugs a small table and takes the full width for a large one; a table whose
  * columns cannot fit even at their narrowest scrolls sideways inside its own
  * panel, fading the side with columns past it, rather than pushing the reply
- * wider. The copy control sits just above the panel's top-right corner, in a
- * strip the table keeps for it, and copies the table's Markdown source. The
- * strip takes the place of the margin above the table, so the panel sits as
- * close to the heading or paragraph before it as the strip allows. It
- * never sits on the table itself: a table that scrolls sideways cuts its last
- * column at the panel edge, so any room kept inside a column is cut too and
- * the control lands on a column name.
+ * wider. The copy control sits inside the panel, at the end of its header
+ * band, and copies the table's Markdown source. The last column keeps room
+ * for it, so it covers no text in a table that fits. A table that scrolls
+ * sideways cuts a column at the panel's edge; there the control's solid
+ * ground covers part of that name while it shows, until the table is
+ * scrolled to its end.
  */
 function MarkdownTable({ node, children, className, ...rest }: TableProps) {
   const source = React.useContext(MarkdownSourceContext)
@@ -322,12 +321,7 @@ function MarkdownTableFrame({
     <div
       data-slot="markdown-table"
       className={cn(
-        "group/copy relative mb-4 w-fit min-w-0 max-w-full",
-        // The strip's 28px stands in for most of the margin before the
-        // table: a small negative margin takes 4px back from what the block
-        // above leaves, which every block there keeps (a display equation
-        // keeps it as its own padding).
-        markdown === null ? "mt-4" : "-mt-1 pt-7",
+        "group/copy relative my-4 w-fit min-w-0 max-w-full",
       )}
     >
       <TableShell className="border-hairline bg-foreground/[0.018] text-inherit shadow-[inset_0_1px_0_color-mix(in_oklab,var(--foreground)_5%,transparent)]">
@@ -344,6 +338,9 @@ function MarkdownTableFrame({
             "[&_tr>*+*]:border-s [&_tr>*+*]:border-hairline/50",
             // The first column names the row, so it reads a step stronger.
             "[&_td:first-child]:font-medium",
+            // The copy control sits in the header band, so the last column
+            // ends short of it and it covers no name in a table that fits.
+            markdown !== null && "[&_tr>*:last-child]:pe-10",
             className,
           )}
           {...rest}
@@ -355,7 +352,7 @@ function MarkdownTableFrame({
         <CopyButton
           text={markdown}
           label="Copy table"
-          className="right-0 top-0 size-6 [&_svg]:size-3"
+          className="top-2 size-6 [&:dir(rtl)]:left-2 [&:dir(rtl)]:right-auto bg-background [&_svg]:size-3"
         />
       )}
     </div>

@@ -32,7 +32,8 @@ const composerFocusComponents = Object.freeze([
   { component: "plan-steps", count: 1 },
   { component: "composer-access-mode", count: 2 },
   { component: "composer-queue", count: 7 },
-  { component: "mermaid-diagram", count: 6 },
+  // Six viewer and page controls, and a drawing that scrolls sideways.
+  { component: "mermaid-diagram", count: 7 },
   { component: "message", count: 5 },
   { component: "message-scroller", count: 2 },
   { component: "model-capability-controls", count: 3 },

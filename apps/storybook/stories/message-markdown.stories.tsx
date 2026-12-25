@@ -305,16 +305,37 @@ export const Tables: Story = {
       expect(scrollPort(screenings!)).toHaveAttribute("data-hidden-left"),
     )
     await expect(scrollPort(screenings!)).not.toHaveAttribute("data-hidden-right")
-    // The copy control sits above each table's top-right corner, never on
-    // the table: a wide table cuts its last column at the panel edge, so a
-    // control inside the panel would cover a column name.
+    // The copy control sits inside each table's header band, past the end of
+    // the last column's name once that column is in view.
     const copies = canvas.getAllByRole("button", { name: "Copy table" })
     for (const [index, table] of [prices!, screenings!].entries()) {
       const copy = copies[index]!.getBoundingClientRect()
+      const header = table.querySelector("thead")!.getBoundingClientRect()
       const panel = scrollPort(table).getBoundingClientRect()
-      await expect(copy.bottom).toBeLessThanOrEqual(panel.top)
-      await expect(Math.abs(copy.right - panel.right)).toBeLessThanOrEqual(1)
+      await expect(copy.top).toBeGreaterThanOrEqual(header.top)
+      await expect(copy.bottom).toBeLessThanOrEqual(header.bottom)
+      await expect(copy.right).toBeLessThan(panel.right)
+      const name = document.createRange()
+      name.selectNodeContents(table.querySelector("th:last-child")!)
+      await expect(name.getBoundingClientRect().right).toBeLessThanOrEqual(
+        copy.left,
+      )
     }
+    // Written right to left, the control moves with the last column.
+    prices!.setAttribute("dir", "rtl")
+    const mirrored = document.createRange()
+    mirrored.selectNodeContents(prices!.querySelector("th:last-child")!)
+    await expect(mirrored.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+      copies[0]!.getBoundingClientRect().right,
+    )
+    // A left-to-right table keeps its own side in a right-to-left page.
+    prices!.parentElement!.setAttribute("dir", "rtl")
+    prices!.setAttribute("dir", "ltr")
+    await expect(copies[0]!.getBoundingClientRect().left).toBeGreaterThan(
+      prices!.querySelector("th:last-child")!.getBoundingClientRect().left,
+    )
+    prices!.parentElement!.removeAttribute("dir")
+    prices!.removeAttribute("dir")
     // The column the Markdown aligns right stays right-aligned.
     const seats = canvas.getByRole("columnheader", { name: "Seats left" })
     await expect(getComputedStyle(seats).textAlign).toBe("right")

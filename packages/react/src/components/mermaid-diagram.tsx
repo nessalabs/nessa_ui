@@ -5,6 +5,7 @@ import mermaid from "mermaid"
 import { Hand, Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react"
 
 import { useOptionalNessaColorMode } from "@/provider/nessa-color-mode"
+import { observeSize } from "@/lib/size-observer"
 import { cn } from "@/lib/utils"
 import { chartFetchesOnDraw } from "./mermaid-remote-content"
 import { mermaidRenderQueue } from "./mermaid-render-queue"
@@ -42,6 +43,22 @@ const MAX_SCALE = 8
 const MAX_FIT_SCALE = 2
 /** Breathing room around a fitted diagram, in pixels. */
 const FIT_PADDING = 48
+/**
+ * How small a diagram may be drawn in the page, as a part of its own size.
+ * One too wide for that scrolls sideways, since smaller text can't be read.
+ */
+const MIN_INLINE_SCALE = 0.6
+const LABEL_FONT_SIZE = 14
+const LABEL_FONT_WAIT = 1000
+
+/** The size Mermaid laid a drawing out at, from its `viewBox`. */
+function naturalSize(svg: string) {
+  const [, , width, height] = (/\sviewBox="([^"]+)"/.exec(svg)?.[1] ?? "")
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number)
+  return width > 0 && height > 0 ? { width, height } : null
+}
 
 interface ViewerTransform {
   x: number
@@ -60,11 +77,32 @@ const viewerButtonClass =
   "flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:size-4"
 
 /**
- * The fullscreen diagram viewer: a modal dialog for diagrams too large to
- * read inline. Drag-to-pan is active by default and the hand tool toggles
- * it, the wheel and toolbar zoom toward the cursor, and the tool strip is a
- * ViewerTool union so more interactions can slot in later. The dialog
- * element owns focus and the Escape key natively.
+ * Whether the pointer is on the page around an open dialog. Both ends of a
+ * click are asked, because a drag across the panel's edge also ends in a
+ * click on the dialog itself.
+ */
+function onDimmedPage(event: React.MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false
+  const panel = event.currentTarget.getBoundingClientRect()
+  return (
+    event.clientX < panel.left ||
+    event.clientX > panel.right ||
+    event.clientY < panel.top ||
+    event.clientY > panel.bottom
+  )
+}
+
+/**
+ * The diagram viewer: a modal panel over the page for diagrams too large to
+ * read inline. It fills the window but for a margin, so what a host keeps at
+ * the window's edge stays clear; a host with taller chrome at the top (a
+ * desktop window's own buttons) sets `--nessa-viewer-top`. A click on the
+ * dimmed page around it closes it. Drag-to-pan is active by default and the
+ * hand tool toggles it, the wheel and toolbar zoom toward the cursor, and the
+ * tool strip is a ViewerTool union so more interactions can slot in later.
+ * The dialog element owns focus, and the viewer keeps every key from the page
+ * behind it. Escape is taken before any other listener, since an overlay the
+ * diagram sits in may listen for it on the document in the capture phase.
  */
 function MermaidViewer({ svg, onClose }: { svg: string; onClose: () => void }) {
   const dialogRef = React.useRef<HTMLDialogElement>(null)
@@ -76,6 +114,8 @@ function MermaidViewer({ svg, onClose }: { svg: string; onClose: () => void }) {
   const [tool, setTool] = React.useState<ViewerTool>("pan")
   const [dragging, setDragging] = React.useState(false)
   const dragState = React.useRef({ pointerId: 0, lastX: 0, lastY: 0 })
+  const pressedOutside = React.useRef(false)
+  const size = naturalSize(svg)
   const viewRef = React.useRef(view)
   viewRef.current = view
 
@@ -160,6 +200,17 @@ function MermaidViewer({ svg, onClose }: { svg: string; onClose: () => void }) {
     return () => cancelAnimationFrame(frame)
   }, [svg, fit])
 
+  React.useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      event.preventDefault()
+      event.stopPropagation()
+      dialogRef.current?.close()
+    }
+    window.addEventListener("keydown", closeOnEscape, true)
+    return () => window.removeEventListener("keydown", closeOnEscape, true)
+  }, [])
+
   const zoomBy = (factor: number) => {
     const stage = stageRef.current
     const rect = stage?.getBoundingClientRect()
@@ -181,8 +232,17 @@ function MermaidViewer({ svg, onClose }: { svg: string; onClose: () => void }) {
       ref={dialogRef}
       data-slot="mermaid-viewer"
       aria-label="Diagram viewer"
+      tabIndex={-1}
       onClose={onClose}
-      className="h-dvh max-h-none w-dvw max-w-none bg-background p-0 text-foreground"
+      onKeyDown={(event) => event.stopPropagation()}
+      onPointerDown={(event) => {
+        pressedOutside.current = onDimmedPage(event)
+      }}
+      onClick={(event) => {
+        if (pressedOutside.current && onDimmedPage(event))
+          event.currentTarget.close()
+      }}
+      className="mx-auto mb-0 mt-(--nessa-viewer-top,1.5rem) h-[calc(100dvh-var(--nessa-viewer-top,1.5rem)-1.5rem)] max-h-none w-[calc(100dvw-3rem)] max-w-none overflow-hidden rounded-2xl border outline-none border-hairline bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/55"
     >
       <div className="flex h-full flex-col">
         <div className="flex items-center justify-between gap-2 border-b border-hairline px-4 py-2">
@@ -275,8 +335,12 @@ function MermaidViewer({ svg, onClose }: { svg: string; onClose: () => void }) {
         >
           <div
             ref={contentRef}
-            className="absolute left-0 top-0 w-max origin-top-left [&_svg]:h-auto [&_svg]:max-w-none"
+            className={cn(
+              "absolute left-0 top-0 origin-top-left [&_svg]:max-w-none! [&_tspan]:[dominant-baseline:inherit]",
+              size ? "[&_svg]:size-full" : "w-max [&_svg]:h-auto",
+            )}
             style={{
+              ...size,
               transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
             }}
             dangerouslySetInnerHTML={{ __html: svg }}
@@ -329,7 +393,7 @@ export interface MermaidDiagramProps
  * placeholder holds until the source is final AND that final source has
  * rendered, and source that never parses settles into the muted raw text
  * instead of generating forever. The expand control
- * opens a fullscreen viewer with drag-to-pan and wheel zoom for large
+ * opens a viewer over the page with drag-to-pan and wheel zoom for large
  * diagrams, the copy control copies the Mermaid source, and MessageMarkdown
  * composes this automatically for ```mermaid fences.
  */
@@ -352,9 +416,9 @@ function surfaceBackground(host: HTMLElement | null) {
 
 function chartColors(host: HTMLElement | null, dark: boolean) {
   const fallback = dark
-    ? { ink: "#ebe8e3", muted: "#8b8d93", line: "#3a3b3f",
+    ? { ink: "#ebe8e3", muted: "#8b8d93", line: "#3a3b3f", wash: "#1b1c1f",
         plots: ["#ebe8e3", "#8b8d93", "#c9c5bd", "#a8a7a6", "#dcd9d3", "#b6b4b0"] }
-    : { ink: "#1c1b19", muted: "#6f6c66", line: "#d9d6d0",
+    : { ink: "#1c1b19", muted: "#6f6c66", line: "#d9d6d0", wash: "#f4f2ee",
         plots: ["#1c1b19", "#6f6c66", "#4a4843", "#5d5a55", "#33312e", "#565350"] }
   if (!host || typeof document === "undefined") return fallback
   const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })
@@ -373,7 +437,7 @@ function chartColors(host: HTMLElement | null, dark: boolean) {
     const [r, g, b] = context.getImageData(0, 0, 1, 1).data
     return `#${[r, g, b].map((value) => value.toString(16).padStart(2, "0")).join("")}`
   }
-  return { ink: mix(1), muted: mix(0.6), line: mix(0.18), plots: PLOT_SHADES.map(mix) }
+  return { ink: mix(1), muted: mix(0.6), line: mix(0.18), wash: mix(0.05), plots: PLOT_SHADES.map(mix) }
 }
 
 function neutralChart(colors: ReturnType<typeof chartColors>) {
@@ -390,6 +454,81 @@ function neutralChart(colors: ReturnType<typeof chartColors>) {
     yAxisTickColor: colors.line,
     plotColorPalette: colors.plots.join(", "),
   }
+}
+
+/** Labels in the page's own face and size, not Mermaid's stock 16px Trebuchet. */
+function pageLabels(host: HTMLElement | null) {
+  const fontFamily = host ? getComputedStyle(host).fontFamily : "system-ui, sans-serif"
+  return {
+    config: {
+      fontFamily,
+      sequence: {
+        actorFontFamily: fontFamily, messageFontFamily: fontFamily, noteFontFamily: fontFamily,
+        actorFontSize: LABEL_FONT_SIZE, messageFontSize: LABEL_FONT_SIZE, noteFontSize: LABEL_FONT_SIZE,
+      },
+    },
+    theme: { fontFamily, fontSize: `${LABEL_FONT_SIZE}px` },
+  }
+}
+
+/**
+ * Waits for the page's font, for a second at most. Mermaid measures each
+ * label once and clips it to that width, so a font that arrives after the
+ * drawing would cut the ends off. The source is passed along because a font
+ * split by script loads only the files its text needs.
+ */
+async function labelFontReady(host: HTMLElement | null, text: string) {
+  if (!host || !document.fonts) return
+  await Promise.race([
+    document.fonts
+      .load(`${LABEL_FONT_SIZE}px ${getComputedStyle(host).fontFamily}`, text)
+      .catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, LABEL_FONT_WAIT)),
+  ])
+}
+
+/** Groups and notes as a faint wash of the page's ink; the stock themes fill them yellow or mid-grey. */
+function quietSurfaces(colors: ReturnType<typeof chartColors>) {
+  return {
+    clusterBkg: colors.wash,
+    clusterBorder: colors.line,
+    noteBkgColor: colors.wash,
+    noteBorderColor: colors.line,
+    noteTextColor: colors.ink,
+  }
+}
+
+/**
+ * The drawing in the page: at its own size in the middle where it fits,
+ * shrunk to `MIN_INLINE_SCALE` where it does not, and scrolled sideways past
+ * that. A tab stop only while it scrolls, so the keyboard reaches all of it.
+ */
+function InlineDrawing({ svg }: { svg: string }) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [overflows, setOverflows] = React.useState(false)
+  React.useEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const measure = () =>
+      setOverflows(element.scrollWidth > element.clientWidth + 1)
+    measure()
+    return observeSize(element, measure)
+  }, [svg])
+  return (
+    <div
+      ref={ref}
+      role={overflows ? "region" : undefined}
+      aria-label={overflows ? "Diagram" : undefined}
+      tabIndex={overflows ? 0 : undefined}
+      className="overflow-x-auto [&_svg]:h-auto [&_svg]:max-w-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:mx-auto [&_svg]:block [&_svg]:min-w-(--diagram-min-width) [&_tspan]:[dominant-baseline:inherit]"
+      style={
+        {
+          "--diagram-min-width": `${Math.round((naturalSize(svg)?.width ?? 0) * MIN_INLINE_SCALE)}px`,
+        } as React.CSSProperties
+      }
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  )
 }
 
 function MermaidDiagram({
@@ -470,8 +609,11 @@ function MermaidDiagram({
         setFailedChart(chart)
         return
       }
-      void mermaidRenderQueue
-        .run(() => {
+      // Outside the queue, so diagrams wait for the font together.
+      void labelFontReady(hostRef.current, chart)
+        .then(() => mermaidRenderQueue.run(() => {
+          const labels = pageLabels(hostRef.current)
+          const colors = chartColors(hostRef.current, isDark)
           mermaid.initialize({
             startOnLoad: false,
             securityLevel: "strict",
@@ -486,7 +628,7 @@ function MermaidDiagram({
                 diagramMarginX: 2, diagramMarginY: 3,
                 actorFontSize: 13, messageFontSize: 13,
               },
-            } : {}),
+            } : labels.config),
             // Mermaid's stock dark edge-label background leaves label text at
             // 4.43:1 — just under WCAG AA. A darker backdrop clears it.
             themeVariables: appearance === "document" && isDark ? {
@@ -497,11 +639,11 @@ function MermaidDiagram({
             } : appearance === "document"
               ? undefined
               : isDark
-                ? { edgeLabelBackground: "#1f1f1f", xyChart: neutralChart(chartColors(hostRef.current, true)) }
-                : { xyChart: neutralChart(chartColors(hostRef.current, false)) },
+                ? { ...labels.theme, ...quietSurfaces(colors), edgeLabelBackground: "#1f1f1f", xyChart: neutralChart(colors) }
+                : { ...labels.theme, ...quietSurfaces(colors), xyChart: neutralChart(colors) },
           })
           return mermaid.render(`nessa-mermaid-${++renderSequence}`, chart)
-        }, RENDER_TIMEOUT, () => !cancelled)
+        }, RENDER_TIMEOUT, () => !cancelled))
         .then((outcome) => {
           // `cancelled` did two different jobs above and here. At dequeue
           // time it withdrew the job entirely, so a diagram whose chart
@@ -565,7 +707,7 @@ function MermaidDiagram({
       ref={hostRef}
       data-slot="mermaid-diagram"
       className={cn(
-        "group/copy relative min-w-0 max-w-full overflow-x-auto",
+        "group/copy relative min-w-0 max-w-full",
         className,
       )}
       {...props}
@@ -580,10 +722,7 @@ function MermaidDiagram({
             {chart}
           </pre>
         ) : rendered !== null ? (
-          <div
-            className="[&_svg]:max-w-full"
-            dangerouslySetInnerHTML={{ __html: rendered.svg }}
-          />
+          <InlineDrawing svg={rendered.svg} />
         ) : null}
       </GeneratingSurface>
       {(expandable || expanded) && (
