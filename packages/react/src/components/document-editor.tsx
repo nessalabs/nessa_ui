@@ -35,10 +35,10 @@ import { shownToSource, sourceMapping, sourceToShown, type SourceMapping, type S
 /** Returns a fresh editable insertion block. */
 const emptyParagraph = () => ({ type: "p", children: [{ text: "" }] })
 
-/** Displays a block image and its edit-only removal control. */
+/** Displays a block image, drawn by the host when it asks to, and its edit-only removal control. */
 function DocumentImage(props: PlateElementProps) {
   const readOnly = useEditorReadOnly()
-  const { shared } = React.useContext(DocumentSlots)
+  const { shared, renderImage } = React.useContext(DocumentSlots)
   const source = safeImageSource(props.element.url, shared)
   const caption = props.element.caption
   const alt = Array.isArray(caption) && typeof caption[0]?.text === "string" ? caption[0].text : ""
@@ -53,8 +53,8 @@ function DocumentImage(props: PlateElementProps) {
           if (path) props.editor.tf.removeNodes({ at: path })
           props.editor.tf.focus()
         }}>
-        {source && <img src={source} alt={alt} />}
-        {!readOnly && <Button type="button" size="icon" variant="secondary" aria-label="Remove image" onClick={() => {
+        {source && (renderImage ? renderImage({ src: source, alt }) : <img src={source} alt={alt} />)}
+        {!readOnly && <Button type="button" size="icon" variant="secondary" className="nessa-document-image-remove" aria-label="Remove image" onClick={() => {
           const path = props.editor.api.findPath(props.element)
           if (path) props.editor.tf.removeNodes({ at: path })
           props.editor.tf.focus()
@@ -112,7 +112,7 @@ function DocumentCheckbox({ element }: Pick<PlateElementProps, "element">) {
   </span>
 }
 
-interface DocumentBlockSlots extends Pick<DocumentEditorProps, "afterTitle" | "renderCodeBlock"> {
+interface DocumentBlockSlots extends Pick<DocumentEditorProps, "afterTitle" | "renderCodeBlock" | "renderImage"> {
   /** Others write this document, so its images load over encrypted connections only. */
   shared?: boolean
 }
@@ -258,6 +258,8 @@ export interface DocumentEditorProps {
   afterTitle?: React.ReactNode
   /** Lets the application preview a fenced code language while keeping the source in Markdown. */
   renderCodeBlock?: (language: string, source: string) => React.ReactNode
+  /** Draws a picture the document names, in place of loading it at once. The Markdown keeps its address. */
+  renderImage?: (image: { src: string; alt: string }) => React.ReactNode
   /** Host actions placed at the end of the formatting toolbar. */
   toolbarEnd?: React.ReactNode
   /** Opens a link on click when reading, or on Command- or Control-click when editing, instead of navigating the page. */
@@ -321,7 +323,7 @@ export function DocumentEditor(props: DocumentEditorProps) {
 
 /** The editing surface that ordinary and live documents share. */
 export function DocumentSurface({
-  binding, overlay, defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, toolbarEnd, onOpenLink, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
+  binding, overlay, defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, renderImage, toolbarEnd, onOpenLink, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
 }: DocumentSurfaceProps) {
   const [initialMarkdown, setInitialMarkdown] = React.useState(defaultMarkdown)
   const [revision, setRevision] = React.useState(0)
@@ -376,7 +378,7 @@ export function DocumentSurface({
   }), [binding, editor, flushMarkdown, leavePictureOut])
   const instance = React.useId()
   const shared = !!binding
-  const slots = React.useMemo(() => ({ afterTitle, renderCodeBlock, shared }), [afterTitle, renderCodeBlock, shared])
+  const slots = React.useMemo(() => ({ afterTitle, renderCodeBlock, renderImage, shared }), [afterTitle, renderCodeBlock, renderImage, shared])
 
   React.useImperativeHandle(ref, () => ({
     getMarkdown: () => binding ? binding.markdown : currentMarkdown(editor, loaded),

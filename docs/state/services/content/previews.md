@@ -94,6 +94,13 @@ including inputs it later discards. The SelectedRenderers story switches to a
 pending image renderer in a React transition and checks that the new header and
 skeleton appear before the image.
 
+A Markdown file's pictures and link icons load as soon as they are drawn. For a
+file the reader did not write, register a `markdown` renderer that passes
+`components` to `FilePreviewMarkdown`, the same map `MessageMarkdown` takes, and
+draw `img` and `a` in the host's own way. `FileBrowser` takes the same
+`renderers`. Its own Markdown renderer, `FileBrowserMarkdown`, takes
+`components` too, so the file keeps the reading layout.
+
 ## What changing the file cancels
 
 Text, Markdown, JSON and CSV previews share `useFileText`. When a Blob is available, the hook reads its text directly. For a URL it fetches with an AbortController. On cleanup, the hook retires the current read and aborts any URL fetch. Both success and error callbacks check whether the read is still current before updating the preview. A source change schedules another effect.

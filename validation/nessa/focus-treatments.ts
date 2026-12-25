@@ -780,7 +780,7 @@ export const editableFocusDeclarations: readonly EditableFocusDeclaration[] = Ob
     reason: "The comment field keeps its browser-supplied focus outline; the composite does not draw a second ring.",
   },
   {
-    component: "chat-composer-markdown-editor",
+    component: "chat-composer-surface",
     element: "contenteditable",
     indicator: "none",
     reason: "The composer or message bubble is the field; TipTap owns the editable caret, while chip node views explicitly opt out of editing.",
@@ -811,12 +811,6 @@ export const editableFocusDeclarations: readonly EditableFocusDeclaration[] = Ob
     element: "textarea",
     indicator: "none",
     reason: "The pill is the field; an outline on its interior reads as a permanent inner border, and the caret carries focus.",
-  },
-  {
-    component: "chat-composer-editor",
-    element: "contenteditable",
-    indicator: "none",
-    reason: "Same surface as ChatComposer's textarea, in its rich form: the composer around it is the field.",
   },
   {
     component: "chat-bubbles",

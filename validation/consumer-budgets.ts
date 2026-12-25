@@ -213,7 +213,7 @@ export const consumerBudgets: readonly ConsumerBudget[] = Object.freeze([
     rationale:
       "An app that previews one kind of file. It reads within a couple of kilobytes of button-only, which is the finding: what a consumer fetches is the barrel, not the component it named.",
     maximumBytes: 1_870_000,
-    maximumGzipBytes: 540_000,
+    maximumGzipBytes: 542_000,
     maximumCssBytes: 48_000,
   },
   {

@@ -13,7 +13,7 @@ import { FilePreview, FilePreviewContent } from "../../components/file-preview/f
 import type { FilePreviewRendererMap, FilePreviewRendererProps } from "../../components/file-preview/file-preview-context"
 import { FilePreviewTextLoading } from "../../components/file-preview/file-preview-loading"
 import { useFileText } from "../../components/file-preview/use-file-text"
-import { ReplyMarkdown } from "../../components/reply-markdown"
+import { ReplyMarkdown, type ReplyMarkdownProps } from "../../components/reply-markdown"
 import {
   emptyFileLoads,
   fileSignature,
@@ -44,6 +44,8 @@ export interface FileBrowserProps {
   onActivate(id: string): void
   load(id: string): Promise<Blob>
   actions?(id: string): React.ReactNode
+  /** Extra or replacement preview renderers by file kind, as FilePreview takes them. */
+  renderers?: FilePreviewRendererMap
   children?(frame: FileBrowserFrame): React.ReactNode
   label?: string
   className?: string
@@ -70,7 +72,13 @@ function treePaths(files: readonly FileBrowserFile[]) {
   return { byPath, byId }
 }
 
-function FileBrowserMarkdown({ file }: FilePreviewRendererProps) {
+export interface FileBrowserMarkdownProps extends FilePreviewRendererProps {
+  /** Elements the host draws itself, by tag name, as ReplyMarkdown takes them. */
+  components?: ReplyMarkdownProps["components"]
+}
+
+/** FileBrowser's own Markdown renderer: the file read like a reply. */
+function FileBrowserMarkdown({ file, components }: FileBrowserMarkdownProps) {
   const state = useFileText(file)
   if (state.status === "loading") return <FilePreviewTextLoading className="h-40" />
   if (state.status === "error") {
@@ -78,14 +86,14 @@ function FileBrowserMarkdown({ file }: FilePreviewRendererProps) {
   }
   return (
     <div data-slot="file-browser-markdown" className="max-w-[76ch] px-7 pt-5 pb-10 nessa-text-5 text-foreground">
-      <ReplyMarkdown className="text-[length:inherit] leading-[inherit] tracking-[inherit] [&_li:has(>input,>p>input)]:-ms-[1.2em] [&_li:has(>input,>p>input)]:list-none [&_li>input]:mr-2 [&_li>p>input]:mr-2 [&_li>input]:align-[-1px] [&_li>p>input]:align-[-1px]">
+      <ReplyMarkdown components={components} className="text-[length:inherit] leading-[inherit] tracking-[inherit] [&_li:has(>input,>p>input)]:-ms-[1.2em] [&_li:has(>input,>p>input)]:list-none [&_li>input]:mr-2 [&_li>p>input]:mr-2 [&_li>input]:align-[-1px] [&_li>p>input]:align-[-1px]">
         {state.text}
       </ReplyMarkdown>
     </div>
   )
 }
 
-const renderers: FilePreviewRendererMap = { markdown: FileBrowserMarkdown }
+const browserRenderers: FilePreviewRendererMap = { markdown: FileBrowserMarkdown }
 
 function useFileLoads(
   files: readonly FileBrowserFile[],
@@ -154,10 +162,12 @@ function FileBrowser({
   onActivate,
   load,
   actions,
+  renderers,
   children,
   label = "Files",
   className,
 }: FileBrowserProps) {
+  const previewRenderers = React.useMemo(() => ({ ...browserRenderers, ...renderers }), [renderers])
   const paths = React.useMemo(() => treePaths(files), [files])
   const filesById = React.useMemo(() => new Map(files.map((file) => [file.id, file])), [files])
   const { loadOf, retry } = useFileLoads(files, open, active, load)
@@ -223,7 +233,7 @@ function FileBrowser({
           <FilePreview
             key={state.request}
             blob={state.file}
-            renderers={renderers}
+            renderers={previewRenderers}
             className="h-auto overflow-visible rounded-none border-0 bg-transparent"
           >
             <FilePreviewContent className="overflow-visible" />
@@ -262,4 +272,4 @@ function FileBrowser({
   )
 }
 
-export { FileBrowser }
+export { FileBrowser, FileBrowserMarkdown }
