@@ -65,3 +65,14 @@ for (const [name, chart] of Object.entries(harmless)) {
     assert.equal(chartFetchesOnDraw(chart), false)
   })
 }
+
+test("reads many unclosed CSS comments quickly", () => {
+  const chart = `graph TD\n  A["${"/*".repeat(24_000)}"]`
+  const started = performance.now()
+  assert.equal(chartFetchesOnDraw(chart), false)
+  assert.ok(performance.now() - started < 100)
+})
+
+test("refuses a chart longer than Mermaid draws", () => {
+  assert.equal(chartFetchesOnDraw(`graph TD\n  A["${"x".repeat(50_000)}"]`), true)
+})

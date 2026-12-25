@@ -1,6 +1,6 @@
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect, waitFor } from "storybook/test"
+import { expect, userEvent, waitFor, within } from "storybook/test"
 import { MermaidDiagram } from "@nessalabs/ui"
 
 import { storyDocumentation } from "./story-documentation"
@@ -340,5 +340,29 @@ export const RemoteContent: Story = {
         diagram.querySelector('svg[id^="nessa-mermaid"]'),
       ).length,
     ).toBe(drawn.length)
+  },
+}
+
+export const RefusedAfterDrawn: Story = {
+  args: { chart: flowchart },
+  parameters: storyDocumentation(
+    "When a drawn diagram's source changes to one that would request something, the new source is shown instead of the old drawing.",
+  ),
+  render: function RefusedAfterDrawnExample() {
+    const [chart, setChart] = React.useState(flowchart)
+    const refused = remoteCharts(window.location.origin + REMOTE_PATH).refused[0]
+    return (
+      <DiagramFrame>
+        <button type="button" onClick={() => setChart(refused)}>Change source</button>
+        <MermaidDiagram chart={chart} />
+      </DiagramFrame>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const drawing = () => canvasElement.querySelector('svg[id^="nessa-mermaid"]')
+    await waitFor(() => expect(drawing()).toBeTruthy(), { timeout: 30000 })
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Change source" }))
+    await waitFor(() => expect(canvasElement.querySelector("pre")).toHaveTextContent("node.png"))
+    await expect(drawing()).toBeNull()
   },
 }

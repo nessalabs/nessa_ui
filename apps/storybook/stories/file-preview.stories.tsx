@@ -300,7 +300,7 @@ const hostDrawnRenderers = {
     <FilePreviewMarkdown
       {...props}
       components={{
-        a: ({ node: _node, ...link }) => <a {...link} />,
+        a: ({ node: _node, ...link }) => <a {...link} data-host-link />,
         img: ({ alt }) => <Button type="button">{`Load ${alt}`}</Button>,
       }}
     />
@@ -327,7 +327,9 @@ export const HostDrawnMarkdown: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(await canvas.findByRole("button", { name: "Load plan" })).toBeVisible()
-    await expect(canvas.getByRole("link", { name: "a site" })).toBeVisible()
+    const site = canvas.getByRole("link", { name: "a site" })
+    await expect(site).toBeVisible()
+    await expect(site).toHaveAttribute("data-host-link")
     await expect(canvasElement.querySelectorAll("img")).toHaveLength(0)
     await expect(
       performance.getEntriesByType("resource").filter((entry) => entry.name.includes(REMOTE_PREVIEW_PATH)),

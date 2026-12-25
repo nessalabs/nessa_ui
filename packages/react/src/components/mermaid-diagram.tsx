@@ -465,11 +465,13 @@ function MermaidDiagram({
     // a short pause renders once per lull instead, and a static chart (the
     // usual case outside streaming) only defers its first paint by the delay.
     const timer = window.setTimeout(() => {
+      if (chartFetchesOnDraw(chart)) {
+        setRendered(null)
+        setFailedChart(chart)
+        return
+      }
       void mermaidRenderQueue
         .run(() => {
-          if (chartFetchesOnDraw(chart)) {
-            throw new Error("Mermaid source would request remote content")
-          }
           mermaid.initialize({
             startOnLoad: false,
             securityLevel: "strict",

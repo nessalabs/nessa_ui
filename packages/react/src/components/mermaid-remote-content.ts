@@ -1,6 +1,7 @@
 /** @responsibility Decides whether drawing a Mermaid source would request something without a click. */
 
 const MAX_DECODE_PASSES = 16
+const MERMAID_MAX_TEXT_SIZE = 50_000
 
 const MERMAID_DIRECTIVE =
   /%{2}{\s*(?:(\w+)\s*:|(\w+))\s*(?:(\w+)|((?:(?!}%{2}).|\r?\n)*))?\s*(?:}%{2})?/gi
@@ -11,7 +12,6 @@ const MERMAID_COMMENT = /^\s*%%(?!{)[^\n]+\n?/gm
 const COMMENT_IN_DIRECTIVE = /%%}%%.*\n/g
 const LAST_SEMICOLON_OF_STYLE = /(style.*:\S*#.*);/g
 const LAST_SEMICOLON_OF_CLASS = /(classDef.*:\S*#.*);/g
-const DROPPED_FROM_CSS = /\/\*[\s\S]*?\*\//g
 
 const ACTOR_METADATA =
   /(?:[\n;]|\bend\b|\bsequenceDiagram\b)[^\S\n]*(?:properties|details)\s+[^\n:]*:/i
@@ -85,8 +85,20 @@ function* decodings(source: string) {
   yield null
 }
 
+function withoutCssComments(source: string) {
+  let kept = ""
+  let position = 0
+  for (;;) {
+    const start = source.indexOf("/*", position)
+    const end = start === -1 ? -1 : source.indexOf("*/", start + 2)
+    if (end === -1) return kept + source.slice(position)
+    kept += source.slice(position, start)
+    position = end + 2
+  }
+}
+
 function withoutDropped(source: string) {
-  return source.replace(/;/g, "").replace(DROPPED_FROM_CSS, "")
+  return withoutCssComments(source.replace(/;/g, ""))
 }
 
 function textFetches(source: string) {
@@ -135,9 +147,11 @@ function mermaidReadings(source: string) {
  * something nobody clicked: a node image, a CSS `url()` or `image-set()`, or
  * a sequence actor's icon. Sees through the escapes and entities Mermaid
  * resolves and the front matter, directives, comments and semicolons it takes
- * out, and answers true for source it cannot fully decode.
+ * out, and answers true for source it cannot fully decode or that is longer
+ * than Mermaid draws.
  */
 export function chartFetchesOnDraw(chart: string): boolean {
+  if (chart.length > MERMAID_MAX_TEXT_SIZE) return true
   const source = chart.replace(/\r\n?/g, "\n")
   return [...mermaidReadings(source)].some(sourceFetches)
 }
