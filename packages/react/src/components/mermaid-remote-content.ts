@@ -5,11 +5,20 @@ const MAX_DECODE_PASSES = 16
 const MERMAID_DIRECTIVE =
   /%{2}{\s*(?:(\w+)\s*:|(\w+))\s*(?:(\w+)|((?:(?!}%{2}).|\r?\n)*))?\s*(?:}%{2})?/gi
 
+const MERMAID_FRONT_MATTER =
+  /^([^\S\n\r]*)-{3}\s*[\n\r](.*?)[\n\r]\1-{3}\s*[\n\r]+/s
+const MERMAID_COMMENT = /^\s*%%(?!{)[^\n]+\n?/gm
+const COMMENT_IN_DIRECTIVE = /%%}%%.*\n/g
+const LAST_SEMICOLON_OF_STYLE = /(style.*:\S*#.*);/g
+const LAST_SEMICOLON_OF_CLASS = /(classDef.*:\S*#.*);/g
+const DROPPED_FROM_CSS = /\/\*[\s\S]*?\*\//g
+
 const ACTOR_METADATA =
   /(?:[\n;]|\bend\b|\bsequenceDiagram\b)[^\S\n]*(?:properties|details)\s+[^\n:]*:/i
 const CSS_FETCH =
-  /(?:^|[^\w-])(?:url\((?!\s*["']?#)|(?:-webkit-)?image-set\()/i
-const CSS_FETCH_IN_ESCAPED_SOURCE = /url\((?!\s*["']?#)|image-set\(/i
+  /(?:^|[^\w-])(?:url\((?!\s*(["']?)#[\w-]+\1\s*\))|(?:-webkit-)?image-set\()/i
+const CSS_FETCH_IN_ESCAPED_SOURCE =
+  /url\((?!\s*(["']?)#[\w-]+\1\s*\))|image-set\(/i
 
 const NAMED_CHARACTERS: Record<string, string> = {
   amp: "&",
@@ -65,37 +74,70 @@ function namesActorMetadata(source: string) {
   return source.includes("sequenceDiagram") && ACTOR_METADATA.test(source)
 }
 
-function sourceFetches(source: string) {
-  if (namesActorMetadata(source)) return true
+function* decodings(source: string) {
+  let current = source
+  for (let pass = 0; pass < MAX_DECODE_PASSES; pass++) {
+    yield current
+    const decoded = decodeSource(current)
+    if (decoded === current) return
+    current = decoded
+  }
+  yield null
+}
+
+function withoutDropped(source: string) {
+  return source.replace(/;/g, "").replace(DROPPED_FROM_CSS, "")
+}
+
+function textFetches(source: string) {
   const cssFetch = source.includes("\\")
     ? CSS_FETCH_IN_ESCAPED_SOURCE
     : CSS_FETCH
-  let current = source
-  for (let pass = 0; pass < MAX_DECODE_PASSES; pass++) {
+  for (const text of decodings(source)) {
     if (
-      namesNodeImage(current) ||
-      cssFetch.test(current) ||
-      cssFetch.test(decodeCss(current))
+      text === null ||
+      namesNodeImage(text) ||
+      cssFetch.test(text) ||
+      cssFetch.test(decodeCss(text))
     ) {
       return true
     }
-    const decoded = decodeSource(current)
-    if (decoded === current) return false
-    current = decoded
   }
-  return true
+  return false
+}
+
+function sourceFetches(source: string) {
+  if (namesActorMetadata(source) || textFetches(source)) return true
+  for (const text of decodings(source)) {
+    if (text !== null && textFetches(withoutDropped(text))) return true
+  }
+  return false
+}
+
+function mermaidReadings(source: string) {
+  const body = source.replace(MERMAID_FRONT_MATTER, "")
+  const undirected = body.replace(MERMAID_DIRECTIVE, "")
+  const uncommented = undirected.replace(MERMAID_COMMENT, "")
+  const parsed = uncommented
+    .replace(LAST_SEMICOLON_OF_STYLE, "$1")
+    .replace(LAST_SEMICOLON_OF_CLASS, "$1")
+  return new Set([
+    source,
+    body.replace(COMMENT_IN_DIRECTIVE, ""),
+    undirected,
+    uncommented,
+    parsed,
+  ])
 }
 
 /**
  * Whether drawing this Mermaid source would make the browser request
  * something nobody clicked: a node image, a CSS `url()` or `image-set()`, or
- * a sequence actor's icon. Sees through the escapes, entities and directives
- * Mermaid resolves, and answers true for source it cannot fully decode.
+ * a sequence actor's icon. Sees through the escapes and entities Mermaid
+ * resolves and the front matter, directives, comments and semicolons it takes
+ * out, and answers true for source it cannot fully decode.
  */
 export function chartFetchesOnDraw(chart: string): boolean {
   const source = chart.replace(/\r\n?/g, "\n")
-  return (
-    sourceFetches(source) ||
-    sourceFetches(source.replace(MERMAID_DIRECTIVE, ""))
-  )
+  return [...mermaidReadings(source)].some(sourceFetches)
 }

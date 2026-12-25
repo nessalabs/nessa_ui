@@ -280,6 +280,12 @@ function remoteCharts(remote: string) {
       `---\nconfig:\n  themeCSS: "span{background:\\x75rl(${remote}matter.png)}"\n---\ngraph TD\n  A`,
       `stateDiagram-v2\n  S\n  classDef k background:url(${remote}class.png)\n  class S k`,
       `sequenceDiagram\n  participant A\n  properties A: {"icon": "${remote}icon.png"}\n  A->>A: hi`,
+      `stateDiagram-v2\n  S\n  classDef k fill:#fff,background:u;rl(${remote}semicolon.png)\n  class S k`,
+      `graph TD\n  A["<span style='color:#fff;background:u;rl(${remote}label-semicolon.png)'>x</span>"]`,
+      `graph TD\n  A@{ label: "style :#", im;g: "${remote}node-semicolon.png", w: 60, h: 60 }`,
+      `stateDiagram-v2\n  S: <span style='background#58;url(#Tab;${remote}entity.png)'>x</span>`,
+      `---\nconfig:\n  fontFamily: "x; background:u/**/rl(${remote}comment.png)"\n---\ngraph TD\n  A`,
+      `sequenceDiagram\n  participant A\n  A->>A: style:#a;propert;ies A: {"icon": "${remote}icon-semicolon.png"}`,
     ],
   }
 }
