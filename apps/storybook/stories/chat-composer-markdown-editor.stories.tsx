@@ -462,7 +462,10 @@ export const PillsBehaveAsText: Story = {
     await userEvent.keyboard(`{${modifier}>}a{/${modifier}}`)
     // Lines wrap as in a text area: the space at the end of one never opens the next.
     await expect(getComputedStyle(editor).whiteSpace).toBe("pre-wrap")
-    await userEvent.keyboard("{ArrowLeft}")
+    // The composer moves the caret itself: just after a focus the editor would draw the old selection over the browser's move.
+    const left = new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true })
+    editor.dispatchEvent(left)
+    await expect(left.defaultPrevented).toBe(true)
     await userEvent.keyboard("{ArrowRight}x")
     await sent(`/code-reviewx @src/composer.tsx against ${reviewed} please`)
     await userEvent.keyboard("{Backspace}{Backspace}")
