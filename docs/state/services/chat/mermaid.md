@@ -10,6 +10,7 @@ summary: "MermaidDiagram queues diagram rendering because Mermaid initialization
 parent: "ui-chat"
 sources:
   [
+    "packages/react/src/components/mermaid-remote-content.ts",
     "packages/react/src/components/mermaid-render-queue.ts",
     "packages/react/src/components/mermaid-diagram.tsx",
     "packages/react/src/components/mermaid-render-queue.test.ts",
@@ -76,3 +77,16 @@ TimedOut and Quarantined do not mean Mermaid stopped. They release the caller's 
 The caller's `stillWanted` check runs once at dequeue. If the component disappears after start, the job retains its deadline and the actual render retains its ownership. Cleanup cannot undo that work. The queue identifies the exact Promise that raised quarantine before clearing it, so an unrelated late settlement cannot clear a newer owner's protection.
 
 The bounded model abstracts two render identities, job start, timeout and underlying settlement. It checks that new rendering never overlaps an unsettled owner and a timed-out underlying render retains quarantine until it settles. The exact-Promise cleanup guard is source-reviewed, not separately modeled. It does not execute Mermaid or prove visual output. Existing unit tests exercise the real queue using controlled promises/clocks; those are part of the executed unit suite.
+
+## Drawing requests nothing
+
+Diagram source is often written by a model, so a chart that loads a picture could carry the conversation to another server in the picture's address. Drawing therefore never requests anything a person did not click. Links stay, because they wait for a click.
+
+Two rules hold this, both before Mermaid touches the page:
+
+- Label HTML loses every element and attribute that loads (`img`, `video`, `input`, `src`, `poster`, `background` and the like). The chart still draws. The sanitizer settings are in Mermaid's `secure` list, so a directive or front matter cannot replace them.
+- `chartFetchesOnDraw` refuses the whole chart when its source names a node image (`img` in `@{ }`), a CSS `url()` or `image-set()`, or a sequence actor's `properties` or `details`. The job fails and the component shows the source. Cleaning the drawn SVG would be too late: Mermaid lays the chart out in the live page, and loads a node image itself, before it returns.
+
+The check reads the source as written and again with directives removed and with entities, JSON and YAML escapes, and CSS escapes resolved, because Mermaid resolves all of these. A local `url(#id)` is allowed. Refusal is chosen over precision: a label that contains the literal text `url(`, or a chart that uses `@{ }` and also has the word `img` after it, shows its source instead of a drawing.
+
+`mermaid-remote-content.test.ts` covers the decision and the `RemoteContent` story counts the requests a real browser makes.
