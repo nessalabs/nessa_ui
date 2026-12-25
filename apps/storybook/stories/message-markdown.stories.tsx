@@ -328,6 +328,13 @@ export const Tables: Story = {
     await expect(mirrored.getBoundingClientRect().left).toBeGreaterThanOrEqual(
       copies[0]!.getBoundingClientRect().right,
     )
+    // A left-to-right table keeps its own side in a right-to-left page.
+    prices!.parentElement!.setAttribute("dir", "rtl")
+    prices!.setAttribute("dir", "ltr")
+    await expect(copies[0]!.getBoundingClientRect().left).toBeGreaterThan(
+      prices!.querySelector("th:last-child")!.getBoundingClientRect().left,
+    )
+    prices!.parentElement!.removeAttribute("dir")
     prices!.removeAttribute("dir")
     // The column the Markdown aligns right stays right-aligned.
     const seats = canvas.getByRole("columnheader", { name: "Seats left" })

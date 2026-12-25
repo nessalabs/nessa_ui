@@ -474,13 +474,14 @@ function pageLabels(host: HTMLElement | null) {
 /**
  * Waits for the page's font, for a second at most. Mermaid measures each
  * label once and clips it to that width, so a font that arrives after the
- * drawing would cut the ends off.
+ * drawing would cut the ends off. The source is passed along because a font
+ * split by script loads only the files its text needs.
  */
-function labelFontReady(host: HTMLElement | null) {
+async function labelFontReady(host: HTMLElement | null, text: string) {
   if (!host || !document.fonts) return
-  return Promise.race([
+  await Promise.race([
     document.fonts
-      .load(`${LABEL_FONT_SIZE}px ${getComputedStyle(host).fontFamily}`)
+      .load(`${LABEL_FONT_SIZE}px ${getComputedStyle(host).fontFamily}`, text)
       .catch(() => undefined),
     new Promise((resolve) => setTimeout(resolve, LABEL_FONT_WAIT)),
   ])
@@ -608,9 +609,9 @@ function MermaidDiagram({
         setFailedChart(chart)
         return
       }
-      void mermaidRenderQueue
-        .run(async () => {
-          await labelFontReady(hostRef.current)
+      // Outside the queue, so diagrams wait for the font together.
+      void labelFontReady(hostRef.current, chart)
+        .then(() => mermaidRenderQueue.run(() => {
           const labels = pageLabels(hostRef.current)
           const colors = chartColors(hostRef.current, isDark)
           mermaid.initialize({
@@ -642,7 +643,7 @@ function MermaidDiagram({
                 : { ...labels.theme, ...quietSurfaces(colors), xyChart: neutralChart(colors) },
           })
           return mermaid.render(`nessa-mermaid-${++renderSequence}`, chart)
-        }, RENDER_TIMEOUT, () => !cancelled)
+        }, RENDER_TIMEOUT, () => !cancelled))
         .then((outcome) => {
           // `cancelled` did two different jobs above and here. At dequeue
           // time it withdrew the job entirely, so a diagram whose chart
