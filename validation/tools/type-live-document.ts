@@ -140,7 +140,7 @@ async function tell(page: LivePage, [text, caret, pressed, markdown]: Told): Pro
     const typed = key.slice(1)
     if (plain.test(key) && !before.selected && before.caret >= 0 && (now.text !== before.text.slice(0, before.caret) + typed + before.text.slice(before.caret) || now.caret !== before.caret + typed.length))
       return `the words went elsewhere ${at}\n  had ${JSON.stringify(before.text)} ${before.caret}\n  now ${JSON.stringify(now.text)} ${now.caret}`
-    if (!now.focused) return
+    if (!now.focused) return markdown === undefined ? undefined : `the editor lost focus ${at}`
     if (process.env.TRACE) process.stdout.write(`${key}  ${JSON.stringify(now)}\n`)
     before = now
   }

@@ -92,7 +92,7 @@ export class LiveDocument {
     this.connection = session.open({
       have: () => this.state.phase === "open" ? Y.encodeStateVector(this.doc) : undefined,
       joined: joined => {
-        if (!joined.startOver) this.flush()
+        if (!joined.startOver) this.flush(!joined.canWrite)
         this.tellAgain = this.told !== null
         this.on({ type: "joined", joined })
         this.tell()

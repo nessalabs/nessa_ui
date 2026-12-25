@@ -315,11 +315,13 @@ function MarkdownTableFrame({
   markdown,
   children,
   className,
+  dir,
   ...rest
 }: React.ComponentProps<"table"> & { label: string; markdown: string | null }) {
   return (
     <div
       data-slot="markdown-table"
+      dir={dir}
       className={cn(
         "group/copy relative my-4 w-fit min-w-0 max-w-full",
       )}

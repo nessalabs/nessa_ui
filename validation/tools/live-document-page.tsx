@@ -20,6 +20,7 @@ const editor = React.createRef<LiveDocumentEditorHandle>()
 
 let stop: (() => void) | undefined
 let gaps: number[] = []
+let counting = 0
 
 Object.assign(window, {
   /** Lets each of the five type eight characters a second, on five parts of the screen. */
@@ -34,14 +35,15 @@ Object.assign(window, {
     if (!typing) stop()
   },
   __count() {
+    cancelAnimationFrame(counting)
     gaps = []
     let last = 0
     const frame = (now: number) => {
       if (last) gaps.push(now - last)
       last = now
-      if (gaps.length < 10_000) requestAnimationFrame(frame)
+      if (gaps.length < 10_000) counting = requestAnimationFrame(frame)
     }
-    requestAnimationFrame(frame)
+    counting = requestAnimationFrame(frame)
   },
   __gaps: () => gaps,
   __same: () => editor.current?.getMarkdown() === room.markdown,

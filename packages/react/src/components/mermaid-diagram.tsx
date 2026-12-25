@@ -245,7 +245,7 @@ function MermaidViewer({ svg, onClose }: { svg: string; onClose: () => void }) {
       className="mx-auto mb-0 mt-(--nessa-viewer-top,1.5rem) h-[calc(100dvh-var(--nessa-viewer-top,1.5rem)-1.5rem)] max-h-none w-[calc(100dvw-3rem)] max-w-none overflow-hidden rounded-2xl border outline-none border-hairline bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/55"
     >
       <div className="flex h-full flex-col">
-        <div className="flex items-center justify-between gap-2 border-b border-hairline px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2">
           <span className="nessa-text-4 font-medium">Diagram</span>
           <div className="flex items-center gap-1.5">
             <button

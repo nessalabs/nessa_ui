@@ -312,6 +312,17 @@ test("LIVE-EDIT-012 nothing from others is shown while a word is being composed"
   assert.equal(live.markdown, "Oh! Helloにほん world\n")
 })
 
+test("LIVE-EDIT-012 a finished edit is sent when joining again takes writing away in the middle of a word", () => {
+  const { live, sent, listener, type, state, pass } = alone()
+  type("!", 5)
+  live.composing(true)
+  assert.equal(sent.length, 0)
+  listener.joined({ writer: 3_000, canWrite: false, startOver: false, update: state() })
+  pass(20)
+  assert.equal(sent.length, 1)
+  assert.equal(live.markdown, "Hello! world\n")
+})
+
 test("LIVE-EDIT-012 nothing is written or taken back while a word is being composed, and losing access ends it", () => {
   const { listener, live, pass, elsewhere, type, sent, state } = alone()
   type("X", 5)
