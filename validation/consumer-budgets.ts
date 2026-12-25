@@ -167,6 +167,14 @@
  * 1.7 kB of the shared chunk (MessageMarkdown's link, table and prose parts,
  * now shared with ReplyMarkdown). No input is new and none is gone. All four
  * minified ceilings move up by 20 kB and gzip ones by 5 kB.
+ *
+ * ## Re-recorded for the diagram panel (#228)
+ *
+ * Mermaid's viewer became a panel and reads a drawing's size itself. Every
+ * fixture that carries the barrel grew by the same 2.3 kB minified and
+ * 0.8 kB gzip, all package code, with no new heavy input. `button-only` and
+ * `picker` crossed their gzip ceilings by under half a kilobyte; the four
+ * gzip ceilings move up by 5 kB.
  */
 
 export interface ConsumerBudget {
@@ -197,7 +205,7 @@ export const consumerBudgets: readonly ConsumerBudget[] = Object.freeze([
     rationale:
       "An app that wanted one control. If the barrel leaks, it leaks here first — and it does: the whole rich-content stack, as the note above records.",
     maximumBytes: 1_680_000,
-    maximumGzipBytes: 485_000,
+    maximumGzipBytes: 490_000,
     maximumCssBytes: 48_000,
   },
   {
@@ -205,7 +213,7 @@ export const consumerBudgets: readonly ConsumerBudget[] = Object.freeze([
     rationale:
       "Radix, a portalled popover and the listbox engine, and — through the barrel, not through anything it imports — the same rich-content stack every other fixture carries.",
     maximumBytes: 1_700_000,
-    maximumGzipBytes: 490_000,
+    maximumGzipBytes: 495_000,
     maximumCssBytes: 48_000,
   },
   {
@@ -213,7 +221,7 @@ export const consumerBudgets: readonly ConsumerBudget[] = Object.freeze([
     rationale:
       "An app that previews one kind of file. It reads within a couple of kilobytes of button-only, which is the finding: what a consumer fetches is the barrel, not the component it named.",
     maximumBytes: 1_870_000,
-    maximumGzipBytes: 542_000,
+    maximumGzipBytes: 547_000,
     maximumCssBytes: 48_000,
   },
   {
@@ -228,7 +236,7 @@ export const consumerBudgets: readonly ConsumerBudget[] = Object.freeze([
     rationale:
       "Markdown, highlighting, maths and diagrams — everything the barrel already hands the other three. It reads close to them, and that is the finding rather than the reassurance.",
     maximumBytes: 1_860_000,
-    maximumGzipBytes: 540_000,
+    maximumGzipBytes: 545_000,
     maximumCssBytes: 48_000,
   },
 ] satisfies readonly ConsumerBudget[])
