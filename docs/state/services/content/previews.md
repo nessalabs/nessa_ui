@@ -97,7 +97,9 @@ skeleton appear before the image.
 A Markdown file's pictures and link icons load as soon as they are drawn. For a
 file the reader did not write, register a `markdown` renderer that passes
 `components` to `FilePreviewMarkdown`, the same map `MessageMarkdown` takes, and
-draw `img` and `a` in the host's own way.
+draw `img` and `a` in the host's own way. `FileBrowser` takes the same
+`renderers`. Its own Markdown renderer, `FileBrowserMarkdown`, takes
+`components` too, so the file keeps the reading layout.
 
 ## What changing the file cancels
 

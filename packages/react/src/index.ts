@@ -1416,12 +1416,14 @@ export {
 } from "./components/focus-view"
 export {
   FileBrowser,
+  FileBrowserMarkdown,
   activateFileTab,
   closeFileTab,
   openFileTab,
   pruneFileTabs,
   type FileBrowserFile,
   type FileBrowserFrame,
+  type FileBrowserMarkdownProps,
   type FileBrowserProps,
   type FileTabs,
 } from "./composites/file-browser"

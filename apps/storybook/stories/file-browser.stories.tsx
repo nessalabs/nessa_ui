@@ -7,11 +7,13 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   FileBrowser,
+  FileBrowserMarkdown,
   FocusView,
   closeFileTab,
   openFileTab,
   activateFileTab,
   type FileBrowserFile,
+  type FileBrowserMarkdownProps,
   type FileTabs,
 } from "@nessalabs/ui";
 
@@ -293,6 +295,51 @@ export const Outputs: Story = {
     await waitFor(() => expect(within(view).getByRole("heading", { name: "Release notes" })).toBeInTheDocument(), FIRST_LOAD);
     await expect(args.onOpen).not.toHaveBeenCalled();
     await previewSettled(view);
+  },
+};
+
+const REMOTE_FILE_PATH = "/nessa-file-browser-request/";
+
+const hostDrawnRenderers = {
+  markdown: (props: FileBrowserMarkdownProps) => (
+    <FileBrowserMarkdown
+      {...props}
+      components={{
+        a: ({ node: _node, ...link }) => <a {...link} />,
+        img: ({ alt }) => <Button type="button">{`Load ${alt}`}</Button>,
+      }}
+    />
+  ),
+};
+
+const agentFiles: FileBrowserFile[] = [{ id: "plan", path: "PLAN.mdx", mimeType: "", size: 90, version: "1" }];
+
+export const HostDrawnMarkdown: Story = {
+  parameters: storyDocumentation(
+    "Give FileBrowserMarkdown a components map, as ReplyMarkdown takes, and register it in `renderers` for the markdown kind to draw elements in the host's own way. Here a file from an agent asks no site for its pictures or link icons.",
+  ),
+  args: {
+    files: agentFiles,
+    total: 1,
+    open: ["plan"],
+    active: "plan",
+    renderers: hostDrawnRenderers,
+    load: () =>
+      Promise.resolve(
+        new Blob([`A ![plan](${window.location.origin}${REMOTE_FILE_PATH}plan.png) and [a site](https://example.com/a).`]),
+      ),
+  },
+  beforeEach: () => {
+    performance.clearResourceTimings();
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("button", { name: "Load plan" }, FIRST_LOAD)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "a site" })).toBeVisible();
+    await expect(canvasElement.querySelectorAll("img")).toHaveLength(0);
+    await expect(
+      performance.getEntriesByType("resource").filter((entry) => entry.name.includes(REMOTE_FILE_PATH)),
+    ).toEqual([]);
   },
 };
 
