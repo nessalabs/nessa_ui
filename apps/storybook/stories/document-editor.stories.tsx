@@ -16,7 +16,8 @@ export const Markdown: Story = {
   parameters: storyDocumentation("Use DocumentEditor with Markdown on mount and onMarkdownChange for persistence. Its handle can snapshot or replace Markdown when an external script edits the file. Tables, checklists and links edit in place, and share and comment actions can be composed by the host."),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(await canvas.findByRole("table")).toBeVisible()
+    // The first story here also waits for the editor to load, which takes longest on a busy machine.
+    await expect(await canvas.findByRole("table", {}, { timeout: 20000 })).toBeVisible()
     await expect(canvas.getAllByRole("checkbox")[0]).toBeChecked()
     await expect(canvas.getByRole("link", { name: "launch checklist" })).toBeVisible()
     await userEvent.click(canvas.getByRole("button", { name: "Link" }))
