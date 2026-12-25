@@ -240,6 +240,48 @@ export const SelectionSource: Story = {
   },
 }
 
+const REMOTE_IMAGE_PATH = "/nessa-document-request/"
+
+export const HostDrawnImages: Story = {
+  parameters: storyDocumentation("Give renderImage to draw a document's pictures in the host's own way, such as asking before one loads from another site. The Markdown keeps the picture's address whatever the host draws."),
+  beforeEach: () => { performance.clearResourceTimings() },
+  render: function HostDrawnImagesExample() {
+    const editor = React.useRef<DocumentEditorHandle>(null)
+    const [saved, setSaved] = React.useState("")
+    const [asked, setAsked] = React.useState("")
+    return <>
+      <DocumentEditor ref={editor} defaultMarkdown={`Before\n\n![Plan](${window.location.origin}${REMOTE_IMAGE_PATH}plan.png)\n\nAfter\n`}
+        renderImage={({ src, alt }) => <Button type="button" onClick={() => setAsked(src)}>{`Load ${alt}`}</Button>} />
+      <Button type="button" onClick={() => setSaved(editor.current?.getMarkdown() ?? "")}>Read Markdown</Button>
+      <output aria-label="Markdown">{saved}</output>
+      <output aria-label="Asked for">{asked}</output>
+    </>
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const address = `${window.location.origin}${REMOTE_IMAGE_PATH}plan.png`
+    const load = await canvas.findByRole("button", { name: "Load Plan" })
+    await userEvent.unhover(load)
+    await expect(getComputedStyle(load).opacity).toBe("1")
+    await expect(getComputedStyle(load).position).not.toBe("absolute")
+    await expect(canvasElement.querySelectorAll("img")).toHaveLength(0)
+    await expect(performance.getEntriesByType("resource").filter(entry => entry.name.includes(REMOTE_IMAGE_PATH))).toEqual([])
+    await userEvent.click(load)
+    await expect(canvas.getByLabelText("Asked for")).toHaveTextContent(address)
+    const editor = canvasElement.querySelector<HTMLElement>("[data-slate-editor]")!
+    editor.focus()
+    await selectText(editor, "Before")
+    editor.ownerDocument.getSelection()?.collapseToStart()
+    await React.act(async () => { editor.ownerDocument.dispatchEvent(new Event("selectionchange")) })
+    await userEvent.keyboard("X")
+    await waitFor(() => expect(editor).toHaveTextContent("XBefore"))
+    await userEvent.click(canvas.getByRole("button", { name: "Read Markdown" }))
+    await expect(canvas.getByLabelText("Markdown").textContent).toContain(`![Plan](${address})`)
+    await expect(canvas.getByLabelText("Markdown").textContent).toContain("XBefore")
+    await expect(canvas.getByRole("button", { name: "Remove image" })).toBeInTheDocument()
+  },
+}
+
 export const OpenLinks: Story = {
   args: { defaultMarkdown: "# Links\n\nRead the [launch checklist](https://example.com/launch) and the [capacity planner](https://example.com/capacity).\n" },
   parameters: storyDocumentation("Give onOpenLink to open links through the host. A reader opens a link with a click; while editing, a click places the caret and Command- or Control-click opens the link."),

@@ -1274,6 +1274,7 @@ export {
   type FilePreviewFile,
   type FilePreviewHeaderProps,
   type FilePreviewKind,
+  type FilePreviewMarkdownProps,
   type FilePreviewProps,
   type FilePreviewRootProps,
   type FilePreviewRenderer,

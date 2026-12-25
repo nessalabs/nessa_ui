@@ -175,9 +175,9 @@
   .nessa-document-table-picker button[data-selected] { background: color-mix(in srgb, var(--nessa-chart-series-1-strong) 24%, var(--popover)); }
   .nessa-document-image { margin-block: calc(var(--spacing) * 4); }
   .nessa-document-image > div { position: relative; }
-  .nessa-document-image img { display: block; max-inline-size: 100%; max-block-size: 40rem; border-radius: var(--radius); }
-  .nessa-document-image button { position: absolute; inset-inline-end: calc(var(--spacing) * 2); inset-block-start: calc(var(--spacing) * 2); }
-  .nessa-document-image:not(:hover):not(:focus-within) button { opacity: 0; }
+  .nessa-document-image img:not([hidden]) { display: block; max-inline-size: 100%; max-block-size: 40rem; border-radius: var(--radius); }
+  .nessa-document-image-remove { position: absolute; inset-inline-end: calc(var(--spacing) * 2); inset-block-start: calc(var(--spacing) * 2); }
+  .nessa-document-image:not(:hover):not(:focus-within) .nessa-document-image-remove { opacity: 0; }
   .nessa-document-table { position: relative; margin-block: 12px 23px; padding-block: 0; }
   .nessa-document-table table {
     width: 100%; line-height: 1.55; table-layout: fixed; border-collapse: separate; border-spacing: 0;

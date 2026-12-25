@@ -4401,18 +4401,18 @@
           ".nessa-document-image > div": {
             "position": "relative"
           },
-          ".nessa-document-image img": {
+          ".nessa-document-image img:not([hidden])": {
             "display": "block",
             "max-inline-size": "100%",
             "max-block-size": "40rem",
             "border-radius": "var(--radius)"
           },
-          ".nessa-document-image button": {
+          ".nessa-document-image-remove": {
             "position": "absolute",
             "inset-inline-end": "calc(var(--spacing) * 2)",
             "inset-block-start": "calc(var(--spacing) * 2)"
           },
-          ".nessa-document-image:not(:hover):not(:focus-within) button": {
+          ".nessa-document-image:not(:hover):not(:focus-within) .nessa-document-image-remove": {
             "opacity": "0"
           },
           ".nessa-document-table": {
