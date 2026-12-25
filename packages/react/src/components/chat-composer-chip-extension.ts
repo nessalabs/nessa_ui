@@ -76,6 +76,15 @@ function isRtl(view: EditorView, pos: number): boolean {
   return element !== null && getComputedStyle(element).direction === "rtl"
 }
 
+const rtlLetter = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u
+
+/** Whether a message opens or closes in text, also in a list or a quote, rather than in a rule, a picture or a table. */
+function edgeIsText(doc: ProseMirrorNode, edge: "firstChild" | "lastChild"): boolean {
+  let node = doc[edge]
+  while (node && !node.isTextblock && !node.type.spec.tableRole) node = node[edge]
+  return node?.isTextblock === true
+}
+
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** Which end of the line a key goes to: Home and End, and on a Mac ⌘ with an arrow or Control with A and E. */
@@ -127,15 +136,17 @@ function readCaret(view: EditorView) {
 /**
  * An arrow on a selected message goes to its start or end. Just after a focus the
  * view draws its old selection again, which would undo the browser's own move.
- * A message that opens or closes with anything but text is left to the browser.
+ * The browser alone knows where an arrow leads in text written from right to left,
+ * and how the caret gets past a rule, a picture or a table.
  */
 function leaveWholeMessage(view: EditorView, event: KeyboardEvent): boolean {
   const { doc } = view.state
   if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false
-  if (!doc.firstChild?.isTextblock || !doc.lastChild?.isTextblock) return false
+  if (!edgeIsText(doc, "firstChild") || !edgeIsText(doc, "lastChild")) return false
   const start = Selection.atStart(doc).from
   const end = Selection.atEnd(doc).to
-  moveTo(view, (event.key === "ArrowLeft") === isRtl(view, end) ? end : start)
+  if (isRtl(view, end) || rtlLetter.test(doc.textContent)) return false
+  moveTo(view, event.key === "ArrowLeft" ? start : end)
   return true
 }
 
