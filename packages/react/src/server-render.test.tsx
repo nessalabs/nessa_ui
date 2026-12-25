@@ -17,6 +17,7 @@ import { AgentBackdrop, AgentCard } from "./components/agent-card";
 import { AgentFigure } from "./components/agent-figure/agent-figure";
 import { AvatarStack } from "./components/avatar-stack";
 import { Badge } from "./components/badge";
+import { BarChart } from "./components/bar-chart";
 import { BloomField } from "./components/bloom-field";
 import { Breadcrumb } from "./components/breadcrumb";
 import { Button } from "./components/button";
@@ -25,9 +26,13 @@ import { ChartTooltip } from "./components/chart-tooltip";
 import { Checkbox } from "./components/checkbox";
 import { CheckboxList } from "./components/checkbox-list";
 import { Dialog } from "./components/dialog";
+import { DocumentPeople } from "./components/document-people";
 import { EmptyState } from "./components/empty-state";
 import { FilePreviewRoot } from "./components/file-preview/file-preview-root";
 import { FilePreviewImage } from "./components/file-preview/file-preview-image";
+import { FolderTile } from "./components/folder-tile";
+import { PluginTile } from "./components/plugin-tile";
+import { UsageMeter } from "./components/usage-meter";
 import { Favicon } from "./components/favicon";
 import { Input } from "./components/input";
 import { LoadingText } from "./components/loading-text";
@@ -508,3 +513,32 @@ test("public document surfaces stream their content on the server", async () => 
   assert.ok(markup.includes("Streamed review"))
   assert.ok(markup.includes("Review text"))
 })
+
+test("a live document shows its first text on the server and joins nothing there", async () => {
+  const { LiveDocumentEditor } = await import("./components/live-document-editor")
+  const session = { open: () => { throw new Error("joined on the server") } }
+  assert.match(renderToStaticMarkup(<LiveDocumentEditor session={session} markdown="# Trip" />), /Trip/)
+  assert.equal(renderToStaticMarkup(<DocumentPeople people={[]} />), "")
+  assert.match(renderToStaticMarkup(<DocumentPeople people={[{ key: "1", id: "maya", name: "Maya", kind: "person", color: 1 }]} />), /Maya is here/)
+})
+
+test("the tests of live documents run on an editor that shows what the real one shows", async () => {
+  const { listedPlugins } = await import("./components/document-editor")
+  const { livePlugins } = await import("./components/document-editor/live/syntax")
+  const { headlessEditor } = await import("./components/document-editor/live/testing-editor")
+  const { createPlateEditor } = await import("platejs/react")
+  const shown = (editor: { plugins: Record<string, { node?: { type?: string; isElement?: boolean; isLeaf?: boolean; isInline?: boolean; isVoid?: boolean } }> }) => Object.values(editor.plugins)
+    .filter(({ node }) => node?.isElement || node?.isLeaf).map(({ node }) => [node!.type, !!node!.isInline, !!node!.isVoid].join()).sort()
+  assert.deepEqual(shown(headlessEditor() as never), shown(createPlateEditor({ plugins: listedPlugins(livePlugins) as never }) as never))
+})
+
+test("folder, plugin, usage and bar chart render without a browser global", () => {
+  assert.match(server(<FolderTile name="Trips" count={4} />), /Trips/);
+  assert.match(server(<FolderTile name="Trips" renaming />), /value="Trips"/);
+  assert.match(server(<PluginTile icon={null} name="GitHub" installed={false} />), /aria-label="Add GitHub"/);
+  assert.match(server(<UsageMeter label="Published" used={2} limit={3} />), /aria-valuetext="2 of 3"/);
+  assert.match(
+    server(<BarChart aria-label="Opens" bars={[{ id: "a", label: "Today", value: 3 }]} />),
+    /aria-valuetext="Today, 3"/,
+  );
+});

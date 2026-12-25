@@ -174,6 +174,15 @@ function DocumentTable(props: PlateElementProps) {
   const [menuSize, setMenuSize] = React.useState({ width: 0, height: 0 })
   React.useLayoutEffect(() => {
     setMenuSize(menu && menuRef.current ? { width: menuRef.current.offsetWidth, height: menuRef.current.offsetHeight } : { width: 0, height: 0 })
+    const page = menu && wrapper.current?.closest(".nessa-document-editor")
+    if (!page) return
+    const open = (by: number) => {
+      const menus = Number(page.getAttribute("data-table-menu")) + by
+      if (menus) page.setAttribute("data-table-menu", String(menus))
+      else page.removeAttribute("data-table-menu")
+    }
+    open(1)
+    return () => open(-1)
   }, [menu])
   const [drag, setDrag] = React.useState<Drag>()
   const [preview, setPreview] = React.useState<number[]>()

@@ -45,6 +45,9 @@ export {
 export { Delta, type DeltaProps, type DeltaTone } from "./components/delta"
 export { Meter, type MeterProps, type MeterTone } from "./components/meter"
 export { Stat, type StatProps, type StatSize } from "./components/stat"
+export { UsageMeter, type UsageMeterProps } from "./components/usage-meter"
+export { FolderTile, type FolderTileProps } from "./components/folder-tile"
+export { PluginTile, type PluginTileProps } from "./components/plugin-tile"
 export {
   StatusLabel,
   type StatusLabelProps,
@@ -1222,6 +1225,11 @@ export {
   type SparklineProps,
 } from "./components/sparkline"
 export {
+  BarChart,
+  type BarChartBar,
+  type BarChartProps,
+} from "./components/bar-chart"
+export {
   ChartTooltip,
   type ChartTooltipBoundary,
   type ChartTooltipProps,
@@ -1459,5 +1467,9 @@ export {
 export { DocumentEditor } from "./components/lazy/document-editor"
 export { DocumentReview } from "./composites/lazy/document-review"
 export { type DocumentEditorHandle, type DocumentEditorProps, type DocumentTableAction, type SourceSpan } from "./components/document-editor"
+export { LiveDocumentEditor } from "./components/lazy/live-document-editor"
+export { type LiveDocumentEditorHandle, type LiveDocumentEditorProps, type LivePerson, type LiveStatus } from "./components/live-document-editor"
+export { type DocConnection, type DocEnded, type DocJoined, type DocPerson, type DocSession, type DocSessionListener, type DocSessionStatus } from "./components/document-editor/live/session"
+export { DocumentPeople, type DocumentPeopleProps } from "./components/document-people"
 export { DocumentToolButton, type DocumentToolButtonProps } from "./components/document-editor/tool-button"
 export { type DocumentReviewProps, type DocumentComment } from "./composites/document-review"

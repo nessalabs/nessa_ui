@@ -42,6 +42,8 @@ These are reusable library APIs, not evidence that a single application wires ev
 | `components/search-field`                  | [inputs](services/interface/inputs.md)       | [Declaration](../../packages/react/src/components/search-field.tsx)                  |
 | `components/group-header`                  | [inputs](services/interface/inputs.md)       | [Declaration](../../packages/react/src/components/group-header.tsx)                  |
 | `components/settings-group`                | [inputs](services/interface/inputs.md)       | [Declaration](../../packages/react/src/components/settings-group.tsx)                |
+| `components/folder-tile`                   | [inputs](services/interface/inputs.md)       | [Declaration](../../packages/react/src/components/folder-tile.tsx)                   |
+| `components/plugin-tile`                   | [inputs](services/interface/inputs.md)       | [Declaration](../../packages/react/src/components/plugin-tile.tsx)                   |
 | `components/choices`                       | [inputs](services/interface/inputs.md)       | [Declaration](../../packages/react/src/components/choices.tsx)                       |
 | `components/checkbox-list`                 | [inputs](services/interface/inputs.md)       | [Declaration](../../packages/react/src/components/checkbox-list.tsx)                 |
 | `components/device-figure`                 | [identity](services/content/identity.md)     | [Declaration](../../packages/react/src/components/device-figure.tsx)                 |
@@ -129,9 +131,13 @@ These are reusable library APIs, not evidence that a single application wires ev
 | `components/pie-chart`                     | [charts](services/workspace/charts.md)       | [Declaration](../../packages/react/src/components/pie-chart/index.ts)                |
 | `lib/chart-geometry`                       | [charts](services/workspace/charts.md)       | [Declaration](../../packages/react/src/lib/chart-geometry.ts)                        |
 | `components/sparkline`                     | [charts](services/workspace/charts.md)       | [Declaration](../../packages/react/src/components/sparkline.tsx)                     |
+| `components/bar-chart`                     | [charts](services/workspace/charts.md)       | [Declaration](../../packages/react/src/components/bar-chart.tsx)                     |
+| `components/usage-meter`                   | [charts](services/workspace/charts.md)       | [Declaration](../../packages/react/src/components/usage-meter.tsx)                   |
 | `components/chart-tooltip`                 | [charts](services/workspace/charts.md)       | [Declaration](../../packages/react/src/components/chart-tooltip.tsx)                 |
 | `components/proportion-bar`                | [charts](services/workspace/charts.md)       | [Declaration](../../packages/react/src/components/proportion-bar.tsx)                |
 | `components/file-preview`                  | [preview](services/content/previews.md)      | [Declaration](../../packages/react/src/components/file-preview/index.ts)             |
+| `components/live-document-editor`         | [live document](services/content/live-document.md) | [Declaration](../../packages/react/src/components/live-document-editor.tsx)          |
+| `components/document-people`              | [live document](services/content/live-document.md) | [Declaration](../../packages/react/src/components/document-people.tsx)               |
 | `components/window-deck`                   | [windows](services/workspace/windows.md)     | [Declaration](../../packages/react/src/components/window-deck/index.ts)              |
 | `lib/portal-container`                     | [layers](services/interface/layers.md)       | [Declaration](../../packages/react/src/lib/portal-container.tsx)                     |
 | `provider/nessa-color-mode`                | [theme](services/interface/theme.md)         | [Declaration](../../packages/react/src/provider/nessa-color-mode.ts)                 |

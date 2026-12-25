@@ -3,7 +3,7 @@ import { ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react"
 import { closeHistory } from "@tiptap/pm/history"
 import { ReplaceStep } from "@tiptap/pm/transform"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
-import { Plugin, PluginKey, Selection, TextSelection, type EditorState } from "@tiptap/pm/state"
+import { AllSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState } from "@tiptap/pm/state"
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view"
 import type * as React from "react"
 import { acrossChip, bareChipEdges, chipNode, chipNodeName, recognizeWords } from "./chat-composer-chip-model"
@@ -70,6 +70,21 @@ const touchesChip = (state: EditorState) => {
   return [$from.nodeBefore, $from.nodeAfter, $to.nodeBefore, $to.nodeAfter].some((node) => node?.type.name === chipNodeName)
 }
 
+function isRtl(view: EditorView, pos: number): boolean {
+  const line = view.domAtPos(pos).node
+  const element = line instanceof Element ? line : line.parentElement
+  return element !== null && getComputedStyle(element).direction === "rtl"
+}
+
+const rtlLetter = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u
+
+/** Whether a message opens or closes in text, also in a list or a quote, rather than in a rule, a picture or a table. */
+function edgeIsText(doc: ProseMirrorNode, edge: "firstChild" | "lastChild"): boolean {
+  let node = doc[edge]
+  while (node && !node.isTextblock && !node.type.spec.tableRole) node = node[edge]
+  return node?.isTextblock === true
+}
+
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** Which end of the line a key goes to: Home and End, and on a Mac ⌘ with an arrow or Control with A and E. */
@@ -118,14 +133,30 @@ function readCaret(view: EditorView) {
   domObserver.flush()
 }
 
+/**
+ * An arrow on a selected message goes to its start or end. Just after a focus the
+ * view draws its old selection again, which would undo the browser's own move.
+ * The browser alone knows where an arrow leads in text written from right to left,
+ * and how the caret gets past a rule, a picture or a table.
+ */
+function leaveWholeMessage(view: EditorView, event: KeyboardEvent): boolean {
+  const { doc } = view.state
+  if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false
+  if (!edgeIsText(doc, "firstChild") || !edgeIsText(doc, "lastChild")) return false
+  const start = Selection.atStart(doc).from
+  const end = Selection.atEnd(doc).to
+  if (isRtl(view, end) || rtlLetter.test(doc.textContent)) return false
+  moveTo(view, event.key === "ArrowLeft" ? start : end)
+  return true
+}
+
 /** Arrow keys step over a chip in one press, by letter and by word, and extend a selection over it. */
 function stepOverChip(view: EditorView, event: KeyboardEvent): boolean {
   if (event.isComposing) return false
   const { selection, doc } = view.state
+  if (selection instanceof AllSelection) return leaveWholeMessage(view, event)
   if (!(selection instanceof TextSelection)) return false
-  const line = view.domAtPos(selection.head).node
-  const element = line instanceof Element ? line : line.parentElement
-  const rtl = element !== null && getComputedStyle(element).direction === "rtl"
+  const rtl = isRtl(view, selection.head)
   const lineEdge = lineKey(event, rtl)
   if (lineEdge) return goToLineEdge(view, lineEdge, event.shiftKey, rtl)
   if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.metaKey) return false
