@@ -1274,6 +1274,7 @@ export {
   type FilePreviewFile,
   type FilePreviewHeaderProps,
   type FilePreviewKind,
+  type FilePreviewMarkdownProps,
   type FilePreviewProps,
   type FilePreviewRootProps,
   type FilePreviewRenderer,
@@ -1415,12 +1416,14 @@ export {
 } from "./components/focus-view"
 export {
   FileBrowser,
+  FileBrowserMarkdown,
   activateFileTab,
   closeFileTab,
   openFileTab,
   pruneFileTabs,
   type FileBrowserFile,
   type FileBrowserFrame,
+  type FileBrowserMarkdownProps,
   type FileBrowserProps,
   type FileTabs,
 } from "./composites/file-browser"

@@ -44,8 +44,9 @@ function safeImageSource(value: unknown) {
   }
 }
 
-/** Displays a block image and its edit-only removal control. */
+/** Displays a block image, drawn by the host when it asks to, and its edit-only removal control. */
 function DocumentImage(props: PlateElementProps) {
+  const { renderImage } = React.useContext(DocumentSlots)
   const readOnly = useEditorReadOnly()
   const source = safeImageSource(props.element.url)
   const caption = props.element.caption
@@ -61,8 +62,8 @@ function DocumentImage(props: PlateElementProps) {
           if (path) props.editor.tf.removeNodes({ at: path })
           props.editor.tf.focus()
         }}>
-        {source && <img src={source} alt={alt} />}
-        {!readOnly && <Button type="button" size="icon" variant="secondary" aria-label="Remove image" onClick={() => {
+        {source && (renderImage ? renderImage({ src: source, alt }) : <img src={source} alt={alt} />)}
+        {!readOnly && <Button type="button" size="icon" variant="secondary" className="nessa-document-image-remove" aria-label="Remove image" onClick={() => {
           const path = props.editor.api.findPath(props.element)
           if (path) props.editor.tf.removeNodes({ at: path })
           props.editor.tf.focus()
@@ -120,7 +121,7 @@ function DocumentCheckbox({ element }: Pick<PlateElementProps, "element">) {
   </span>
 }
 
-type DocumentBlockSlots = Pick<DocumentEditorProps, "afterTitle" | "renderCodeBlock">
+type DocumentBlockSlots = Pick<DocumentEditorProps, "afterTitle" | "renderCodeBlock" | "renderImage">
 const DocumentSlots = React.createContext<DocumentBlockSlots>({})
 
 /** Renders the title and optional application metadata outside the editable heading. */
@@ -256,6 +257,8 @@ export interface DocumentEditorProps {
   afterTitle?: React.ReactNode
   /** Lets the application preview a fenced code language while keeping the source in Markdown. */
   renderCodeBlock?: (language: string, source: string) => React.ReactNode
+  /** Draws a picture the document names, in place of loading it at once. The Markdown keeps its address. */
+  renderImage?: (image: { src: string; alt: string }) => React.ReactNode
   /** Host actions placed at the end of the formatting toolbar. */
   toolbarEnd?: React.ReactNode
   /** Opens a link on click when reading, or on Command- or Control-click when editing, instead of navigating the page. */
@@ -269,7 +272,7 @@ export interface DocumentEditorProps {
 
 /** Edits Markdown with Plate and exposes document content independently of product persistence. */
 export function DocumentEditor({
-  defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, toolbarEnd, onOpenLink, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
+  defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, renderImage, toolbarEnd, onOpenLink, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
 }: DocumentEditorProps) {
   const [initialMarkdown, setInitialMarkdown] = React.useState(defaultMarkdown)
   const [revision, setRevision] = React.useState(0)
@@ -434,7 +437,7 @@ export function DocumentEditor({
     setPanel(undefined)
   }
 
-  return <DocumentSlots.Provider value={{ afterTitle, renderCodeBlock }}><DocumentTableActions.Provider value={getTableActions}><Plate editor={editor} readOnly={readOnly} onValueChange={onMarkdownChange ? queueMarkdownChange : undefined}>
+  return <DocumentSlots.Provider value={{ afterTitle, renderCodeBlock, renderImage }}><DocumentTableActions.Provider value={getTableActions}><Plate editor={editor} readOnly={readOnly} onValueChange={onMarkdownChange ? queueMarkdownChange : undefined}>
     <section className={cn("nessa-document-editor", className)}
       onClickCapture={event => {
         const href = editorLink(event.target)
