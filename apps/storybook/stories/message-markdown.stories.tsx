@@ -321,6 +321,14 @@ export const Tables: Story = {
         copy.left,
       )
     }
+    // Written right to left, the control moves with the last column.
+    prices!.setAttribute("dir", "rtl")
+    const mirrored = document.createRange()
+    mirrored.selectNodeContents(prices!.querySelector("th:last-child")!)
+    await expect(mirrored.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+      copies[0]!.getBoundingClientRect().right,
+    )
+    prices!.removeAttribute("dir")
     // The column the Markdown aligns right stays right-aligned.
     const seats = canvas.getByRole("columnheader", { name: "Seats left" })
     await expect(getComputedStyle(seats).textAlign).toBe("right")

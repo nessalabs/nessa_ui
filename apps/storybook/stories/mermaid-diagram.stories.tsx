@@ -129,16 +129,35 @@ export const FullscreenViewer: Story = {
     document.documentElement.style.setProperty("--nessa-viewer-top", "80px")
     await expect(viewer.getBoundingClientRect().top).toBe(80)
     document.documentElement.style.removeProperty("--nessa-viewer-top")
-    // A key pressed in the viewer never reaches the page's own shortcuts.
+    // Escape closes the viewer and reaches nothing behind it, not even a
+    // listener that takes keys on the document in the capture phase.
     const pageKeys = fn()
-    window.addEventListener("keydown", pageKeys)
-    viewer.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    )
-    window.removeEventListener("keydown", pageKeys)
+    document.addEventListener("keydown", pageKeys, true)
+    await userEvent.keyboard("{Escape}")
+    document.removeEventListener("keydown", pageKeys, true)
     await expect(pageKeys).not.toHaveBeenCalled()
-    // A click on the dimmed page closes it, as the Close button does.
-    viewer.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    await waitFor(() =>
+      expect(document.querySelector('[data-slot="mermaid-viewer"]')).toBeNull(),
+    )
+    expand.click()
+    const again = await waitFor(() => {
+      const dialog = document.querySelector<HTMLDialogElement>(
+        '[data-slot="mermaid-viewer"]',
+      )
+      expect(dialog?.open).toBe(true)
+      return dialog!
+    })
+    // A drag that starts on the panel and ends on the dimmed page also
+    // clicks the dialog, and leaves it open. A click out there closes it.
+    const click = (down: number, up: number) => {
+      const at = (clientX: number) => ({ bubbles: true, clientX, clientY: 200 })
+      again.dispatchEvent(new PointerEvent("pointerdown", at(down)))
+      again.dispatchEvent(new MouseEvent("click", at(up)))
+    }
+    click(200, 4)
+    click(4, 200)
+    await expect(again.open).toBe(true)
+    click(4, 4)
     await waitFor(() =>
       expect(document.querySelector('[data-slot="mermaid-viewer"]')).toBeNull(),
     )

@@ -49,6 +49,7 @@ const FIT_PADDING = 48
  */
 const MIN_INLINE_SCALE = 0.6
 const LABEL_FONT_SIZE = 14
+const LABEL_FONT_WAIT = 1000
 
 /** The size Mermaid laid a drawing out at, from its `viewBox`. */
 function naturalSize(svg: string) {
@@ -76,6 +77,22 @@ const viewerButtonClass =
   "flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:size-4"
 
 /**
+ * Whether the pointer is on the page around an open dialog. Both ends of a
+ * click are asked, because a drag across the panel's edge also ends in a
+ * click on the dialog itself.
+ */
+function onDimmedPage(event: React.MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false
+  const panel = event.currentTarget.getBoundingClientRect()
+  return (
+    event.clientX < panel.left ||
+    event.clientX > panel.right ||
+    event.clientY < panel.top ||
+    event.clientY > panel.bottom
+  )
+}
+
+/**
  * The diagram viewer: a modal panel over the page for diagrams too large to
  * read inline. It fills the window but for a margin, so what a host keeps at
  * the window's edge stays clear; a host with taller chrome at the top (a
@@ -83,8 +100,9 @@ const viewerButtonClass =
  * dimmed page around it closes it. Drag-to-pan is active by default and the
  * hand tool toggles it, the wheel and toolbar zoom toward the cursor, and the
  * tool strip is a ViewerTool union so more interactions can slot in later.
- * The dialog element owns focus and the Escape key natively, and keeps every
- * key from the page behind it, so Escape closes the viewer and nothing else.
+ * The dialog element owns focus, and the viewer keeps every key from the page
+ * behind it. Escape is taken before any other listener, since an overlay the
+ * diagram sits in may listen for it on the document in the capture phase.
  */
 function MermaidViewer({ svg, onClose }: { svg: string; onClose: () => void }) {
   const dialogRef = React.useRef<HTMLDialogElement>(null)
@@ -96,6 +114,7 @@ function MermaidViewer({ svg, onClose }: { svg: string; onClose: () => void }) {
   const [tool, setTool] = React.useState<ViewerTool>("pan")
   const [dragging, setDragging] = React.useState(false)
   const dragState = React.useRef({ pointerId: 0, lastX: 0, lastY: 0 })
+  const pressedOutside = React.useRef(false)
   const size = naturalSize(svg)
   const viewRef = React.useRef(view)
   viewRef.current = view
@@ -181,6 +200,17 @@ function MermaidViewer({ svg, onClose }: { svg: string; onClose: () => void }) {
     return () => cancelAnimationFrame(frame)
   }, [svg, fit])
 
+  React.useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      event.preventDefault()
+      event.stopPropagation()
+      dialogRef.current?.close()
+    }
+    window.addEventListener("keydown", closeOnEscape, true)
+    return () => window.removeEventListener("keydown", closeOnEscape, true)
+  }, [])
+
   const zoomBy = (factor: number) => {
     const stage = stageRef.current
     const rect = stage?.getBoundingClientRect()
@@ -205,8 +235,12 @@ function MermaidViewer({ svg, onClose }: { svg: string; onClose: () => void }) {
       tabIndex={-1}
       onClose={onClose}
       onKeyDown={(event) => event.stopPropagation()}
+      onPointerDown={(event) => {
+        pressedOutside.current = onDimmedPage(event)
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) event.currentTarget.close()
+        if (pressedOutside.current && onDimmedPage(event))
+          event.currentTarget.close()
       }}
       className="mx-auto mb-0 mt-(--nessa-viewer-top,1.5rem) h-[calc(100dvh-var(--nessa-viewer-top,1.5rem)-1.5rem)] max-h-none w-[calc(100dvw-3rem)] max-w-none overflow-hidden rounded-2xl border outline-none border-hairline bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/55"
     >
@@ -437,6 +471,21 @@ function pageLabels(host: HTMLElement | null) {
   }
 }
 
+/**
+ * Waits for the page's font, for a second at most. Mermaid measures each
+ * label once and clips it to that width, so a font that arrives after the
+ * drawing would cut the ends off.
+ */
+function labelFontReady(host: HTMLElement | null) {
+  if (!host || !document.fonts) return
+  return Promise.race([
+    document.fonts
+      .load(`${LABEL_FONT_SIZE}px ${getComputedStyle(host).fontFamily}`)
+      .catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, LABEL_FONT_WAIT)),
+  ])
+}
+
 /** Groups and notes as a faint wash of the page's ink; the stock themes fill them yellow or mid-grey. */
 function quietSurfaces(colors: ReturnType<typeof chartColors>) {
   return {
@@ -470,7 +519,7 @@ function InlineDrawing({ svg }: { svg: string }) {
       role={overflows ? "region" : undefined}
       aria-label={overflows ? "Diagram" : undefined}
       tabIndex={overflows ? 0 : undefined}
-      className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:mx-auto [&_svg]:block [&_svg]:min-w-(--diagram-min-width) [&_tspan]:[dominant-baseline:inherit]"
+      className="overflow-x-auto [&_svg]:h-auto [&_svg]:max-w-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:mx-auto [&_svg]:block [&_svg]:min-w-(--diagram-min-width) [&_tspan]:[dominant-baseline:inherit]"
       style={
         {
           "--diagram-min-width": `${Math.round((naturalSize(svg)?.width ?? 0) * MIN_INLINE_SCALE)}px`,
@@ -560,7 +609,8 @@ function MermaidDiagram({
         return
       }
       void mermaidRenderQueue
-        .run(() => {
+        .run(async () => {
+          await labelFontReady(hostRef.current)
           const labels = pageLabels(hostRef.current)
           const colors = chartColors(hostRef.current, isDark)
           mermaid.initialize({

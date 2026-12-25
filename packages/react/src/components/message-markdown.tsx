@@ -352,7 +352,7 @@ function MarkdownTableFrame({
         <CopyButton
           text={markdown}
           label="Copy table"
-          className="right-2 top-2 size-6 bg-background [&_svg]:size-3"
+          className="top-2 size-6 rtl:left-2 rtl:right-auto bg-background [&_svg]:size-3"
         />
       )}
     </div>
