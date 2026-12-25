@@ -201,7 +201,6 @@ const wide = `| ${Array.from({ length: 12 }, (_, index) => `Column number ${inde
 
 export const WideTable: Story = {
   render: () => <LiveWindow others={[maya]} text={wide} width={500} />,
-  tags: ["!autodocs"],
   parameters: {
     ...storyDocumentation("A caret in a table that scrolls stays with its words."),
     // axe sees no keyboard access here: moving the text caret is what scrolls the table.
@@ -283,7 +282,6 @@ function TwoDocuments() {
 
 export const AnotherDocument: Story = {
   render: () => <TwoDocuments />,
-  tags: ["!autodocs"],
   parameters: storyDocumentation("A new session opens another document. What was typed last is reported for the one that is left."),
   play: async ({ canvasElement }) => {
     reported.mockClear()
