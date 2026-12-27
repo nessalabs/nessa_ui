@@ -2,6 +2,7 @@ import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, waitFor, within } from "storybook/test"
 import {
+  Button,
   Message,
   MessageAvatar,
   MessageBubble,
@@ -335,9 +336,9 @@ function appLink(link: import("@nessalabs/ui").ReplyLink) {
   const chat = /^app:\/\/chat\/(\d+)$/.exec(link.href)?.[1]
   if (chat === undefined) return undefined
   return (
-    <button type="button" data-chat={chat} className="font-medium underline underline-offset-2">
+    <Button variant="link" data-chat={chat} className="h-auto p-0">
       {link.children}
-    </button>
+    </Button>
   )
 }
 
