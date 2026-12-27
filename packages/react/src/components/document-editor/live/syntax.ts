@@ -32,9 +32,38 @@ const insideWords = [
   "strikethrough", "emailAutolink", "protocolAutolink", "wwwAutolink",
 ]
 
+interface Effects {
+  enter(type: string): void
+  exit(type: string): void
+  consume(code: number): void
+}
+type State = (code: number | null) => State | undefined
+
+/**
+ * Takes the words of a line in one piece. The parser cuts words wherever a mark may begin, also one that is turned off,
+ * and joining the pieces of many lines takes the square of how many there are.
+ */
+const wholeLine = {
+  name: "wholeLine",
+  tokenize(effects: Effects, ok: State): State {
+    const words: State = code => {
+      if (code === null || code < -2) {
+        effects.exit("wholeLine")
+        return ok(code)
+      }
+      effects.consume(code)
+      return words
+    }
+    return code => {
+      effects.enter("wholeLine")
+      return words(code)
+    }
+  },
+}
+
 function remarkBlocksOnly(this: { data(): object }) {
   const data = this.data() as ParserData
-  data.micromarkExtensions = [...data.micromarkExtensions ?? [], { disable: { null: insideWords } }]
+  data.micromarkExtensions = [...data.micromarkExtensions ?? [], { disable: { null: insideWords }, text: { null: wholeLine } }]
 }
 
 const holdingWords = ["paragraph", "heading", "tableCell"]

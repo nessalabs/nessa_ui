@@ -13,6 +13,8 @@ const mostAhead = 20_000
 /** So does every stretch that is cut into many small pieces, whatever cuts it. */
 const longestStretch = 50_000
 const cut = /[*_~[\]<`&]|\\(?!\|)/g
+/** A line that is cut is shown as it is written, so its letters may go too: each word is one more piece. A heading keeps its marks. */
+const everything = /[^\s|\\#]|\\(?!\|)/g
 /** Each mark that may end an address is read together with all that follow it, which takes the square of how many there are. */
 const longEnding = /(?:[!"'),.:;<?_~\]]|&[a-z]+;){500,}/gi
 /** Words that begin so are no HTML and no definition only because of what follows, so they may not keep it once that is covered. */
@@ -165,8 +167,10 @@ export function covered(editor: SlateEditor, text: string): { flat: string; line
         const to = Math.min(words[each].end - at, length)
         const line = parts[index]
         const shown = line.slice(from, to)
-        const flat = [...crowded.get(index)!].reduce(hide, shown)
-        if (flat === shown) continue
+        const patterns = crowded.get(index)!
+        const marked = [...patterns].reduce(hide, shown)
+        if (marked === shown) continue
+        const flat = patterns.has(cut) ? hide(marked, everything) : marked
         lines.add(at + from)
         touched.add(words[each].start)
         parts[index] = line.slice(0, from) + flat + line.slice(to)
