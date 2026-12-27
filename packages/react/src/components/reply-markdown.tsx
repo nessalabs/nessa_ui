@@ -83,6 +83,22 @@ export interface ReplyMarkdownProps
    * A fence still being written is always the kit's. Keep the function stable.
    */
   renderFence?: (fence: ReplyFence) => React.ReactNode | undefined
+  /**
+   * Draws a link the host opens itself — a place in the app, by an address
+   * of the app's own — given the address and the drawn words. Return
+   * undefined to leave the link to `components.a` or the kit. The address is
+   * as written, before the kit drops an unsafe one: read it, and never put
+   * one you do not know on the page. Keep the function stable.
+   */
+  renderLink?: (link: ReplyLink) => React.ReactNode | undefined
+}
+
+/** A link as `renderLink` is given it. */
+export interface ReplyLink {
+  /** The address as the reply writes it, which may be unsafe to follow. */
+  href: string
+  /** The link's words, drawn. */
+  children: React.ReactNode
 }
 
 /** A fenced block as `renderFence` is given it. */
@@ -241,6 +257,7 @@ interface DrawContext {
   components: ReplyMarkdownComponents | undefined
   renderText: ((text: string) => React.ReactNode) | undefined
   renderFence: ((fence: ReplyFence) => React.ReactNode | undefined) | undefined
+  renderLink: ((link: ReplyLink) => React.ReactNode | undefined) | undefined
   /** Prefixed to footnote ids, so two replies on one page do not collide. */
   idPrefix: string
   taskLabel?: string
@@ -613,6 +630,10 @@ function drawElement(
     inner === "literal" && element.children.every((child) => typeof child === "string")
       ? [element.children.join("")]
       : drawChildren(element.children, key, inner, context, tag)
+  if (tag === "a" && context.renderLink && element.attrs.href !== undefined) {
+    const drawn = context.renderLink({ href: element.attrs.href, children })
+    if (drawn !== undefined) return <React.Fragment key={key}>{drawn}</React.Fragment>
+  }
   // Spread, so a single child (code's text) arrives as itself, not a list.
   if (Host) return React.createElement(Host, { key, ...props }, ...children)
   if (tag === "a")
@@ -684,8 +705,8 @@ function useReplyBlocks(parser: Words, source: string, streaming: boolean) {
  * fading in while it streams. Raw HTML in the source is never drawn.
  *
  * Unlike MessageMarkdown it takes no remark plugins: a host changes how
- * an element is drawn through `components`, and how prose text is drawn
- * through `renderText`. Fenced code, tables, maths and task boxes are always
+ * an element is drawn through `components`, how prose text is drawn
+ * through `renderText`, and which links it opens itself through `renderLink`. Fenced code, tables, maths and task boxes are always
  * the kit's own, so `components.pre`, `table`, `svg` and `input` are not used.
  *
  * Once a reply holds a footnote or link reference definition (`[^1]: …`,
@@ -697,7 +718,7 @@ function useReplyBlocks(parser: Words, source: string, streaming: boolean) {
  * the reply shows as plain text.
  */
 function ReplyMarkdown(props: ReplyMarkdownProps) {
-  const { children, streaming, components, renderText, renderFence, className, ...rest } = props
+  const { children, streaming, components, renderText, renderFence, renderLink, className, ...rest } = props
   return (
     <React.Suspense
       fallback={
@@ -729,14 +750,15 @@ function ReplyWithWords({
   components,
   renderText,
   renderFence,
+  renderLink,
   className,
   ...props
 }: ReplyMarkdownProps & { parser: Words }) {
   const id = React.useId()
   const { stable, pending } = useReplyBlocks(parser, children, streaming)
   const context = React.useMemo<DrawContext>(
-    () => ({ streaming, components, renderText, renderFence, idPrefix: `${id}-` }),
-    [streaming, components, renderText, renderFence, id],
+    () => ({ streaming, components, renderText, renderFence, renderLink, idPrefix: `${id}-` }),
+    [streaming, components, renderText, renderFence, renderLink, id],
   )
   return (
     <MarkdownProse

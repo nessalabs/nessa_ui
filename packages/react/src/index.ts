@@ -494,6 +494,7 @@ export {
   preloadReplyMarkdown,
   ReplyMarkdown,
   type ReplyFence,
+  type ReplyLink,
   type ReplyMarkdownComponents,
   type ReplyMarkdownProps,
 } from "./components/reply-markdown"
