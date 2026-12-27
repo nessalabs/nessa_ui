@@ -2,6 +2,7 @@ import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, waitFor, within } from "storybook/test"
 import {
+  Button,
   Message,
   MessageAvatar,
   MessageBubble,
@@ -54,7 +55,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "An agent's reply as Markdown, parsed by Words (@pierre/words), a WebAssembly parser that keeps the blocks it has finished. While a reply streams, each update parses only its unfinished tail, so a long reply costs the same per chunk as a short one; MessageMarkdown's parser starts over on every chunk. It draws the same elements as MessageMarkdown with the same styles — CodeBlock for fenced code, MermaidDiagram for ```mermaid fences, the kit's Table with a copy control, links led by their site's Favicon, and maths through MathBlock, and new words fading in while it streams. It takes no remark plugins: a host draws an element itself through components, and sets parts of prose apart through renderText. Raw HTML in the source is never drawn. Words compiles its WebAssembly as it loads, so it loads on the first draw (the reply shows as plain text until then) or when a host calls preloadReplyMarkdown.",
+          "An agent's reply as Markdown, parsed by Words (@pierre/words), a WebAssembly parser that keeps the blocks it has finished. While a reply streams, each update parses only its unfinished tail, so a long reply costs the same per chunk as a short one; MessageMarkdown's parser starts over on every chunk. It draws the same elements as MessageMarkdown with the same styles — CodeBlock for fenced code, MermaidDiagram for ```mermaid fences, the kit's Table with a copy control, links led by their site's Favicon, and maths through MathBlock, and new words fading in while it streams. It takes no remark plugins: a host draws an element itself through components, sets parts of prose apart through renderText, and opens links of its own through renderLink. Raw HTML in the source is never drawn. Words compiles its WebAssembly as it loads, so it loads on the first draw (the reply shows as plain text until then) or when a host calls preloadReplyMarkdown.",
       },
     },
   },
@@ -322,5 +323,40 @@ export const HostDrawnFence: Story = {
     await waitFor(() => expect(markdown.querySelectorAll("[data-host-fence]")).toHaveLength(1))
     await expect(markdown.querySelector("[data-host-fence] code")).toHaveTextContent("npm run dev")
     await expect(markdown.querySelector("[data-host-fence]")!.getAttribute("data-host-fence")).not.toBe("")
+  },
+}
+
+const linkedText = [
+  "I asked [the *Safari* fix](app://chat/42), see [the docs](https://example.com/docs)",
+  "and [nowhere](app://chat/none), never [this](javascript:alert(1)).",
+].join("\n")
+
+/** Draws the app's own addresses as buttons; leaves the rest to the kit. */
+function appLink(link: import("@nessalabs/ui").ReplyLink) {
+  const chat = /^app:\/\/chat\/(\d+)$/.exec(link.href)?.[1]
+  if (chat === undefined) return undefined
+  return (
+    <Button variant="link" data-chat={chat} className="h-auto p-0">
+      {link.children}
+    </Button>
+  )
+}
+
+export const HostDrawnLink: Story = {
+  parameters: storyDocumentation(
+    "A host draws a link to a place of its own through renderLink (here, an address of the app's own as a button) and returns undefined for the rest, which stay the kit's links. An address the host leaves and the kit does not know keeps its words and goes nowhere.",
+  ),
+  render: () => (
+    <Reply>
+      <ReplyMarkdown renderLink={appLink}>{linkedText}</ReplyMarkdown>
+    </Reply>
+  ),
+  play: async ({ canvasElement }) => {
+    const markdown = canvasElement.querySelector('[data-slot="reply-markdown"]')!
+    await waitFor(() => expect(markdown.querySelectorAll("button[data-chat]")).toHaveLength(1))
+    await expect(markdown.querySelector('button[data-chat="42"] em')).toHaveTextContent("Safari")
+    await expect(markdown.querySelectorAll("a[href]")).toHaveLength(1)
+    await expect(markdown.querySelector("a[href]")).toHaveAttribute("href", "https://example.com/docs")
+    await expect(markdown).toHaveTextContent("nowhere")
   },
 }
