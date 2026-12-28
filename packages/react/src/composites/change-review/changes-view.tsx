@@ -180,7 +180,7 @@ function ChangesView({
         aria-hidden={!inReview || undefined}
         title={`${done} of ${plural(files.length, "file")} reviewed`}
         className={cn(
-          "nessa-text-2 text-muted-foreground tabular-nums transition-opacity duration-150 @max-[33rem]:hidden",
+          "min-w-0 truncate nessa-text-2 text-muted-foreground tabular-nums transition-opacity duration-150 @max-[30rem]:hidden",
           !inReview && "opacity-0",
         )}
       >
