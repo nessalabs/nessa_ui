@@ -60,7 +60,7 @@ type Pending = { kind: "reveal"; path: string; from: ChangeReviewMode } | { kind
 
 const optionClass = "h-6.5 px-3 nessa-text-2 font-medium"
 const textButtonClass =
-  "rounded-md px-2 py-1 nessa-text-2 font-medium text-muted-foreground outline-none transition-[color,background-color,opacity] duration-150 hover:bg-foreground/7 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+  "shrink-0 rounded-md px-2 py-1 nessa-text-2 whitespace-nowrap font-medium text-muted-foreground outline-none transition-[color,background-color,opacity] duration-150 hover:bg-foreground/7 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 
 /**
  * The change review as one controlled unit. The host owns the mode, the
@@ -149,7 +149,7 @@ function ChangesView({
   const inReview = mode !== "overview"
 
   const toolbar = (
-    <div data-slot="changes-view-toolbar" data-mode={mode} className="flex w-full min-w-0 items-center gap-3 ps-2">
+    <div data-slot="changes-view-toolbar" data-mode={mode} className="@container flex w-full min-w-0 items-center gap-3 ps-2">
       <SegmentedControl
         variant="glass"
         aria-label="Review mode"
@@ -180,7 +180,7 @@ function ChangesView({
         aria-hidden={!inReview || undefined}
         title={`${done} of ${plural(files.length, "file")} reviewed`}
         className={cn(
-          "nessa-text-2 text-muted-foreground tabular-nums transition-opacity duration-150",
+          "nessa-text-2 text-muted-foreground tabular-nums transition-opacity duration-150 @max-[33rem]:hidden",
           !inReview && "opacity-0",
         )}
       >

@@ -170,7 +170,7 @@ function FocusView({
       data-slot="focus-view-header"
       className={cn(
         "flex shrink-0 flex-col gap-1 px-4 pt-[0.9375rem] pb-3",
-        sidebarState === "none" && cn("px-5 pt-5", actionsPaddingClassName[actionCount]),
+        sidebarState === "none" && cn("px-5 pt-4", actionsPaddingClassName[actionCount]),
         sidebarState === "none" && hasToolbar && "sr-only",
       )}
     >
@@ -355,7 +355,7 @@ function FocusView({
                   data-slot="focus-view-main"
                   className={cn(
                     "relative flex min-h-0 min-w-0 flex-col",
-                    hasToolbar ? "pt-3" : sidebar ? "pt-3" : "",
+                    (hasToolbar || sidebar) && "pt-3",
                     !hasToolbar && hasToggle && sidebarState === "hidden" && "pt-11",
                   )}
                 >

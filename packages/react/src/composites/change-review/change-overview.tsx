@@ -93,7 +93,7 @@ function ChangeOverview({
     >
       {shown === null && intro !== undefined ? (
         <article data-slot="change-overview-intro" className="mx-auto max-w-[760px] px-2 pt-7 pb-18">
-          <h2 className="m-0 nessa-text-8 font-semibold text-balance text-foreground">{intro.title}</h2>
+          <h2 className="m-0 nessa-text-7 font-semibold text-balance text-foreground">{intro.title}</h2>
           {meta}
           <div className="mt-5.5">{intro.body}</div>
           <h3 className="m-0 mt-9 mb-3 nessa-text-2 font-medium tracking-[0.02em] text-muted-foreground">
