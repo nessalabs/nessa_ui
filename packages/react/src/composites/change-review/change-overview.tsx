@@ -89,7 +89,7 @@ function ChangeOverview({
   return (
     <div
       data-slot="change-overview"
-      className={cn("h-full min-h-0 overflow-y-auto px-5", tableScrollbarClassName, className)}
+      className={cn("relative h-full min-h-0 overflow-y-auto px-5", tableScrollbarClassName, className)}
       {...props}
     >
       {shown === null && intro !== undefined ? (

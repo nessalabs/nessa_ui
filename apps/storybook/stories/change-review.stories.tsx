@@ -50,6 +50,7 @@ interface HostProps {
   files?: readonly ChangedFile[];
   guide?: ChangeGuide | null;
   guideStale?: boolean;
+  intro?: React.ComponentProps<typeof ChangesView>["intro"];
   guideOffer?: React.ComponentProps<typeof ChangesView>["guideOffer"];
   truncated?: boolean;
   initialMode?: ChangeReviewMode;
@@ -64,6 +65,7 @@ function ChangesHost({
   guide = changeGuide,
   guideStale = false,
   guideOffer,
+  intro,
   truncated = false,
   initialMode = "overview",
   sidebarShown = false,
@@ -87,6 +89,7 @@ function ChangesHost({
       guide={guide}
       guideStale={guideStale}
       {...(guideOffer && { guideOffer })}
+      {...(intro && { intro })}
       truncated={truncated}
       texts={texts}
       onNeedTexts={onNeedTexts}
@@ -426,6 +429,22 @@ export const LongFileList: Story = {
     await expect(canceled(-120)).toBe(true);
     rows.scrollTop = 200;
     await expect(canceled(-120)).toBe(false);
+  },
+};
+
+export const LongOverview: Story = {
+  parameters: storyDocumentation(
+    "The overview of two hundred files ends with its last row: nothing around the list scrolls any further.",
+  ),
+  render: () => <ChangesHost files={longFileList} guide={null} intro={{ title: "Many files", body: null }} />,
+  play: async () => {
+    const list = await waitFor(() => {
+      const found = scroller("change-overview");
+      expect(found!.scrollHeight).toBeGreaterThan(found!.clientHeight * 2);
+      return found!;
+    });
+    for (let around = list.parentElement; around !== null; around = around.parentElement)
+      await expect(around.scrollHeight).toBeLessThanOrEqual(around.clientHeight + 2);
   },
 };
 

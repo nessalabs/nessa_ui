@@ -28,6 +28,35 @@ export interface ChangeDiffViewProps extends Omit<React.ComponentProps<"div">, "
 }
 
 const loading: DiffFileText = { state: "loading" }
+const binary: DiffFileText = { state: "binary" }
+
+interface DiffRowProps {
+  file: ChangedFile
+  text: DiffFileText
+  layout: "unified" | "split"
+  open: boolean
+  reviewed: boolean
+  onOpen(path: string, open: boolean): void
+  onReviewed(path: string, reviewed: boolean): void
+}
+
+const DiffRow = React.memo(function DiffRow({ file, text, layout, open, reviewed, onOpen, onReviewed }: DiffRowProps) {
+  return (
+    <DiffFile
+      path={file.path}
+      oldPath={file.oldPath}
+      status={file.status}
+      additions={file.additions}
+      deletions={file.deletions}
+      text={text}
+      layout={layout}
+      open={open}
+      onOpenChange={(next) => onOpen(file.path, next)}
+      reviewed={reviewed}
+      onReviewedChange={(next) => onReviewed(file.path, next)}
+    />
+  )
+})
 
 /** The Diff mode on its own: a scroller of every file, all open at first; marking one reviewed folds it. */
 function ChangeDiffView({
@@ -53,11 +82,27 @@ function ChangeDiffView({
     .map((file) => file.path)
     .join("\n")
   useNeedTexts(scroller, texts, requests, openSections)
+  // One text arriving draws again only its own file: the callbacks stay the
+  // same and read what they need when they are called.
+  const latest = React.useRef({ folds, onReviewedChange })
+  React.useLayoutEffect(() => {
+    latest.current = { folds, onReviewedChange }
+  })
+  const onOpen = React.useCallback((path: string, open: boolean) => {
+    const set = () => latest.current.folds.setOpen(path, open)
+    if (open) set()
+    else foldKeepingPlace(scroller.current, path, 0, set)
+  }, [])
+  const onReviewed = React.useCallback(
+    (path: string, next: boolean) =>
+      foldKeepingPlace(scroller.current, path, 0, () => latest.current.onReviewedChange(path, next)),
+    [],
+  )
   return (
     <div
       ref={composed}
       data-slot="change-diff-view"
-      className={cn("h-full min-h-0 overflow-y-auto px-5 pb-6", tableScrollbarClassName, className)}
+      className={cn("relative h-full min-h-0 overflow-y-auto px-5 pb-6", tableScrollbarClassName, className)}
       {...props}
     >
       {truncated && (
@@ -65,23 +110,15 @@ function ChangeDiffView({
       )}
       <div className="flex flex-col">
         {files.map((file) => (
-          <DiffFile
+          <DiffRow
             key={file.path}
-            path={file.path}
-            oldPath={file.oldPath}
-            status={file.status}
-            additions={file.additions}
-            deletions={file.deletions}
-            text={file.binary ? { state: "binary" } : (texts.get(file.path) ?? loading)}
+            file={file}
+            text={file.binary ? binary : (texts.get(file.path) ?? loading)}
             layout={layout}
             open={folds.isOpen(file.path)}
-            onOpenChange={(open) =>
-              open
-                ? folds.setOpen(file.path, true)
-                : foldKeepingPlace(scroller.current, file.path, 0, () => folds.setOpen(file.path, false))
-            }
             reviewed={reviewed.has(file.path)}
-            onReviewedChange={(next) => foldKeepingPlace(scroller.current, file.path, 0, () => onReviewedChange(file.path, next))}
+            onOpen={onOpen}
+            onReviewed={onReviewed}
           />
         ))}
       </div>

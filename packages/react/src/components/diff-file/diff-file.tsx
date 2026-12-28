@@ -10,20 +10,9 @@ import type { ChangedStatus } from "@/lib/change-types"
 import { cn } from "@/lib/utils"
 import { Checkbox } from "../checkbox"
 import { DiffCounts } from "./diff-counts"
-import {
-  LazyHighlighterBoundary,
-  loadHighlighter,
-  rethrowAsUnarrived,
-  useCodeBlockConfig,
-} from "../code-block"
+import { LazyHighlighterBoundary, useCodeBlockConfig } from "../code-block"
 import { FileIcon } from "../file-tree/file-icon"
-import { defaultDiffTheme } from "../tool-call"
-
-const DiffSurface = React.lazy(() =>
-  Promise.all([import("../tool-call-diff-surface"), loadHighlighter()])
-    .then(([module]) => ({ default: module.ToolCallDiffSurface }))
-    .catch(rethrowAsUnarrived),
-)
+import { defaultDiffTheme, ToolCallDiffSurface } from "../tool-call"
 
 /** What the host knows about a file's two texts. */
 export type DiffFileText =
@@ -314,7 +303,7 @@ function DiffFile({
               fallback={<DiffFileNote tone="error">The diff could not be loaded.</DiffFileNote>}
             >
               <React.Suspense fallback={skeleton}>
-                <DiffSurface
+                <ToolCallDiffSurface
                   {...(text.state === "patch"
                     ? { from: "", to: "", patch: text.patch }
                     : { from: text.oldText ?? "", to: text.newText ?? "" })}

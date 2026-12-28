@@ -366,7 +366,7 @@ function ChangeGuideView({
     <div
       ref={composed}
       data-slot="change-guide-view"
-      className={cn("h-full min-h-0 overflow-y-auto px-5", tableScrollbarClassName, className)}
+      className={cn("relative h-full min-h-0 overflow-y-auto px-5", tableScrollbarClassName, className)}
       {...props}
     >
       {shown === null ? (
