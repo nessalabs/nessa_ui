@@ -212,35 +212,39 @@ export const Plain: Story = {
     // Squeezed, a tab keeps room for its glyph and close: neither overlaps.
     strip.style.width = "120px"
     try {
-      const tab = tabOf("Scratchpad")
+      const tab = tabOf("Release notes")
       const glyph = tab.querySelector<HTMLElement>("[role=tab] > span")!.getBoundingClientRect()
-      const close = closeOf("Scratchpad").getBoundingClientRect()
+      const close = closeOf("Release notes").getBoundingClientRect()
       await expect(glyph.right).toBeLessThanOrEqual(close.left)
       await expect(close.right).toBeLessThanOrEqual(tab.getBoundingClientRect().right)
     } finally {
       strip.style.width = ""
     }
     // The selected tab is filled and shows its close; the others are bare
-    // and keep their close hidden until hovered.
+    // and keep their close hidden, its room the title's, until hovered.
     const fill = (name: string) => getComputedStyle(tabOf(name)).backgroundColor
     await expect(fill("Release notes")).not.toBe("rgba(0, 0, 0, 0)")
     await expect(fill("Scratchpad")).toBe("rgba(0, 0, 0, 0)")
-    await expect(getComputedStyle(closeOf("Release notes")).opacity).toBe("1")
+    await expect(closeOf("Release notes")).toBeVisible()
     // Without hover (touch) every close shows; otherwise it waits for the
     // tab to be hovered or focused. A synthetic hover sets no :hover, so
     // focus stands in for both.
     const touch = canvasElement.ownerDocument.defaultView!.matchMedia(
       "(hover: none)",
     ).matches
-    await expect(getComputedStyle(closeOf("Scratchpad")).opacity).toBe(
-      touch ? "1" : "0",
-    )
+    const titleRoom = () =>
+      tabOf("Scratchpad")
+        .querySelector<HTMLElement>("[role=tab] > span:last-child")!
+        .getBoundingClientRect().width
+    const roomAtRest = titleRoom()
+    if (touch) await expect(closeOf("Scratchpad")).toBeVisible()
+    else await expect(closeOf("Scratchpad")).not.toBeVisible()
     canvas.getByRole("tab", { name: "Scratchpad" }).focus()
-    await waitFor(() =>
-      expect(getComputedStyle(closeOf("Scratchpad")).opacity).toBe("1"),
-    )
+    await waitFor(() => expect(closeOf("Scratchpad")).toBeVisible())
+    if (!touch) await expect(titleRoom()).toBeLessThan(roomAtRest)
     await userEvent.click(canvas.getByRole("tab", { name: "Bug triage" }))
     await expect(canvas.getByRole("tabpanel")).toHaveTextContent("Bug triage")
+    canvas.getByRole("tab", { name: "Scratchpad" }).focus()
     await userEvent.click(closeOf("Scratchpad"))
     await expect(
       canvas.queryByRole("tab", { name: "Scratchpad" }),
