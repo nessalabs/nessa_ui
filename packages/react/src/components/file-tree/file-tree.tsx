@@ -55,6 +55,7 @@ const treeCss = [
 
 const treeTokens = {
   "--trees-bg-override": "transparent",
+  "--trees-font-size-override": "1em",
   "--trees-fg-override": "var(--foreground)",
   "--trees-fg-muted-override": "var(--muted-foreground)",
   "--trees-selected-bg-override": "color-mix(in oklab, var(--foreground) 9%, transparent)",
@@ -192,7 +193,7 @@ function FileTree({
   return (
     <div
       data-slot="file-tree"
-      className={cn("flex min-h-0 flex-1 flex-col font-sans", className)}
+      className={cn("nessa-text-2 flex min-h-0 flex-1 flex-col font-sans", className)}
       style={{ ...treeTokens, ...style }}
       {...props}
       ref={composedRef}

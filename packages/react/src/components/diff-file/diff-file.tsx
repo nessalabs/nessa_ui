@@ -253,8 +253,8 @@ function DiffFile({
     <div
       data-slot="diff-file-skeleton"
       aria-hidden="true"
-      style={{ height: `calc(${lineCountOf(text)} * 1.25rem)` }}
-      className="mx-3 mb-2 rounded-lg bg-muted/60 motion-safe:animate-pulse"
+      style={{ height: `calc(${lineCountOf(text)} * 1.5em)` }}
+      className="nessa-text-2 mx-3 mb-2 rounded-lg bg-muted/60 motion-safe:animate-pulse"
     />
   )
   const card = variant === "card"
@@ -279,6 +279,7 @@ function DiffFile({
           className={cn(
             "nessa-text-2 [content-visibility:auto] [contain-intrinsic-size:auto_480px]",
             card ? "pb-1.5" : "pb-2.5",
+            "[--diffs-font-size:1em] [--diffs-line-height:1.5em]",
             "[--diffs-gap-block:0px] [--diffs-addition-base:var(--nessa-diff-addition)] [--diffs-deletion-base:var(--nessa-diff-deletion)]",
             "[--diffs-bg-addition-override:color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_55%,var(--nessa-diff-addition))] [--diffs-bg-deletion-override:color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_55%,var(--nessa-diff-deletion))]",
             "[--diffs-bg-addition-number-override:color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_60%,var(--nessa-diff-addition))] [--diffs-bg-deletion-number-override:color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_60%,var(--nessa-diff-deletion))]",
