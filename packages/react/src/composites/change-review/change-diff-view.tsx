@@ -41,7 +41,7 @@ interface DiffRowProps {
   onReviewed(path: string, reviewed: boolean): void
 }
 
-const DiffRow = React.memo(function DiffRow({ file, text, layout, open, reviewed, restingHeight, onOpen, onReviewed }: DiffRowProps) {
+const DiffRow = /* @__PURE__ */ React.memo(function DiffRow({ file, text, layout, open, reviewed, restingHeight, onOpen, onReviewed }: DiffRowProps) {
   return (
     <DiffFile
       path={file.path}
