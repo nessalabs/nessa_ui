@@ -172,6 +172,48 @@ export const IconOnly: Story = {
   },
 }
 
+export const UnavailableModes: Story = {
+  parameters: storyDocumentation(
+    "Modes the chat's model doesn't offer stay in the menu, dimmed, each with a short reason. They can't be picked.",
+  ),
+  render: () => {
+    const [value, setValue] =
+      React.useState<ComposerAccessModeValue>("ask-approval")
+    return (
+      <div className="flex min-h-64 items-end">
+        <ComposerAccessMode
+          value={value}
+          onValueChange={setValue}
+          unavailable={{
+            "auto-approval": "Not on this model",
+            "full-access": "Not on this model",
+          }}
+        />
+      </div>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const documentBody = within(canvasElement.ownerDocument.body)
+    const control = canvas.getByRole("button", {
+      name: "Access mode: Ask for approval",
+    })
+    control.focus()
+    await userEvent.keyboard("{Enter}")
+    await documentBody.findByRole("menu")
+    const ask = documentBody.getByRole("menuitemradio", {
+      name: "Ask for approval",
+    })
+    const full = documentBody.getByRole("menuitemradio", { name: /Full access/ })
+    await expect(ask).not.toHaveAttribute("aria-disabled")
+    await expect(full).toHaveAttribute("aria-disabled", "true")
+    await expect(full).toHaveTextContent("Not on this model")
+    await userEvent.keyboard("{End}{Enter}")
+    await waitFor(() => expect(documentBody.queryByRole("menu")).toBeNull())
+    await expect(control).toHaveAttribute("data-access-mode", "ask-approval")
+  },
+}
+
 export const AlignedToComposer: Story = {
   parameters: storyDocumentation(
     "Near the composer's right end, the control passes the composer as `alignTo`, so the menu's right edge meets the composer's right edge instead of running on toward the window edge.",
