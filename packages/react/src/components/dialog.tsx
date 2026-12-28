@@ -22,11 +22,11 @@ type DialogSize = "sm" | "md" | "lg" | "full"
 
 /** Fields rest on a soft fill, with an edge only once focused or invalid. */
 const softFieldsClassName =
-  "[&_[data-slot=input]]:bg-foreground/6 [&_[data-slot=input]]:shadow-none [&_[data-slot=input]:not(:focus-visible,[aria-invalid=true])]:border-transparent"
+  "[&_[data-text-field]]:bg-foreground/6 [&_[data-text-field]]:shadow-none [&_[data-text-field]:not(:focus-visible,[aria-invalid=true])]:border-transparent"
 
 /** The actions are one size, whichever size each was given. */
 const footerActionsClassName =
-  "[&>button]:h-auto [&>button]:min-h-8 [&>button]:min-w-19 [&>button]:px-3.5 [&>button]:py-1 [&>button]:nessa-text-3"
+  "[&_[data-text-button]]:h-auto [&_[data-text-button]]:min-h-8 [&_[data-text-button]]:min-w-19 [&_[data-text-button]]:px-3.5 [&_[data-text-button]]:py-1 [&_[data-text-button]]:text-[length:var(--_nessa-font-size-3)] [&_[data-text-button]]:leading-(--_nessa-line-height-3) [&_[data-text-button]]:tracking-(--_nessa-letter-spacing-3)"
 
 const sizeClassName: Record<DialogSize, string> = {
   sm: "max-w-[27.5rem]",

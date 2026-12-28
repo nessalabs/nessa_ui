@@ -220,6 +220,9 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <Comp
         {...props}
+        // What a container that sizes its actions, such as a dialog's footer,
+        // finds them by, whatever element the button renders as.
+        data-text-button={size === "icon" || size === "icon-sm" ? undefined : ""}
         aria-label={props["aria-label"] ?? label}
         aria-keyshortcuts={props["aria-keyshortcuts"] ?? shortcut}
         className={cn(buttonVariants({ variant, size, shape, wrap, press, className }))}

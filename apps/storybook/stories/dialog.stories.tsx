@@ -97,10 +97,12 @@ export const ShareDialog: Story = {
       await expect(dialog).toHaveFocus()
     })
 
-    const actions = dialog.querySelectorAll('[data-slot="dialog-footer"] > button')
+    const actions = dialog.querySelectorAll('[data-slot="dialog-footer"] [data-text-button]')
     await expect(actions.length).toBeGreaterThan(0)
-    for (const action of actions)
+    for (const action of actions) {
       await expect((action as HTMLElement).offsetHeight).toBe(32)
+      await expect(getComputedStyle(action).fontSize).toBe("13px")
+    }
 
     // Tab never leaves the panel, forwards or backwards, however far it goes.
     for (let step = 0; step < 6; step += 1) {
@@ -273,9 +275,14 @@ export const TallBody: Story = {
       title="What a policy cannot stop"
       description="Read before sharing with Drive."
       footer={
-        <DialogClose asChild>
-          <Button>Done</Button>
-        </DialogClose>
+        <>
+          <Button asChild variant="ghost">
+            <a href="#notes">Open in browser</a>
+          </Button>
+          <DialogClose asChild>
+            <Button>Done</Button>
+          </DialogClose>
+        </>
       }
     >
       <div className="flex flex-col gap-3 nessa-text-4">
@@ -308,6 +315,7 @@ export const TallBody: Story = {
     await waitFor(async () => {
       await expect(body).toHaveAttribute("tabindex", "0")
     })
+    await expect(footer.querySelector("a")!.offsetHeight).toBe(32)
     const footerTop = footer.getBoundingClientRect().top
 
     // The panel holds focus first and Tab reaches the scrolling body, which

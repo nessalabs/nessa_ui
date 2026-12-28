@@ -51,6 +51,9 @@ const MIN_INLINE_SCALE = 0.6
 const LABEL_FONT_SIZE = 14
 const LABEL_FONT_WAIT = 1000
 
+/** The room the expand and copy controls take, with the gaps around them. */
+const CONTROLS_WIDTH = 96
+
 /** The size Mermaid laid a drawing out at, from its `viewBox`. */
 function naturalSize(svg: string) {
   const [, , width, height] = (/\sviewBox="([^"]+)"/.exec(svg)?.[1] ?? "")
@@ -702,9 +705,13 @@ function MermaidDiagram({
   const expandable =
     rendered !== null && !showSourceFallback && !generating && settled
   const drawnWidth =
-    rendered !== null && !showSourceFallback
+    rendered !== null && !showSourceFallback && !generating
       ? naturalSize(rendered.svg)?.width
       : undefined
+  const frameWidth =
+    drawnWidth === undefined || drawnWidth >= CONTROLS_WIDTH
+      ? drawnWidth
+      : drawnWidth + 2 * CONTROLS_WIDTH
 
   return (
     <div
@@ -716,13 +723,14 @@ function MermaidDiagram({
       )}
       {...props}
     >
-      {/* As wide as the drawing, so the controls sit inside its corner. */}
+      {/* As wide as the drawing, so the controls sit inside its corner. A
+          drawing too small to hold them keeps them clear at its side. */}
       <div
         className={cn(
           "relative mx-auto",
-          drawnWidth !== undefined && "min-w-24 max-w-(--diagram-width)",
+          frameWidth !== undefined && "max-w-(--diagram-width)",
         )}
-        style={{ "--diagram-width": `${drawnWidth}px` } as React.CSSProperties}
+        style={{ "--diagram-width": `${frameWidth}px` } as React.CSSProperties}
       >
         <GeneratingSurface
           generating={generating}
