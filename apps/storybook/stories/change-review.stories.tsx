@@ -448,6 +448,80 @@ export const LongOverview: Story = {
   },
 };
 
+const restingFiles: ChangedFile[] = Array.from({ length: 40 }, (_, index) => ({
+  path: `resting/file-${index}.ts`,
+  oldPath: null,
+  status: "modified",
+  additions: 40,
+  deletions: 40,
+  binary: false,
+  newBlob: null,
+  oldBlob: null,
+}));
+const numbered = (word: string) => Array.from({ length: 40 }, (_, line) => `const ${word}${line} = ${line};\n`).join("");
+const restingTexts: ReadonlyMap<string, DiffFileText> = new Map(
+  restingFiles.map((file) => [file.path, { state: "ready", oldText: numbered("before"), newText: numbered("after") }]),
+);
+
+function RestingHost() {
+  const [layout, setLayout] = React.useState<"unified" | "split">("unified");
+  return (
+    <div className="h-80">
+      <button type="button" onClick={() => setLayout("split")}>
+        Side by side
+      </button>
+      <ChangeDiffView
+        className="h-72"
+        files={restingFiles}
+        texts={restingTexts}
+        onNeedTexts={() => {}}
+        layout={layout}
+        reviewed={new Set()}
+        onReviewedChange={() => {}}
+      />
+    </div>
+  );
+}
+
+export const FarFilesRest: Story = {
+  parameters: storyDocumentation(
+    "Files far from the screen give up their drawn lines and hold their height. They come back before they are read, and a file that comes back at another height does not move the line being read, also in a browser without scroll anchoring.",
+  ),
+  beforeEach: () => {
+    const supports = CSS.supports;
+    CSS.supports = (...asked: string[]) => asked[0] !== "overflow-anchor" && Reflect.apply(supports, CSS, asked);
+    return () => {
+      CSS.supports = supports;
+    };
+  },
+  render: () => <RestingHost />,
+  play: async () => {
+    const list = await waitFor(() => {
+      const found = scroller("change-diff-view");
+      expect(found!.scrollHeight).toBeGreaterThan(found!.clientHeight * 20);
+      return found!;
+    });
+    list.style.setProperty("overflow-anchor", "none");
+    const file = (index: number) => list.querySelector<HTMLElement>(`[data-path="resting/file-${index}.ts"]`)!;
+    const rests = (index: number) => file(index).dataset.resting === "true";
+    await waitFor(() => expect(rests(39)).toBe(true));
+    await expect(rests(0)).toBe(false);
+    const full = file(0).getBoundingClientRect().height;
+
+    file(30).scrollIntoView();
+    await waitFor(() => expect(rests(0)).toBe(true));
+    await waitFor(() => expect(rests(30)).toBe(false));
+    await expect(file(0).getBoundingClientRect().height).toBeCloseTo(full, 0);
+
+    await userEvent.click(within(document.body).getByRole("button", { name: "Side by side" }));
+    await waitFor(() => expect(file(30).getBoundingClientRect().height).toBeLessThan(full * 0.8));
+    file(16).scrollIntoView();
+    await waitFor(() => expect(rests(15)).toBe(false));
+    await waitFor(() => expect(file(15).getBoundingClientRect().height).toBeLessThan(full * 0.8));
+    await expect(Math.abs(file(16).getBoundingClientRect().top - list.getBoundingClientRect().top)).toBeLessThanOrEqual(2);
+  },
+};
+
 export const StaleGuide: Story = {
   parameters: storyDocumentation(
     "A guide written for an earlier version: one quiet line says so, whole files show, and changed files it does not name are listed as Not in the guide.",

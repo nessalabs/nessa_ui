@@ -49,6 +49,12 @@ export interface DiffFileProps
   layout: "unified" | "split"
   /** Shows only the hunks touching these 1-based lines (old side for a deleted file). */
   lines?: { start: number; end: number }
+  /**
+   * The file is far from the screen: draw no lines and hold this height for
+   * the whole file, in CSS pixels. A file whose hidden lines the reader has
+   * opened stays drawn, since those would close again.
+   */
+  restingHeight?: number
 }
 
 const statusWord: Readonly<Record<ChangedStatus, string | null>> = {
@@ -217,6 +223,7 @@ function DiffFile({
   text,
   layout,
   lines,
+  restingHeight,
   variant = "flush",
   className,
   ...header
@@ -249,12 +256,20 @@ function DiffFile({
     />
   )
   const card = variant === "card"
+  const [expanded, setExpanded] = React.useState(false)
+  const rests = restingHeight !== undefined && header.open && shows && !expanded
   return (
     <section
       data-slot="diff-file"
       data-path={header.path}
       data-open={header.open}
       data-variant={variant}
+      data-resting={rests || undefined}
+      style={rests ? { height: restingHeight } : undefined}
+      onClickCapture={(event) => {
+        const pressed = event.nativeEvent.composedPath()
+        if (pressed.some((node) => node instanceof HTMLElement && node.hasAttribute("data-expand-button"))) setExpanded(true)
+      }}
       className={cn(
         "flex-none",
         card
@@ -264,7 +279,7 @@ function DiffFile({
       )}
     >
       <DiffFileHeader variant={variant} {...header} />
-      {header.open && (
+      {header.open && !rests && (
         <div
           data-slot="diff-file-body"
           style={{ "--nessa-diff-file-lines": shows ? Math.min(changed + 6, 2000) : 2 } as React.CSSProperties}

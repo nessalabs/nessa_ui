@@ -9,7 +9,7 @@ import { tableScrollbarClassName } from "@/components/table"
 import type { ChangedFile } from "@/lib/change-types"
 import { useComposedRefs } from "@/lib/compose"
 import { cn } from "@/lib/utils"
-import { foldKeepingPlace, useNeedTexts, useOwnFolds, useOwnTextRequests, type ChangeFolds, type TextRequests } from "./review-shared"
+import { foldKeepingPlace, useHeldPlace, useNeedTexts, useOwnFolds, useOwnTextRequests, useRestingHeights, type ChangeFolds, type TextRequests } from "./review-shared"
 
 export interface ChangeDiffViewProps extends Omit<React.ComponentProps<"div">, "children"> {
   files: readonly ChangedFile[]
@@ -36,11 +36,12 @@ interface DiffRowProps {
   layout: "unified" | "split"
   open: boolean
   reviewed: boolean
+  restingHeight: number | undefined
   onOpen(path: string, open: boolean): void
   onReviewed(path: string, reviewed: boolean): void
 }
 
-const DiffRow = React.memo(function DiffRow({ file, text, layout, open, reviewed, onOpen, onReviewed }: DiffRowProps) {
+const DiffRow = React.memo(function DiffRow({ file, text, layout, open, reviewed, restingHeight, onOpen, onReviewed }: DiffRowProps) {
   return (
     <DiffFile
       path={file.path}
@@ -54,6 +55,7 @@ const DiffRow = React.memo(function DiffRow({ file, text, layout, open, reviewed
       onOpenChange={(next) => onOpen(file.path, next)}
       reviewed={reviewed}
       onReviewedChange={(next) => onReviewed(file.path, next)}
+      {...(restingHeight !== undefined && { restingHeight })}
     />
   )
 })
@@ -82,6 +84,9 @@ function ChangeDiffView({
     .map((file) => file.path)
     .join("\n")
   useNeedTexts(scroller, texts, requests, openSections)
+  const paths = React.useMemo(() => files.map((file) => file.path), [files])
+  const resting = useRestingHeights(scroller, paths)
+  useHeldPlace(scroller, paths)
   // One text arriving draws again only its own file: the callbacks stay the
   // same and read what they need when they are called.
   const latest = React.useRef({ folds, onReviewedChange })
@@ -117,6 +122,7 @@ function ChangeDiffView({
             layout={layout}
             open={folds.isOpen(file.path)}
             reviewed={reviewed.has(file.path)}
+            restingHeight={resting.get(file.path)}
             onOpen={onOpen}
             onReviewed={onReviewed}
           />
