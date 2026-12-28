@@ -85,6 +85,16 @@ export const Flowchart: Story = {
     await expect(
       diagram.querySelector('[data-slot="copy-button"]'),
     ).toHaveAttribute("aria-label", "Copy diagram source")
+    const drawing = [...diagram.querySelectorAll("svg")]
+      .find((svg) => !svg.closest("button"))!
+      .getBoundingClientRect()
+    for (const control of diagram.querySelectorAll("button")) {
+      const box = control.getBoundingClientRect()
+      await expect(box.right).toBeLessThanOrEqual(drawing.right)
+      await expect(box.top).toBeGreaterThanOrEqual(drawing.top)
+      await expect(box.left).toBeGreaterThanOrEqual(drawing.left)
+      await expect(box.bottom).toBeLessThanOrEqual(drawing.bottom)
+    }
   },
 }
 
@@ -184,12 +194,13 @@ ${Array.from({ length: 12 }, (_, step) => `  s${step}[Step ${step} of the work] 
 export const SmallAndWide: Story = {
   args: { chart: smallChart },
   parameters: storyDocumentation(
-    "A diagram narrower than the page is drawn at its own size in the middle. One too wide for the page shrinks only as far as its labels stay readable, then scrolls sideways.",
+    "A diagram narrower than the page is drawn at its own size in the middle. One too wide for the page shrinks only as far as its labels stay readable, then scrolls sideways. One too small to hold the two controls keeps them beside it.",
   ),
   render: (args) => (
     <DiagramFrame>
       <MermaidDiagram {...args} />
       <MermaidDiagram chart={wideChart} />
+      <MermaidDiagram chart={"graph TD\n  a[A]"} />
     </DiagramFrame>
   ),
   play: async ({ canvasElement }) => {
@@ -219,6 +230,16 @@ export const SmallAndWide: Story = {
     await expect(port.scrollWidth).toBeGreaterThan(port.clientWidth)
     await waitFor(() => expect(port).toHaveAttribute("tabindex", "0"))
     await expect(small.parentElement!).not.toHaveAttribute("tabindex")
+    const tiny = await drawing(2)
+    const host = tiny.closest('[data-slot="mermaid-diagram"]')!
+    await waitFor(
+      () => expect(host.querySelectorAll("button").length).toBe(2),
+      { timeout: 15000 },
+    )
+    for (const control of host.querySelectorAll("button"))
+      await expect(control.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+        tiny.getBoundingClientRect().right,
+      )
   },
 }
 
@@ -338,13 +359,17 @@ export const StreamingSource: Story = {
     // Mermaid text is ever visible.
     await expect(surface).toHaveAttribute("data-phase", "generating")
     await expect(diagram.textContent).not.toMatch(/sequenceDiagram/)
+    const widths = new Set<number>()
     await waitFor(
-      () =>
+      () => {
+        if (surface.dataset.phase === "generating") widths.add(surface.offsetWidth)
         expect(
           diagram.querySelector('button[aria-label="Expand diagram"]'),
-        ).toBeTruthy(),
+        ).toBeTruthy()
+      },
       { timeout: 15000 },
     )
+    await expect(widths.size).toBeLessThanOrEqual(1)
     // The reveal morph completes and tears its animations down.
     await waitFor(
       () => expect(surface).toHaveAttribute("data-phase", "settled"),

@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils"
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
     <input
+      data-slot="input"
+      data-text-field=""
       type={type}
       className={cn(
         "flex box-border h-9 w-full min-w-0 appearance-none rounded-md border border-input bg-transparent px-3 py-1 font-sans nessa-text-input text-foreground shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",

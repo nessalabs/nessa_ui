@@ -20,9 +20,17 @@ import { Button } from "./button"
 /** How wide a dialog may grow before it stops and centers; `full` fills the window. */
 type DialogSize = "sm" | "md" | "lg" | "full"
 
+/** Fields rest on a soft fill, with an edge only once focused or invalid. */
+const softFieldsClassName =
+  "[&_[data-text-field]]:bg-foreground/6 [&_[data-text-field]]:shadow-none [&_[data-text-field]:not(:focus-visible,[aria-invalid=true])]:border-transparent"
+
+/** The actions are one size, whichever size each was given. */
+const footerActionsClassName =
+  "nessa-text-3 [&_[data-text-button]]:h-auto [&_[data-text-button]]:min-h-8 [&_[data-text-button]]:min-w-19 [&_[data-text-button]]:px-3.5 [&_[data-text-button]]:py-1 [&_[data-text-button]]:text-[length:inherit] [&_[data-text-button]]:leading-[inherit] [&_[data-text-button]]:tracking-[inherit]"
+
 const sizeClassName: Record<DialogSize, string> = {
-  sm: "max-w-sm",
-  md: "max-w-md",
+  sm: "max-w-[27.5rem]",
+  md: "max-w-[30rem]",
   lg: "max-w-xl",
   full: "h-full max-w-none",
 }
@@ -64,7 +72,8 @@ export interface DialogProps
   /** Called when the dialog asks to open or close. */
   onOpenChange?: (open: boolean) => void
   /**
-   * The widest the panel grows: `sm` 24rem, `md` 28rem, `lg` 36rem, or
+   * The widest the panel grows: `sm` 27.5rem for a short
+   * question, `md` 30rem for a form, `lg` 36rem for a list or a longer form, or
    * `full`, the whole window less its margin, for a workspace of its own,
    * such as a list beside what it opens (see `aside`). It is never wider
    * than the viewport less its margin.
@@ -203,9 +212,9 @@ function Dialog({
         titleHidden
           ? "sr-only"
           : [
-              "flex shrink-0 flex-col gap-1 px-5 pt-5 pb-3",
-              showCloseButton && !hasAside && "pr-14",
-              hasAside && "px-4 pt-4.5",
+              "flex shrink-0 flex-col gap-1 px-5 pt-5 pb-2 sm:px-7 sm:pt-6",
+              showCloseButton && !hasAside && "pr-14 sm:pr-14",
+              hasAside && "px-4 pt-4.5 pb-3 sm:px-4 sm:pt-4.5",
             ],
       )}
     >
@@ -349,13 +358,14 @@ function Dialog({
                       // read past the fold of a body that holds no control.
                       tabIndex={bodyScrolls ? 0 : undefined}
                       className={cn(
-                        "min-h-0 flex-1 overflow-y-auto px-5 py-2 outline-none",
+                        "min-h-0 flex-1 overflow-y-auto px-5 py-2 outline-none sm:px-7",
+                        softFieldsClassName,
                         // Inset: the surface clips nothing, but an outset outline
                         // would cross the header and footer it sits between.
                         "focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                        !hasFooter && "pb-5",
+                        !hasFooter && "pb-5 sm:pb-6",
                         hasAside && !titleHidden && "sm:px-8",
-                        titleHidden && "rounded-[inherit] p-0",
+                        titleHidden && "rounded-[inherit] p-0 sm:p-0",
                       )}
                     >
                       {children}
@@ -365,8 +375,9 @@ function Dialog({
                     <div
                       data-slot="dialog-footer"
                       className={cn(
-                        "flex shrink-0 flex-wrap items-center justify-end gap-2 px-5 pt-3 pb-5",
-                        hasAside && "border-t border-hairline pt-3 pb-3.5 sm:px-8",
+                        "flex shrink-0 flex-wrap items-center justify-end gap-2 px-5 pt-4 pb-5 sm:px-7 sm:pb-6",
+                        footerActionsClassName,
+                        hasAside && "border-t border-hairline pt-3 pb-3.5 sm:px-8 sm:pb-3.5",
                         !hasBody && "mt-auto",
                       )}
                     >
@@ -381,7 +392,7 @@ function Dialog({
                       size="icon"
                       aria-label={closeLabel}
                       data-slot="dialog-close-button"
-                      className="absolute top-3 right-3 size-8 text-muted-foreground"
+                      className="absolute top-3 right-3 sm:top-4 sm:right-4 size-8 text-muted-foreground"
                     >
                       <X />
                     </Button>

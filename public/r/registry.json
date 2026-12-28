@@ -899,6 +899,23 @@
       ]
     },
     {
+      "name": "empty-art",
+      "type": "registry:ui",
+      "title": "Empty art",
+      "description": "A small isometric picture for an empty page: the place its things go, with the first one arriving.",
+      "registryDependencies": [
+        "nessalabs/nessa_ui/nessa-base",
+        "nessalabs/nessa_ui/utils"
+      ],
+      "files": [
+        {
+          "path": "packages/react/src/components/empty-art.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/empty-art.tsx"
+        }
+      ]
+    },
+    {
       "name": "failure-art",
       "type": "registry:ui",
       "title": "Failure art",
