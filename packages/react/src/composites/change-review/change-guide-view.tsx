@@ -13,7 +13,7 @@ import type { ChangedFile, ChangeGuide } from "@/lib/change-types"
 import { useComposedRefs } from "@/lib/compose"
 import { cn } from "@/lib/utils"
 import { shownGuide, type GuideFile, type ShownPart } from "./guide-model"
-import { foldKeepingPlace, Paragraphs, plural, stuckSection, useNeedTexts, useOwnFolds, useOwnTextRequests, type ChangeFolds, type TextRequests } from "./review-shared"
+import { bringToTop, foldKeepingPlace, Paragraphs, plural, stuckSection, useNeedTexts, useOwnFolds, useOwnTextRequests, type ChangeFolds, type TextRequests } from "./review-shared"
 
 export interface ChangeGuideViewProps extends Omit<React.ComponentProps<"div">, "children"> {
   files: readonly ChangedFile[]
@@ -166,11 +166,7 @@ function GuidePartSection({
     const box = scroller.current
     const target = section.current?.querySelector<HTMLElement>(`[data-slot=diff-file][data-path="${CSS.escape(path)}"]`)
     folds.setOpen(path, true)
-    if (!box || !target) return
-    box.scrollTo({
-      top: target.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 12,
-      behavior: "smooth",
-    })
+    if (box && target) bringToTop(box, target, 12)
   }
   const rows = (entries: readonly GuideFile[], foldsLong = false) =>
     entries.map((entry, row) => (

@@ -41,13 +41,15 @@ export interface FileTreeProps
 }
 
 const treeCss = [
-  "button[data-type='item'] { border-radius: 6px; }",
-  "button[data-type='item'], button[data-type='item']:hover, button[data-type='item'][data-item-selected], button[data-type='item'][data-item-focused] { background: transparent !important; outline: none !important; box-shadow: none !important; border-color: transparent !important; }",
+  "button[data-type='item'] { border-radius: 7px; outline: none !important; box-shadow: none !important; border-color: transparent !important; background: transparent !important; transition: background-color var(--nessa-motion-duration-fast) var(--nessa-motion-easing-standard); }",
   "button[data-type='item']::before, button[data-type='item']::after { display: none !important; }",
-  "[data-item-section='content'] { border-radius: 5px; padding: 1px 6px; margin-inline-start: -6px; transition: background-color var(--nessa-motion-duration-fast) var(--nessa-motion-easing-standard), color var(--nessa-motion-duration-fast) var(--nessa-motion-easing-standard); }",
-  "button[data-type='item']:hover [data-item-section='content'] { background: color-mix(in oklab, var(--foreground) 6%, transparent); }",
-  "button[data-type='item'][data-item-selected] [data-item-section='content'] { background: color-mix(in oklab, var(--foreground) 11%, transparent); font-weight: 500; }",
-  "button[data-type='item']:focus-visible [data-item-section='content'] { box-shadow: 0 0 0 1.5px color-mix(in oklab, currentColor 45%, transparent); }",
+  "button[data-type='item']:hover { background: color-mix(in oklab, var(--foreground) 6%, transparent) !important; }",
+  "button[data-type='item'][data-item-selected] { background: color-mix(in oklab, var(--foreground) 11%, transparent) !important; }",
+  "button[data-type='item']:focus-visible { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, currentColor 45%, transparent) !important; }",
+  "button[data-item-type='folder'] > :is([data-item-section='icon'], [data-item-section='content']) { color: var(--muted-foreground); }",
+  "button[data-item-type='folder']:hover > [data-item-section='content'] { color: var(--foreground); }",
+  "button[data-item-type='folder'] > [data-item-section='git'] { visibility: hidden; }",
+  "button:is([data-item-git-status='modified'], [data-item-git-status='renamed']) > [data-item-section='git'] { color: var(--muted-foreground); }",
   "[data-item-section='content'] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }",
   "[data-item-section='content'] :is([data-item-flattened-subitems], [data-truncate-group-container], [data-truncate-segment-priority], [data-truncate-container], [data-truncate-grid], [data-truncate-grid] > div, [data-truncate-content='visible']) { display: inline !important; direction: ltr; margin: 0; }",
   "[data-item-section='content'] :is([data-truncate-content='overflow'], [data-truncate-marker-cell], [data-truncate-fill]) { display: none !important; }",
@@ -70,6 +72,9 @@ const treeTokens = {
   "--trees-status-renamed-override": "var(--foreground)",
   "--trees-status-ignored-override": "var(--muted-foreground)",
 } as React.CSSProperties
+
+/** How long a pressed file stays selected while the host answers the press. */
+const answerMs = 400
 
 const applying = new WeakSet<PierreFileTree>()
 
@@ -112,14 +117,15 @@ function FileTree({
   const latest = React.useRef({ selected, onSelect, files: new Set(paths.filter((path) => !path.endsWith("/"))) })
   latest.current = { selected, onSelect, files: new Set(paths.filter((path) => !path.endsWith("/"))) }
   const treeRef = React.useRef<PierreFileTree | null>(null)
-  const restoreFrame = React.useRef(0)
-  React.useEffect(() => () => cancelAnimationFrame(restoreFrame.current), [])
+  const restoring = React.useRef<ReturnType<typeof setTimeout>>(undefined)
+  const picked = React.useRef(false)
+  React.useEffect(() => () => clearTimeout(restoring.current), [])
 
   const { model } = useFileTree({
     paths,
     initialExpansion,
     flattenEmptyDirectories: joinFolders,
-    density: "compact",
+    itemHeight: 28,
     gitStatus: toGitStatus(status),
     initialSelectedPaths: selected === null ? [] : [selected],
     unsafeCSS: treeCss,
@@ -128,11 +134,15 @@ function FileTree({
       const now = latest.current
       const intent = treeSelectionIntent(selection, now.selected, now.files)
       if (intent.type === "ignore") return
-      if (intent.type === "pick") now.onSelect?.(intent.path)
-      cancelAnimationFrame(restoreFrame.current)
-      restoreFrame.current = requestAnimationFrame(() => {
+      const restore = () => {
         if (treeRef.current) applySelection(treeRef.current, latest.current.selected)
-      })
+      }
+      clearTimeout(restoring.current)
+      if (intent.type === "pick") {
+        picked.current = true
+        now.onSelect?.(intent.path)
+        restoring.current = setTimeout(restore, answerMs)
+      } else queueMicrotask(restore)
     },
   })
   treeRef.current = model
@@ -190,6 +200,27 @@ function FileTree({
     }
   }, [model, label])
 
+  // The tree says nothing when the selected file is pressed again, and a
+  // reader who scrolled away presses it to get back.
+  React.useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    const press = () => {
+      picked.current = false
+    }
+    const click = (event: MouseEvent) => {
+      const { selected: current, onSelect: pick } = latest.current
+      const row = event.composedPath().find((node) => node instanceof HTMLElement && node.dataset.type === "item")
+      if (!picked.current && current !== null && row instanceof HTMLElement && row.dataset.itemPath === current) pick?.(current)
+    }
+    host.addEventListener("click", press, { capture: true })
+    host.addEventListener("click", click)
+    return () => {
+      host.removeEventListener("click", press, { capture: true })
+      host.removeEventListener("click", click)
+    }
+  }, [])
+
   // A dialog's scroll lock cancels every wheel and touch whose scroller it
   // cannot see, and the rows scroll inside a shadow root it does not look
   // into. What the rows can take themselves is kept from it.
@@ -229,7 +260,7 @@ function FileTree({
   return (
     <div
       data-slot="file-tree"
-      className={cn("nessa-text-2 flex min-h-0 flex-1 flex-col font-sans", className)}
+      className={cn("nessa-text-3 flex min-h-0 flex-1 flex-col font-sans", className)}
       style={{ ...treeTokens, ...style }}
       {...props}
       ref={composedRef}

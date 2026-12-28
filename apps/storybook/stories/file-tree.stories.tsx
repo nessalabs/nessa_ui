@@ -51,7 +51,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A file tree drawn by @pierre/trees in the kit's tokens. Folders stay nested unless `joinFolders` puts a chain of single folders on one row, the selected file wears a pill around its name rather than a row fill, and a status per path marks changes. The host owns `selected`: a click reports the file through `onSelect`, and the tree always settles back on what the host says. `fileIconFor(path)` and `FileIcon` draw the same icon outside the tree, for tabs and file headers.",
+          "A file tree drawn by @pierre/trees in the kit's tokens. Folders stay nested unless `joinFolders` puts a chain of single folders on one row, the selected and the hovered row take a soft fill, and a status per path marks changes. The host owns `selected`: a click reports the file through `onSelect`, and the tree always settles back on what the host says. `fileIconFor(path)` and `FileIcon` draw the same icon outside the tree, for tabs and file headers.",
       },
     },
   },
@@ -122,6 +122,22 @@ export const HostRefuses: Story = {
   },
 };
 
+export const PressedAgain: Story = {
+  parameters: storyDocumentation(
+    "Pressing the selected file again reports it again, once, so a reader who scrolled away gets back to it.",
+  ),
+  render: (args) => <Controlled onSelect={args.onSelect} />,
+  play: async ({ canvasElement, args }) => {
+    await waitFor(() => expect(row(canvasElement, "data/drag-trace.json")).not.toBeNull());
+    row(canvasElement, "data/drag-trace.json")!.click();
+    await waitFor(() => expect(row(canvasElement, "data/drag-trace.json")).toHaveAttribute("data-item-selected"));
+    await expect(args.onSelect).toHaveBeenCalledTimes(1);
+    row(canvasElement, "data/drag-trace.json")!.click();
+    await expect(args.onSelect).toHaveBeenCalledTimes(2);
+    await expect(args.onSelect).toHaveBeenLastCalledWith("data/drag-trace.json");
+  },
+};
+
 export const FolderClick: Story = {
   parameters: storyDocumentation(
     "A folder folds and unfolds; it is never reported as a selection, and the selected file keeps its pill.",
@@ -130,6 +146,8 @@ export const FolderClick: Story = {
   play: async ({ canvasElement, args }) => {
     await waitFor(() => expect(row(canvasElement, "images/")).not.toBeNull());
     row(canvasElement, "images/")!.click();
+    await Promise.resolve();
+    await expect(row(canvasElement, "images/")).not.toHaveAttribute("data-item-selected");
     await waitFor(() => expect(row(canvasElement, "images/drop-target.png")).toBeNull());
     await expect(args.onSelect).not.toHaveBeenCalled();
     await waitFor(() => expect(row(canvasElement, "docs/pane-layout-plan.md")).toHaveAttribute("data-item-selected"));

@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 import { ChangeDiffView } from "./change-diff-view"
 import { ChangeGuideView, type GuideOffer } from "./change-guide-view"
 import { ChangeOverview, type ChangeIntro, type ChangeRepository, type ChangeTotals } from "./change-overview"
-import { foldKeepingPlace, foldsFor, plural, stuckSection, useFoldState, useTextRequests } from "./review-shared"
+import { bringToTop, foldKeepingPlace, foldsFor, plural, stuckSection, useFoldState, useTextRequests } from "./review-shared"
 
 export type ChangeReviewMode = "overview" | "guide" | "diff"
 
@@ -130,12 +130,7 @@ function ChangesView({
         if (part) box.scrollTop = part.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop
       } else {
         const section = box.querySelector<HTMLElement>(`[data-slot=diff-file][data-path="${CSS.escape(pending.path)}"]`)
-        if (section) {
-          box.scrollTo({
-            top: section.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 4,
-            behavior: "smooth",
-          })
-        }
+        if (section) bringToTop(box, section, 4)
       }
       setPending(null)
     })

@@ -56,6 +56,38 @@ function foldKeepingPlace(scroller: HTMLElement | null, path: string, inset: num
   if (scroller && section?.dataset.open === "false" && above < 0) scroller.scrollTop += above - inset
 }
 
+const readerMoves = ["wheel", "touchstart", "pointerdown", "keydown"] as const
+const settleMs = 800
+
+/**
+ * Brings a section to the top of its scroller. A near one glides there. A far
+ * one is jumped to: gliding past hundreds of files draws each on the way and
+ * ends beside the target, whose place was measured before they were drawn. A
+ * jump then holds the target still while the files around it take their real
+ * heights, until the reader moves.
+ */
+function bringToTop(scroller: HTMLElement, target: HTMLElement, inset: number) {
+  const away = () => target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - inset
+  const distance = away()
+  if (Math.abs(distance) < scroller.clientHeight) {
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches
+    scroller.scrollTo({ top: scroller.scrollTop + distance, behavior: still ? "auto" : "smooth" })
+    return
+  }
+  const left = new AbortController()
+  for (const kind of readerMoves)
+    scroller.ownerDocument.addEventListener(kind, () => left.abort(), { signal: left.signal, capture: true, passive: true })
+  const until = performance.now() + settleMs
+  const hold = () => {
+    if (left.signal.aborted || !target.isConnected || scroller.clientHeight === 0) return left.abort()
+    const off = away()
+    if (Math.abs(off) >= 1) scroller.scrollTop += off
+    if (performance.now() < until) requestAnimationFrame(hold)
+    else left.abort()
+  }
+  hold()
+}
+
 /** The section currently stuck under the scroller's top edge, if any. */
 function stuckSection(scroller: HTMLElement | null) {
   if (!scroller) return null
@@ -293,4 +325,4 @@ function plural(count: number, word: string) {
   return `${count} ${count === 1 ? word : `${word}s`}`
 }
 
-export { foldKeepingPlace, foldsFor, InlineText, Paragraphs, plural, stuckSection, useFoldState, useHeldPlace, useNeedTexts, useOwnFolds, useOwnTextRequests, useRestingHeights, useTextRequests }
+export { bringToTop, foldKeepingPlace, foldsFor, InlineText, Paragraphs, plural, stuckSection, useFoldState, useHeldPlace, useNeedTexts, useOwnFolds, useOwnTextRequests, useRestingHeights, useTextRequests }

@@ -590,6 +590,82 @@ export const Reveal: Story = {
   },
 };
 
+const farFiles: ChangedFile[] = Array.from({ length: 120 }, (_, index) => ({
+  path: `far/file-${String(index).padStart(3, "0")}.ts`,
+  oldPath: null,
+  status: "modified",
+  additions: 12 + (index % 7) * 9,
+  deletions: 0,
+  binary: false,
+  newBlob: null,
+  oldBlob: null,
+}));
+const farTexts: ReadonlyMap<string, DiffFileText> = new Map(
+  farFiles.map((file, index) => [
+    file.path,
+    {
+      state: "ready",
+      oldText: "",
+      newText: Array.from({ length: 12 + (index % 7) * 9 }, (_, line) => `const far${line} = ${line};\n`).join(""),
+    },
+  ]),
+);
+
+function FarHost() {
+  const view = React.useRef<ChangesViewHandle>(null);
+  return (
+    <ChangesView
+      ref={view}
+      repository={repository}
+      totals={totalsOf(farFiles)}
+      files={farFiles}
+      guide={null}
+      guideStale={false}
+      truncated={false}
+      texts={farTexts}
+      onNeedTexts={() => undefined}
+      reviewed={new Set()}
+      onReviewedChange={() => undefined}
+      mode="diff"
+      onModeChange={() => undefined}
+      layout="unified"
+      onLayoutChange={() => undefined}
+    >
+      {({ main }) => (
+        <div className="flex h-[40rem] flex-col gap-3 bg-card p-4">
+          <button type="button" onClick={() => view.current?.reveal("far/file-090.ts")}>
+            Go far
+          </button>
+          <div className="min-h-0 flex-1">{main}</div>
+        </div>
+      )}
+    </ChangesView>
+  );
+}
+
+export const RevealFar: Story = {
+  parameters: storyDocumentation(
+    "A file many screens away is jumped to, and stays at the top while the files around it are drawn at their real heights.",
+  ),
+  render: () => <FarHost />,
+  play: async () => {
+    const list = await waitFor(() => {
+      const found = scroller("change-diff-view");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    await userEvent.click(within(document.body).getByRole("button", { name: "Go far" }));
+    const target = diffSection("far/file-090.ts", list)!;
+    const offset = () => target.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    await waitFor(() =>
+      expect(target.querySelector("diffs-container")?.shadowRoot?.querySelectorAll("[data-column-number]").length).toBeGreaterThan(10),
+    );
+    await waitFor(() => expect(Math.abs(offset() - 4)).toBeLessThanOrEqual(1));
+    await new Promise((done) => setTimeout(done, 900));
+    await expect(Math.abs(offset() - 4)).toBeLessThanOrEqual(1);
+  },
+};
+
 function RevealHost() {
   const [mode, setMode] = React.useState<ChangeReviewMode>("overview");
   const { texts, onNeedTexts } = useHostTexts();
