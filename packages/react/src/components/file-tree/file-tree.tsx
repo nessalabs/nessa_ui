@@ -212,7 +212,9 @@ function FileTree({
       touchedAt = event.touches[0]?.clientY ?? 0
     }
     const touchMove = (event: TouchEvent) => {
-      if (event.touches.length === 1) keep(event, touchedAt - event.touches[0]!.clientY)
+      const at = event.touches[0]?.clientY ?? touchedAt
+      if (event.touches.length === 1) keep(event, touchedAt - at)
+      touchedAt = at
     }
     host.addEventListener("wheel", wheel, { passive: true })
     host.addEventListener("touchstart", touchStart, { passive: true })
