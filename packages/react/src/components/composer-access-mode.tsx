@@ -12,6 +12,7 @@ import {
   menuItemCheckClassName,
   menuItemClassName,
   menuItemIndicatorClassName,
+  menuItemNoteClassName,
   menuLabelClassName,
   menuSurfacePaddingClassName,
 } from "@/lib/menu-recipe"
@@ -122,6 +123,12 @@ export interface ComposerAccessModeProps
   value?: ComposerAccessModeValue
   defaultValue?: ComposerAccessModeValue
   onValueChange?: (value: ComposerAccessModeValue) => void
+  /**
+   * The modes that can't be picked now, each with a short reason, such as
+   * "Not on this model". The menu still lists them, dimmed, with the reason
+   * at the row's end.
+   */
+  unavailable?: Partial<Record<ComposerAccessModeValue, string>>
   showLabel?: boolean
   contentClassName?: string
   /**
@@ -149,6 +156,7 @@ const ComposerAccessMode = React.forwardRef<
       value: valueProp,
       defaultValue = "ask-approval",
       onValueChange,
+      unavailable,
       showLabel = false,
       contentClassName,
       portalContainer,
@@ -243,6 +251,7 @@ const ComposerAccessMode = React.forwardRef<
                   <DropdownMenu.RadioItem
                     key={option}
                     value={option}
+                    disabled={unavailable?.[option] !== undefined}
                     className={cn(
                       menuItemClassName,
                       "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
@@ -258,6 +267,14 @@ const ComposerAccessMode = React.forwardRef<
                       )}
                     />
                     <span className="flex-1">{composerAccessModeLabels[option]}</span>
+                    {unavailable?.[option] ? (
+                      <span
+                        data-slot="composer-access-mode-reason"
+                        className={menuItemNoteClassName}
+                      >
+                        {unavailable[option]}
+                      </span>
+                    ) : null}
                     <span
                       aria-hidden="true"
                       data-slot="composer-access-mode-indicator"

@@ -10,8 +10,8 @@ import { SegmentedControl, SegmentedControlOption } from "@/components/segmented
 import type { ChangedFile, ChangeGuide } from "@/lib/change-types"
 import { cn } from "@/lib/utils"
 import { ChangeDiffView } from "./change-diff-view"
-import { ChangeGuideView } from "./change-guide-view"
-import { ChangeOverview, type ChangeRepository, type ChangeTotals } from "./change-overview"
+import { ChangeGuideView, type GuideOffer } from "./change-guide-view"
+import { ChangeOverview, type ChangeIntro, type ChangeRepository, type ChangeTotals } from "./change-overview"
 import { foldKeepingPlace, foldsFor, plural, stuckSection, useFoldState, useTextRequests } from "./review-shared"
 
 export type ChangeReviewMode = "overview" | "guide" | "diff"
@@ -34,6 +34,12 @@ export interface ChangesViewProps {
   files: readonly ChangedFile[]
   guide: ChangeGuide | null
   guideStale: boolean
+  /** The change in its author's words: Overview shows it, with every file, while there is no guide. */
+  intro?: ChangeIntro
+  /** Replaces what Guide says while there is no guide or it is out of date, and may offer to write it. */
+  guideOffer?: GuideOffer
+  /** Puts folders that hold only one folder on one row of the file tree. */
+  joinFolders?: boolean
   /** The list stops short of every changed file; the view says "Some files are not listed". */
   truncated: boolean
   /** The host's cache of file texts; a missing path has not been asked for yet. */
@@ -54,7 +60,7 @@ type Pending = { kind: "reveal"; path: string; from: ChangeReviewMode } | { kind
 
 const optionClass = "h-6.5 px-3 nessa-text-2 font-medium"
 const textButtonClass =
-  "rounded-md px-2 py-1 nessa-text-2 font-medium text-muted-foreground outline-none transition-[color,background-color,opacity] duration-150 hover:bg-foreground/7 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+  "shrink-0 rounded-md px-2 py-1 nessa-text-2 whitespace-nowrap font-medium text-muted-foreground outline-none transition-[color,background-color,opacity] duration-150 hover:bg-foreground/7 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 
 /**
  * The change review as one controlled unit. The host owns the mode, the
@@ -70,6 +76,9 @@ function ChangesView({
   files,
   guide,
   guideStale,
+  intro,
+  guideOffer,
+  joinFolders = false,
   truncated,
   texts,
   onNeedTexts,
@@ -140,7 +149,7 @@ function ChangesView({
   const inReview = mode !== "overview"
 
   const toolbar = (
-    <div data-slot="changes-view-toolbar" data-mode={mode} className="flex w-full min-w-0 items-center gap-3 ps-2">
+    <div data-slot="changes-view-toolbar" data-mode={mode} className="@container flex w-full min-w-0 items-center gap-3 ps-2">
       <SegmentedControl
         variant="glass"
         aria-label="Review mode"
@@ -171,7 +180,7 @@ function ChangesView({
         aria-hidden={!inReview || undefined}
         title={`${done} of ${plural(files.length, "file")} reviewed`}
         className={cn(
-          "nessa-text-2 text-muted-foreground tabular-nums transition-opacity duration-150",
+          "min-w-0 truncate nessa-text-2 text-muted-foreground tabular-nums transition-opacity duration-150 @max-[30rem]:hidden",
           !inReview && "opacity-0",
         )}
       >
@@ -208,6 +217,7 @@ function ChangesView({
         selected={selected}
         onSelect={reveal}
         label="Changed files"
+        joinFolders={joinFolders}
       />
     </div>
   ) : null
@@ -223,6 +233,8 @@ function ChangesView({
           guide={guide}
           guideStale={guideStale}
           truncated={truncated}
+          {...(intro && { intro })}
+          onOpenFile={reveal}
           onOpenPart={(part) => {
             setPending({ kind: "part", key: String(part), from: mode })
             onModeChange("guide")
@@ -236,6 +248,7 @@ function ChangesView({
           files={files}
           guide={guide}
           guideStale={guideStale}
+          {...(guideOffer && { guideOffer })}
           texts={texts}
           onNeedTexts={onNeedTexts}
           reviewed={reviewed}

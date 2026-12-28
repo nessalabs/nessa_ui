@@ -111,8 +111,9 @@ function useOwnTextRequests(
 
 /**
  * Asks for the texts of `wanted` files (newline-separated paths) whose
- * sections are near the visible part of the scroller. The observer follows
- * every section that mounts or unmounts in the scroller.
+ * sections are near the visible part of the scroller, and marks those
+ * sections `data-near` so they are drawn before they are reached. The
+ * observer follows every section that mounts or unmounts in the scroller.
  */
 function useNeedTexts(
   scroller: React.RefObject<HTMLElement | null>,
@@ -143,12 +144,13 @@ function useNeedTexts(
       (entries) => {
         for (const entry of entries) {
           const path = (entry.target as HTMLElement).dataset.path
+          entry.target.toggleAttribute("data-near", entry.isIntersecting)
           if (path !== undefined && entry.isIntersecting && entry.target.isConnected) seen.set(entry.target, path)
           else seen.delete(entry.target)
         }
         flush()
       },
-      { root, rootMargin: "600px 0px" },
+      { root, rootMargin: "200% 0px" },
     )
     const sectionsIn = (node: Node) =>
       node instanceof Element
@@ -174,6 +176,82 @@ function useNeedTexts(
       intersections.disconnect()
     }
   }, [scroller, flush])
+}
+
+/**
+ * The heights of the files a reader is six screens or more away from, by
+ * path. Such a file gives up its drawn lines and holds that height, so a long
+ * change costs what is near the screen, not all that was ever scrolled past.
+ * A height is of an open file with one text, and counts only for that text.
+ */
+function useRestingHeights(
+  scroller: React.RefObject<HTMLElement | null>,
+  paths: readonly string[],
+  texts: ReadonlyMap<string, DiffFileText>,
+) {
+  const [resting, setResting] = React.useState<ReadonlyMap<string, { height: number; text: DiffFileText | undefined }>>(
+    () => new Map(),
+  )
+  const drawn = React.useRef(texts)
+  React.useLayoutEffect(() => {
+    drawn.current = texts
+  })
+  React.useEffect(() => {
+    const root = scroller.current
+    if (!root || typeof IntersectionObserver === "undefined") return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        // A hidden mode has no size, and that says nothing about where its files are.
+        if (root.clientHeight === 0) return
+        setResting((held) => {
+          const next = new Map(held)
+          for (const { target, isIntersecting, boundingClientRect } of entries) {
+            const { path, open } = (target as HTMLElement).dataset
+            if (path === undefined || !target.isConnected) continue
+            const text = drawn.current.get(path)
+            if (isIntersecting) next.delete(path)
+            else if (open === "true" && next.get(path)?.text !== text)
+              next.set(path, { height: boundingClientRect.height, text })
+          }
+          return next
+        })
+      },
+      { root, rootMargin: "600% 0px" },
+    )
+    for (const section of root.querySelectorAll("[data-slot=diff-file]")) observer.observe(section)
+    return () => observer.disconnect()
+  }, [scroller, paths])
+  return (path: string) => {
+    const held = resting.get(path)
+    return held !== undefined && held.text === texts.get(path) ? held.height : undefined
+  }
+}
+
+/**
+ * Keeps the line being read where it is when a file above it changes height:
+ * its text arrived, it was drawn for the first time, or it came back in
+ * another layout. Only for browsers that do not anchor scrolling themselves.
+ */
+function useHeldPlace(scroller: React.RefObject<HTMLElement | null>, paths: readonly string[]) {
+  React.useEffect(() => {
+    const root = scroller.current
+    if (!root || typeof ResizeObserver === "undefined" || CSS.supports("overflow-anchor", "auto")) return
+    const known = new WeakMap<Element, number>()
+    const observer = new ResizeObserver((entries) => {
+      if (root.clientHeight === 0) return
+      const top = root.getBoundingClientRect().top
+      let moved = 0
+      for (const { target } of entries) {
+        const now = target.getBoundingClientRect()
+        const height = known.get(target)
+        known.set(target, now.height)
+        if (height !== undefined && now.top - moved + height <= top) moved += now.height - height
+      }
+      if (moved !== 0) root.scrollTop += moved
+    })
+    for (const section of root.querySelectorAll("[data-slot=diff-file]")) observer.observe(section)
+    return () => observer.disconnect()
+  }, [scroller, paths])
 }
 
 /** Plain text with `code` spans and blank-line paragraphs, the only markup a guide carries. */
@@ -215,4 +293,4 @@ function plural(count: number, word: string) {
   return `${count} ${count === 1 ? word : `${word}s`}`
 }
 
-export { foldKeepingPlace, foldsFor, InlineText, Paragraphs, plural, stuckSection, useFoldState, useNeedTexts, useOwnFolds, useOwnTextRequests, useTextRequests }
+export { foldKeepingPlace, foldsFor, InlineText, Paragraphs, plural, stuckSection, useFoldState, useHeldPlace, useNeedTexts, useOwnFolds, useOwnTextRequests, useRestingHeights, useTextRequests }

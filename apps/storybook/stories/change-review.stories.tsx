@@ -50,8 +50,11 @@ interface HostProps {
   files?: readonly ChangedFile[];
   guide?: ChangeGuide | null;
   guideStale?: boolean;
+  intro?: React.ComponentProps<typeof ChangesView>["intro"];
+  guideOffer?: React.ComponentProps<typeof ChangesView>["guideOffer"];
   truncated?: boolean;
   initialMode?: ChangeReviewMode;
+  sidebarShown?: boolean;
   initialReviewed?: readonly string[];
   onNeedTexts?: (paths: readonly string[]) => void;
   onReviewedChange?: (path: string, reviewed: boolean) => void;
@@ -61,8 +64,11 @@ function ChangesHost({
   files = changedFiles,
   guide = changeGuide,
   guideStale = false,
+  guideOffer,
+  intro,
   truncated = false,
   initialMode = "overview",
+  sidebarShown = false,
   initialReviewed = ["crates/nessa-workspace/src/layout.rs"],
   onNeedTexts: onNeed,
   onReviewedChange,
@@ -70,7 +76,7 @@ function ChangesHost({
   const [mode, setMode] = React.useState<ChangeReviewMode>(initialMode);
   const [layout, setLayout] = React.useState<"unified" | "split">("unified");
   const [reviewed, setReviewed] = React.useState<ReadonlySet<string>>(() => new Set(initialReviewed));
-  const [sidebarHidden, setSidebarHidden] = React.useState(true);
+  const [sidebarHidden, setSidebarHidden] = React.useState(!sidebarShown);
   const [open, setOpen] = React.useState(true);
   const { texts, onNeedTexts } = useHostTexts(onNeed);
   const view = React.useRef<ChangesViewHandle>(null);
@@ -82,6 +88,8 @@ function ChangesHost({
       files={files}
       guide={guide}
       guideStale={guideStale}
+      {...(guideOffer && { guideOffer })}
+      {...(intro && { intro })}
       truncated={truncated}
       texts={texts}
       onNeedTexts={onNeedTexts}
@@ -316,6 +324,207 @@ export const NoGuide: Story = {
   },
 };
 
+const pullTexts: ReadonlyMap<string, DiffFileText> = new Map<string, DiffFileText>([
+  [
+    changedFiles[0]!.path,
+    {
+      state: "patch",
+      patch: "@@ -118204,3 +118204,4 @@ export function panes() {\n const first = 1\n-const second = 2\n+const second = 3\n+const third = 4\n return first",
+      cut: "The rest is too long to show here.",
+    },
+  ],
+  [changedFiles[1]!.path, { state: "absent", message: "This file is too large to show here." }],
+]);
+
+function PullHost({ onCreate }: { onCreate: () => void }) {
+  const [mode, setMode] = React.useState<ChangeReviewMode>("overview");
+  return (
+    <ChangesView
+      repository={repository}
+      totals={totalsOf(changedFiles)}
+      files={changedFiles}
+      guide={null}
+      guideStale={false}
+      guideOffer={{ message: "Nobody has written a guide yet.", action: { label: "Create guide", onPress: onCreate } }}
+      intro={{ title: "Split panes", body: <p className="m-0">What its author wrote.</p> }}
+      truncated={false}
+      texts={pullTexts}
+      onNeedTexts={() => undefined}
+      reviewed={new Set()}
+      onReviewedChange={() => undefined}
+      mode={mode}
+      onModeChange={setMode}
+      layout="unified"
+      onLayoutChange={() => undefined}
+    >
+      {({ toolbar, main }) => (
+        <div className="flex h-[40rem] flex-col gap-3 bg-card p-4">
+          <div>{toolbar}</div>
+          <div className="min-h-0 flex-1">{main}</div>
+        </div>
+      )}
+    </ChangesView>
+  );
+}
+
+export const PullRequest: Story = {
+  parameters: storyDocumentation(
+    "A change from a code host: Overview shows what its author wrote and the changed files, Guide offers to create one, and each diff is drawn from hunks alone, with the reason where lines are missing.",
+  ),
+  args: { onNeedTexts: fn() },
+  render: (args) => <PullHost onCreate={() => args.onNeedTexts([])} />,
+  play: async ({ args }) => {
+    const body = within(document.body);
+    await waitFor(() => expect(body.getByRole("heading", { name: "Split panes" })).toBeVisible());
+    await expect(body.getByText("What its author wrote.")).toBeVisible();
+    await userEvent.click(body.getByRole("button", { name: "Guide" }));
+    await userEvent.click(await body.findByRole("button", { name: "Create guide" }));
+    await expect(args.onNeedTexts).toHaveBeenCalledTimes(1);
+    await userEvent.click(body.getByRole("button", { name: "Overview" }));
+    await userEvent.click(await body.findByRole("button", { name: new RegExp(changedFiles[0]!.path.split("/").at(-1)!) }));
+    const view = await waitFor(() => {
+      const found = scroller("change-diff-view");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    const drawn = diffSection(changedFiles[0]!.path, view)!;
+    await waitFor(() => {
+      const numbers = [...(drawn.querySelector("diffs-container")?.shadowRoot?.querySelectorAll<HTMLElement>("[data-column-number]") ?? [])];
+      expect(numbers.map((number) => number.textContent?.trim())).toEqual(["118204", "118205", "118205", "118206", "118207"]);
+      for (const number of numbers) expect(number.scrollWidth).toBeLessThanOrEqual(number.clientWidth);
+    });
+    await expect(within(drawn).getByText("The rest is too long to show here.")).toBeInTheDocument();
+    await expect(within(diffSection(changedFiles[1]!.path, view)!).getByText("This file is too large to show here.")).toBeInTheDocument();
+  },
+};
+
+const longFileList: ChangedFile[] = Array.from({ length: 200 }, (_, index) => ({
+  path: `packages/part-${index}/index.ts`,
+  oldPath: null,
+  status: "modified",
+  additions: 2,
+  deletions: 1,
+  binary: false,
+  newBlob: null,
+  oldBlob: null,
+}));
+
+export const LongFileList: Story = {
+  parameters: storyDocumentation(
+    "A change of two hundred files: a mouse wheel over the file list moves the list, inside the dialog's scroll lock, and moves nothing once the list is at its end.",
+  ),
+  render: () => <ChangesHost files={longFileList} guide={null} initialMode="diff" sidebarShown />,
+  play: async () => {
+    const rows = await waitFor(() => {
+      const root = document.querySelector("[data-slot=file-tree] > *")?.shadowRoot;
+      const found = [...(root?.querySelectorAll<HTMLElement>("*") ?? [])].find(
+        (node) => node.scrollHeight > node.clientHeight + 200 && getComputedStyle(node).overflowY !== "hidden",
+      );
+      expect(found).toBeDefined();
+      return found!;
+    });
+    const canceled = (deltaY: number) =>
+      !rows.firstElementChild!.dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true, composed: true }));
+    await expect(canceled(120)).toBe(false);
+    await expect(canceled(-120)).toBe(true);
+    rows.scrollTop = 200;
+    await expect(canceled(-120)).toBe(false);
+  },
+};
+
+export const LongOverview: Story = {
+  parameters: storyDocumentation(
+    "The overview of two hundred files ends with its last row: nothing around the list scrolls any further.",
+  ),
+  render: () => <ChangesHost files={longFileList} guide={null} intro={{ title: "Many files", body: null }} />,
+  play: async () => {
+    const list = await waitFor(() => {
+      const found = scroller("change-overview");
+      expect(found!.scrollHeight).toBeGreaterThan(found!.clientHeight * 2);
+      return found!;
+    });
+    for (let around = list.parentElement; around !== null; around = around.parentElement)
+      await expect(around.scrollHeight).toBeLessThanOrEqual(around.clientHeight + 2);
+  },
+};
+
+const restingFiles: ChangedFile[] = Array.from({ length: 40 }, (_, index) => ({
+  path: `resting/file-${index}.ts`,
+  oldPath: null,
+  status: "modified",
+  additions: 40,
+  deletions: 40,
+  binary: false,
+  newBlob: null,
+  oldBlob: null,
+}));
+const numbered = (word: string) => Array.from({ length: 40 }, (_, line) => `const ${word}${line} = ${line};\n`).join("");
+const restingTexts: ReadonlyMap<string, DiffFileText> = new Map(
+  restingFiles.map((file) => [file.path, { state: "ready", oldText: numbered("before"), newText: numbered("after") }]),
+);
+
+function RestingHost() {
+  const [layout, setLayout] = React.useState<"unified" | "split">("unified");
+  return (
+    <div className="h-80">
+      <button type="button" onClick={() => setLayout("split")}>
+        Side by side
+      </button>
+      <ChangeDiffView
+        className="h-72"
+        files={restingFiles}
+        texts={restingTexts}
+        onNeedTexts={() => {}}
+        layout={layout}
+        reviewed={new Set()}
+        onReviewedChange={() => {}}
+      />
+    </div>
+  );
+}
+
+export const FarFilesRest: Story = {
+  parameters: storyDocumentation(
+    "Files far from the screen give up their drawn lines and hold their height. They come back before they are read, and a file that comes back at another height does not move the line being read, also in a browser without scroll anchoring.",
+  ),
+  beforeEach: () => {
+    const supports = CSS.supports;
+    CSS.supports = (...asked: string[]) => asked[0] !== "overflow-anchor" && Reflect.apply(supports, CSS, asked);
+    return () => {
+      CSS.supports = supports;
+    };
+  },
+  render: () => <RestingHost />,
+  play: async () => {
+    const list = await waitFor(() => {
+      const found = scroller("change-diff-view");
+      expect(found!.scrollHeight).toBeGreaterThan(found!.clientHeight * 20);
+      return found!;
+    });
+    list.style.setProperty("overflow-anchor", "none");
+    const file = (index: number) => list.querySelector<HTMLElement>(`[data-path="resting/file-${index}.ts"]`)!;
+    const rests = (index: number) => file(index).dataset.resting === "true";
+    await waitFor(() => expect(rests(39)).toBe(true));
+    await expect(rests(0)).toBe(false);
+    await waitFor(() =>
+      expect(file(0).querySelector("diffs-container")?.shadowRoot?.querySelectorAll("[data-column-number]").length).toBeGreaterThanOrEqual(80),
+    );
+    const full = file(0).getBoundingClientRect().height;
+
+    file(30).scrollIntoView();
+    await waitFor(() => expect(rests(0)).toBe(true));
+    await waitFor(() => expect(rests(30)).toBe(false));
+    await expect(file(0).getBoundingClientRect().height).toBeCloseTo(full, 0);
+
+    await userEvent.click(within(document.body).getByRole("button", { name: "Side by side" }));
+    await waitFor(() => expect(file(30).getBoundingClientRect().height).toBeLessThan(full * 0.8));
+    file(16).scrollIntoView();
+    await waitFor(() => expect(rests(15)).toBe(false));
+    await waitFor(() => expect(file(15).getBoundingClientRect().height).toBeLessThan(full * 0.8));
+    await expect(Math.abs(file(16).getBoundingClientRect().top - list.getBoundingClientRect().top)).toBeLessThanOrEqual(2);
+  },
+};
+
 export const StaleGuide: Story = {
   parameters: storyDocumentation(
     "A guide written for an earlier version: one quiet line says so, whole files show, and changed files it does not name are listed as Not in the guide.",
@@ -331,6 +540,28 @@ export const StaleGuide: Story = {
     const body = within(document.body);
     await waitFor(() => expect(body.getByText("Written for an earlier version of this change.")).toBeVisible());
     await waitFor(() => expect(body.getByText("Not in the guide")).toBeVisible());
+  },
+};
+
+const onUpdateGuide = fn();
+
+export const StaleGuideOffer: Story = {
+  parameters: storyDocumentation(
+    "The host can offer to bring an out of date guide up to date: its line and its button stand over the guide.",
+  ),
+  render: () => (
+    <ChangesHost
+      guideStale
+      guideOffer={{ message: "New commits came in after this guide.", action: { label: "Update guide", onPress: onUpdateGuide } }}
+      initialMode="guide"
+    />
+  ),
+  play: async () => {
+    onUpdateGuide.mockClear();
+    const body = within(document.body);
+    await waitFor(() => expect(body.getByText("New commits came in after this guide.")).toBeVisible());
+    await userEvent.click(body.getByRole("button", { name: "Update guide" }));
+    await expect(onUpdateGuide).toHaveBeenCalledTimes(1);
   },
 };
 

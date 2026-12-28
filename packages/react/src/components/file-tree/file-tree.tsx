@@ -36,6 +36,8 @@ export interface FileTreeProps
   onSelect?(path: string): void
   label: string
   initialExpansion?: "open" | "closed"
+  /** Puts folders that hold only one folder on one row, for trees of deep paths. Read once, at mount. */
+  joinFolders?: boolean
 }
 
 const treeCss = [
@@ -47,12 +49,13 @@ const treeCss = [
   "button[data-type='item'][data-item-selected] [data-item-section='content'] { background: color-mix(in oklab, var(--foreground) 11%, transparent); font-weight: 500; }",
   "button[data-type='item']:focus-visible [data-item-section='content'] { box-shadow: 0 0 0 1.5px color-mix(in oklab, currentColor 45%, transparent); }",
   "[data-item-section='content'] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }",
-  "[data-item-section='content'] :is([data-truncate-group-container], [data-truncate-segment-priority], [data-truncate-container], [data-truncate-grid], [data-truncate-grid] > div, [data-truncate-content='visible']) { display: inline !important; direction: ltr; margin: 0; }",
+  "[data-item-section='content'] :is([data-item-flattened-subitems], [data-truncate-group-container], [data-truncate-segment-priority], [data-truncate-container], [data-truncate-grid], [data-truncate-grid] > div, [data-truncate-content='visible']) { display: inline !important; direction: ltr; margin: 0; }",
   "[data-item-section='content'] :is([data-truncate-content='overflow'], [data-truncate-marker-cell], [data-truncate-fill]) { display: none !important; }",
 ].join("\n")
 
 const treeTokens = {
   "--trees-bg-override": "transparent",
+  "--trees-font-size-override": "1em",
   "--trees-fg-override": "var(--foreground)",
   "--trees-fg-muted-override": "var(--muted-foreground)",
   "--trees-selected-bg-override": "color-mix(in oklab, var(--foreground) 9%, transparent)",
@@ -100,6 +103,7 @@ function FileTree({
   onSelect,
   label,
   initialExpansion = "open",
+  joinFolders = false,
   className,
   style,
   ref,
@@ -114,7 +118,7 @@ function FileTree({
   const { model } = useFileTree({
     paths,
     initialExpansion,
-    flattenEmptyDirectories: false,
+    flattenEmptyDirectories: joinFolders,
     density: "compact",
     gitStatus: toGitStatus(status),
     initialSelectedPaths: selected === null ? [] : [selected],
@@ -186,10 +190,46 @@ function FileTree({
     }
   }, [model, label])
 
+  // A dialog's scroll lock cancels every wheel and touch whose scroller it
+  // cannot see, and the rows scroll inside a shadow root it does not look
+  // into. What the rows can take themselves is kept from it.
+  React.useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    let touchedAt = 0
+    const keep = (event: Event, by: number) => {
+      const takes = event.composedPath().some((node) => {
+        if (!(node instanceof Element) || !(node.getRootNode() instanceof ShadowRoot)) return false
+        const room = node.scrollHeight - node.clientHeight
+        return room > 0 && getComputedStyle(node).overflowY !== "hidden" && (by < 0 ? node.scrollTop > 0 : node.scrollTop < room - 1)
+      })
+      if (takes) event.stopPropagation()
+    }
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && event.deltaY !== 0) keep(event, event.deltaY)
+    }
+    const touchStart = (event: TouchEvent) => {
+      touchedAt = event.touches[0]?.clientY ?? 0
+    }
+    const touchMove = (event: TouchEvent) => {
+      const at = event.touches[0]?.clientY ?? touchedAt
+      if (event.touches.length === 1) keep(event, touchedAt - at)
+      touchedAt = at
+    }
+    host.addEventListener("wheel", wheel, { passive: true })
+    host.addEventListener("touchstart", touchStart, { passive: true })
+    host.addEventListener("touchmove", touchMove, { passive: true })
+    return () => {
+      host.removeEventListener("wheel", wheel)
+      host.removeEventListener("touchstart", touchStart)
+      host.removeEventListener("touchmove", touchMove)
+    }
+  }, [])
+
   return (
     <div
       data-slot="file-tree"
-      className={cn("flex min-h-0 flex-1 flex-col font-sans", className)}
+      className={cn("nessa-text-2 flex min-h-0 flex-1 flex-col font-sans", className)}
       style={{ ...treeTokens, ...style }}
       {...props}
       ref={composedRef}
