@@ -196,6 +196,19 @@ export const Plain: Story = {
       (name) => tabOf(name).getBoundingClientRect().width,
     )
     await expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1)
+    // The close stands as far from the tab's top and bottom as from its end,
+    // and its corner follows the tab's.
+    const tabBox = tabOf("Release notes").getBoundingClientRect()
+    const closeBox = closeOf("Release notes").getBoundingClientRect()
+    const inset = tabBox.right - closeBox.right
+    await expect(closeBox.top - tabBox.top).toBeCloseTo(inset, 1)
+    await expect(tabBox.bottom - closeBox.bottom).toBeCloseTo(inset, 1)
+    await expect(closeBox.width).toBe(closeBox.height)
+    const corner = (element: HTMLElement) =>
+      parseFloat(getComputedStyle(element).borderTopLeftRadius)
+    await expect(corner(tabOf("Release notes"))).toBe(
+      corner(closeOf("Release notes")) + inset,
+    )
     // Squeezed, a tab keeps room for its glyph and close: neither overlaps.
     strip.style.width = "120px"
     try {
