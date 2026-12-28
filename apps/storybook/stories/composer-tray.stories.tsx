@@ -192,7 +192,9 @@ export const Plan: Story = {
       expect(panel).toBeVisible();
     });
     await expect(pill).toHaveAttribute("aria-expanded", "true");
-    await expect(offCentre(panel, pill)).toBeLessThanOrEqual(1);
+    await waitForSettled(canvasElement, () => {
+      expect(offCentre(panel, pill)).toBeLessThanOrEqual(1);
+    });
     await expect(within(panel).getByText("3 of 5")).toBeVisible();
     await expect(
       within(panel).getByText(/Nothing was safe to close/),
