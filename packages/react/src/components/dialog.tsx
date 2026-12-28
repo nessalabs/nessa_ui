@@ -26,7 +26,7 @@ const softFieldsClassName =
 
 /** The actions are one size, whichever size each was given. */
 const footerActionsClassName =
-  "[&_[data-text-button]]:h-auto [&_[data-text-button]]:min-h-8 [&_[data-text-button]]:min-w-19 [&_[data-text-button]]:px-3.5 [&_[data-text-button]]:py-1 [&_[data-text-button]]:text-[length:var(--_nessa-font-size-3)] [&_[data-text-button]]:leading-(--_nessa-line-height-3) [&_[data-text-button]]:tracking-(--_nessa-letter-spacing-3)"
+  "nessa-text-3 [&_[data-text-button]]:h-auto [&_[data-text-button]]:min-h-8 [&_[data-text-button]]:min-w-19 [&_[data-text-button]]:px-3.5 [&_[data-text-button]]:py-1 [&_[data-text-button]]:text-[length:inherit] [&_[data-text-button]]:leading-[inherit] [&_[data-text-button]]:tracking-[inherit]"
 
 const sizeClassName: Record<DialogSize, string> = {
   sm: "max-w-[27.5rem]",
