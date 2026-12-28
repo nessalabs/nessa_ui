@@ -85,6 +85,14 @@ export const Flowchart: Story = {
     await expect(
       diagram.querySelector('[data-slot="copy-button"]'),
     ).toHaveAttribute("aria-label", "Copy diagram source")
+    const drawing = [...diagram.querySelectorAll("svg")]
+      .find((svg) => !svg.closest("button"))!
+      .getBoundingClientRect()
+    for (const control of diagram.querySelectorAll("button")) {
+      const box = control.getBoundingClientRect()
+      await expect(box.right).toBeLessThanOrEqual(drawing.right)
+      await expect(box.top).toBeGreaterThanOrEqual(drawing.top)
+    }
   },
 }
 

@@ -21,8 +21,8 @@ import { Button } from "./button"
 type DialogSize = "sm" | "md" | "lg" | "full"
 
 const sizeClassName: Record<DialogSize, string> = {
-  sm: "max-w-sm",
-  md: "max-w-md",
+  sm: "max-w-[27.5rem]",
+  md: "max-w-[30rem]",
   lg: "max-w-xl",
   full: "h-full max-w-none",
 }
@@ -64,7 +64,8 @@ export interface DialogProps
   /** Called when the dialog asks to open or close. */
   onOpenChange?: (open: boolean) => void
   /**
-   * The widest the panel grows: `sm` 24rem, `md` 28rem, `lg` 36rem, or
+   * The widest the panel grows: `sm` 27.5rem for a short
+   * question, `md` 30rem for a form, `lg` 36rem for a list or a longer form, or
    * `full`, the whole window less its margin, for a workspace of its own,
    * such as a list beside what it opens (see `aside`). It is never wider
    * than the viewport less its margin.

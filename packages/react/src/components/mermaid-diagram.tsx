@@ -701,6 +701,10 @@ function MermaidDiagram({
   // generation, instead of lingering for one painted frame.
   const expandable =
     rendered !== null && !showSourceFallback && !generating && settled
+  const drawnWidth =
+    rendered !== null && !showSourceFallback
+      ? naturalSize(rendered.svg)?.width
+      : undefined
 
   return (
     <div
@@ -712,30 +716,39 @@ function MermaidDiagram({
       )}
       {...props}
     >
-      <GeneratingSurface
-        generating={generating}
-        label="Drawing diagram"
-        onSettled={() => setSettled(true)}
+      {/* As wide as the drawing, so the controls sit inside its corner. */}
+      <div
+        className={cn(
+          "relative mx-auto",
+          drawnWidth !== undefined && "min-w-24 max-w-(--diagram-width)",
+        )}
+        style={{ "--diagram-width": `${drawnWidth}px` } as React.CSSProperties}
       >
-        {showSourceFallback ? (
-          <pre className="overflow-x-auto whitespace-pre-wrap py-1 font-mono text-[0.8125em] text-muted-foreground">
-            {chart}
-          </pre>
-        ) : rendered !== null ? (
-          <InlineDrawing svg={rendered.svg} />
-        ) : null}
-      </GeneratingSurface>
-      {(expandable || expanded) && (
-        <button
-          type="button"
-          aria-label="Expand diagram"
-          onClick={() => setExpanded(true)}
-          className="absolute right-11 top-0 flex size-7 items-center justify-center rounded-md border border-border bg-background/80 text-muted-foreground opacity-0 backdrop-blur transition-opacity hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-hover/copy:opacity-100 group-focus-within/copy:opacity-100 [&_svg]:size-3.5"
+        <GeneratingSurface
+          generating={generating}
+          label="Drawing diagram"
+          onSettled={() => setSettled(true)}
         >
-          <Maximize2 aria-hidden="true" />
-        </button>
-      )}
-      <CopyButton text={chart} label="Copy diagram source" className="top-0" />
+          {showSourceFallback ? (
+            <pre className="overflow-x-auto whitespace-pre-wrap py-1 font-mono text-[0.8125em] text-muted-foreground">
+              {chart}
+            </pre>
+          ) : rendered !== null ? (
+            <InlineDrawing svg={rendered.svg} />
+          ) : null}
+        </GeneratingSurface>
+        {(expandable || expanded) && (
+          <button
+            type="button"
+            aria-label="Expand diagram"
+            onClick={() => setExpanded(true)}
+            className="absolute right-11 top-2 flex size-7 items-center justify-center rounded-md border border-border bg-background/80 text-muted-foreground opacity-0 backdrop-blur transition-opacity hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-hover/copy:opacity-100 group-focus-within/copy:opacity-100 [&_svg]:size-3.5"
+          >
+            <Maximize2 aria-hidden="true" />
+          </button>
+        )}
+        <CopyButton text={chart} label="Copy diagram source" />
+      </div>
       {/*
         The viewer and its trigger are mounted together for as long as the
         viewer is open — the trigger's gate above keeps it alive while

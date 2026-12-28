@@ -68,6 +68,12 @@ export {
   type FailureArtProps,
   type FailureArtScene,
 } from "./components/failure-art"
+export {
+  EmptyArt,
+  emptyArtScenes,
+  type EmptyArtProps,
+  type EmptyArtScene,
+} from "./components/empty-art"
 export { Switch, type SwitchProps } from "./components/switch"
 export { Kbd, type KbdProps } from "./components/kbd"
 export {
