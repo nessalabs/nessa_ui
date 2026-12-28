@@ -38,3 +38,10 @@ test("a hunk of very many lines is read", () => {
   const patch = wholePatch("a.txt", `@@ -0,0 +1,200000 @@\n${added}`)
   assert.match(patch.slice(0, 80), /@@ -0,0 \+1,200000 @@\n/)
 })
+
+test("a side that lost its lines to a cut is placed at the line before it", () => {
+  const cut = processFile(wholePatch("x.ts", "@@ -10 +10 @@\n-a"))!
+  assert.equal(cut.hunks[0]!.collapsedBefore, 9)
+  assert.match(wholePatch("x.ts", "@@ -10,0 +11 @@\n+a"), /@@ -10,0 \+11,1 @@/)
+  assert.match(wholePatch("x.ts", "@@ -10,2 +10,2 @@\n-a"), /@@ -10,1 \+9,0 @@/)
+})

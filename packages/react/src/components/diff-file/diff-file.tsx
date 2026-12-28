@@ -268,7 +268,7 @@ function DiffFile({
       style={rests ? { height: restingHeight } : undefined}
       onClickCapture={(event) => {
         const pressed = event.nativeEvent.composedPath()
-        if (pressed.some((node) => node instanceof HTMLElement && node.hasAttribute("data-expand-button"))) setExpanded(true)
+        if (pressed.some((node) => node instanceof HTMLElement && node.matches("[data-expand-button], [data-unmodified-lines]"))) setExpanded(true)
       }}
       className={cn(
         "flex-none",

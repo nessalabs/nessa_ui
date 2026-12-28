@@ -506,6 +506,9 @@ export const FarFilesRest: Story = {
     const rests = (index: number) => file(index).dataset.resting === "true";
     await waitFor(() => expect(rests(39)).toBe(true));
     await expect(rests(0)).toBe(false);
+    await waitFor(() =>
+      expect(file(0).querySelector("diffs-container")?.shadowRoot?.querySelectorAll("[data-column-number]").length).toBeGreaterThanOrEqual(80),
+    );
     const full = file(0).getBoundingClientRect().height;
 
     file(30).scrollIntoView();

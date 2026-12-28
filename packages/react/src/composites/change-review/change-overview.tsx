@@ -112,8 +112,9 @@ function ChangeOverview({
                     type="button"
                     data-slot="change-overview-file"
                     title={file.path}
+                    disabled={onOpenFile === undefined}
                     onClick={() => onOpenFile?.(file.path)}
-                    className="flex h-9 w-full items-center gap-2.5 px-3.5 text-left nessa-text-3 text-foreground outline-none transition-colors duration-150 hover:bg-foreground/4 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+                    className="flex h-9 w-full items-center gap-2.5 px-3.5 text-left nessa-text-3 text-foreground outline-none transition-colors duration-150 enabled:hover:bg-foreground/4 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <FileIcon path={file.path} className="size-3" />
                     <span className="flex min-w-0 flex-1">

@@ -182,9 +182,20 @@ function useNeedTexts(
  * The heights of the files a reader is six screens or more away from, by
  * path. Such a file gives up its drawn lines and holds that height, so a long
  * change costs what is near the screen, not all that was ever scrolled past.
+ * A height is of an open file with one text, and counts only for that text.
  */
-function useRestingHeights(scroller: React.RefObject<HTMLElement | null>, paths: readonly string[]) {
-  const [resting, setResting] = React.useState<ReadonlyMap<string, number>>(() => new Map())
+function useRestingHeights(
+  scroller: React.RefObject<HTMLElement | null>,
+  paths: readonly string[],
+  texts: ReadonlyMap<string, DiffFileText>,
+) {
+  const [resting, setResting] = React.useState<ReadonlyMap<string, { height: number; text: DiffFileText | undefined }>>(
+    () => new Map(),
+  )
+  const drawn = React.useRef(texts)
+  React.useLayoutEffect(() => {
+    drawn.current = texts
+  })
   React.useEffect(() => {
     const root = scroller.current
     if (!root || typeof IntersectionObserver === "undefined") return
@@ -195,10 +206,12 @@ function useRestingHeights(scroller: React.RefObject<HTMLElement | null>, paths:
         setResting((held) => {
           const next = new Map(held)
           for (const { target, isIntersecting, boundingClientRect } of entries) {
-            const path = (target as HTMLElement).dataset.path
+            const { path, open } = (target as HTMLElement).dataset
             if (path === undefined || !target.isConnected) continue
+            const text = drawn.current.get(path)
             if (isIntersecting) next.delete(path)
-            else if (!next.has(path)) next.set(path, boundingClientRect.height)
+            else if (open === "true" && next.get(path)?.text !== text)
+              next.set(path, { height: boundingClientRect.height, text })
           }
           return next
         })
@@ -208,7 +221,10 @@ function useRestingHeights(scroller: React.RefObject<HTMLElement | null>, paths:
     for (const section of root.querySelectorAll("[data-slot=diff-file]")) observer.observe(section)
     return () => observer.disconnect()
   }, [scroller, paths])
-  return resting
+  return (path: string) => {
+    const held = resting.get(path)
+    return held !== undefined && held.text === texts.get(path) ? held.height : undefined
+  }
 }
 
 /**

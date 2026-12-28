@@ -85,7 +85,7 @@ function ChangeDiffView({
     .join("\n")
   useNeedTexts(scroller, texts, requests, openSections)
   const paths = React.useMemo(() => files.map((file) => file.path), [files])
-  const resting = useRestingHeights(scroller, paths)
+  const restingHeight = useRestingHeights(scroller, paths, texts)
   useHeldPlace(scroller, paths)
   // One text arriving draws again only its own file: the callbacks stay the
   // same and read what they need when they are called.
@@ -122,7 +122,7 @@ function ChangeDiffView({
             layout={layout}
             open={folds.isOpen(file.path)}
             reviewed={reviewed.has(file.path)}
-            restingHeight={resting.get(file.path)}
+            restingHeight={restingHeight(file.path)}
             onOpen={onOpen}
             onReviewed={onReviewed}
           />
