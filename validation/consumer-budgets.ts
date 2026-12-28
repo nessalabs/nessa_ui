@@ -175,6 +175,18 @@
  * 0.8 kB gzip, all package code, with no new heavy input. `button-only` and
  * `picker` crossed their gzip ceilings by under half a kilobyte; the four
  * gzip ceilings move up by 5 kB.
+ *
+ * ## Re-recorded for security dependency patches (#233)
+ *
+ * Patching transitive npm advisories in `dompurify` (`3.4.13` -> `3.5.2`),
+ * `es-toolkit` (`1.50.0` -> `1.54.0`), and deduplicating Mermaid's `katex`
+ * (`0.16.47` -> `0.18.4`, keeping `mermaid` at `11.16.1`) added ~5 kB minified
+ * to the barrel-carrying fixtures with no new heavy input and zero gzip
+ * ceiling crossings (`button-only` measured 1645.3 kB / 476.5 kB gzip;
+ * `picker` measured 1662.3 kB / 481.3 kB gzip). `button-only` and `picker`
+ * crossed their minified ceilings by 4.7 kB and 2.1 kB respectively; all four
+ * barrel-carrying minified ceilings move up by 10 kB while gzip and CSS
+ * ceilings stay unchanged.
  */
 
 export interface ConsumerBudget {
@@ -204,7 +216,7 @@ export const consumerBudgets: readonly ConsumerBudget[] = Object.freeze([
     name: "button-only",
     rationale:
       "An app that wanted one control. If the barrel leaks, it leaks here first — and it does: the whole rich-content stack, as the note above records.",
-    maximumBytes: 1_680_000,
+    maximumBytes: 1_690_000,
     maximumGzipBytes: 490_000,
     maximumCssBytes: 48_000,
   },
@@ -212,7 +224,7 @@ export const consumerBudgets: readonly ConsumerBudget[] = Object.freeze([
     name: "picker",
     rationale:
       "Radix, a portalled popover and the listbox engine, and — through the barrel, not through anything it imports — the same rich-content stack every other fixture carries.",
-    maximumBytes: 1_700_000,
+    maximumBytes: 1_710_000,
     maximumGzipBytes: 495_000,
     maximumCssBytes: 48_000,
   },
@@ -220,7 +232,7 @@ export const consumerBudgets: readonly ConsumerBudget[] = Object.freeze([
     name: "file-preview",
     rationale:
       "An app that previews one kind of file. It reads within a couple of kilobytes of button-only, which is the finding: what a consumer fetches is the barrel, not the component it named.",
-    maximumBytes: 1_870_000,
+    maximumBytes: 1_880_000,
     maximumGzipBytes: 547_000,
     maximumCssBytes: 48_000,
   },
@@ -235,7 +247,7 @@ export const consumerBudgets: readonly ConsumerBudget[] = Object.freeze([
     name: "rich-transcript",
     rationale:
       "Markdown, highlighting, maths and diagrams — everything the barrel already hands the other three. It reads close to them, and that is the finding rather than the reassurance.",
-    maximumBytes: 1_860_000,
+    maximumBytes: 1_870_000,
     maximumGzipBytes: 545_000,
     maximumCssBytes: 48_000,
   },
