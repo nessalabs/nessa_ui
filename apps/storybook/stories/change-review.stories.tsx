@@ -50,6 +50,7 @@ interface HostProps {
   files?: readonly ChangedFile[];
   guide?: ChangeGuide | null;
   guideStale?: boolean;
+  guideOffer?: React.ComponentProps<typeof ChangesView>["guideOffer"];
   truncated?: boolean;
   initialMode?: ChangeReviewMode;
   sidebarShown?: boolean;
@@ -62,6 +63,7 @@ function ChangesHost({
   files = changedFiles,
   guide = changeGuide,
   guideStale = false,
+  guideOffer,
   truncated = false,
   initialMode = "overview",
   sidebarShown = false,
@@ -84,6 +86,7 @@ function ChangesHost({
       files={files}
       guide={guide}
       guideStale={guideStale}
+      {...(guideOffer && { guideOffer })}
       truncated={truncated}
       texts={texts}
       onNeedTexts={onNeedTexts}
@@ -441,6 +444,28 @@ export const StaleGuide: Story = {
     const body = within(document.body);
     await waitFor(() => expect(body.getByText("Written for an earlier version of this change.")).toBeVisible());
     await waitFor(() => expect(body.getByText("Not in the guide")).toBeVisible());
+  },
+};
+
+const onUpdateGuide = fn();
+
+export const StaleGuideOffer: Story = {
+  parameters: storyDocumentation(
+    "The host can offer to bring an out of date guide up to date: its line and its button stand over the guide.",
+  ),
+  render: () => (
+    <ChangesHost
+      guideStale
+      guideOffer={{ message: "New commits came in after this guide.", action: { label: "Update guide", onPress: onUpdateGuide } }}
+      initialMode="guide"
+    />
+  ),
+  play: async () => {
+    onUpdateGuide.mockClear();
+    const body = within(document.body);
+    await waitFor(() => expect(body.getByText("New commits came in after this guide.")).toBeVisible());
+    await userEvent.click(body.getByRole("button", { name: "Update guide" }));
+    await expect(onUpdateGuide).toHaveBeenCalledTimes(1);
   },
 };
 

@@ -36,7 +36,7 @@ export interface ChangesViewProps {
   guideStale: boolean
   /** The change in its author's words: Overview shows it, with every file, while there is no guide. */
   intro?: ChangeIntro
-  /** Replaces what Guide says while there is no guide, and may offer to make one. */
+  /** Replaces what Guide says while there is no guide or it is out of date, and may offer to write it. */
   guideOffer?: GuideOffer
   /** Puts folders that hold only one folder on one row of the file tree. */
   joinFolders?: boolean
