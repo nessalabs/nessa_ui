@@ -3,10 +3,11 @@
 /** @responsibility The half of ToolCallDiff that needs Pierre's engine: parsing the two file versions into a diff and rendering it. Split out so the engine is fetched by the first diff on screen rather than imported by everything the barrel exports. */
 
 import * as React from "react"
-import { parseDiffFromFile } from "@pierre/diffs"
+import { parseDiffFromFile, processFile } from "@pierre/diffs"
 import { FileDiff } from "@pierre/diffs/react"
 import type { SupportedLanguages } from "@pierre/diffs"
 
+import { wholePatch } from "@/lib/diff-patch"
 import { narrowDiffToLines, type LineRange } from "@/lib/diff-lines"
 
 export interface ToolCallDiffSurfaceProps {
@@ -16,6 +17,8 @@ export interface ToolCallDiffSurfaceProps {
   language?: string
   options: React.ComponentProps<typeof FileDiff>["options"]
   lines?: { range: LineRange; side: "old" | "new" }
+  /** The changed lines alone, as unified-diff hunks; stands in for `from` and `to`. */
+  patch?: string
 }
 
 /**
@@ -33,6 +36,7 @@ function ToolCallDiffSurface({
   language,
   options,
   lines,
+  patch,
 }: ToolCallDiffSurfaceProps) {
   const start = lines?.range.start
   const end = lines?.range.end
@@ -40,14 +44,18 @@ function ToolCallDiffSurface({
   const fileDiff = React.useMemo(() => {
     const lang =
       language !== undefined ? (language as SupportedLanguages) : undefined
-    const whole = parseDiffFromFile(
-      { name, contents: from, ...(lang !== undefined && { lang }) },
-      { name, contents: to, ...(lang !== undefined && { lang }) },
-    )
+    const parsed = patch === undefined ? undefined : processFile(wholePatch(name, patch))
+    const whole =
+      parsed === undefined
+        ? parseDiffFromFile(
+            { name, contents: from, ...(lang !== undefined && { lang }) },
+            { name, contents: to, ...(lang !== undefined && { lang }) },
+          )
+        : { ...parsed, name, ...(lang !== undefined && { lang }) }
     return start === undefined || end === undefined || side === undefined
       ? whole
       : narrowDiffToLines(whole, { start, end }, side)
-  }, [from, language, name, to, start, end, side])
+  }, [from, language, name, patch, to, start, end, side])
   // React may detach and attach a mounted component again (StrictMode does
   // it on every mount in development, and so does a tree hidden and shown).
   // Pierre's FileDiff then makes a new instance on the same element, and one

@@ -13,6 +13,8 @@ export interface DiffCountsProps extends React.ComponentProps<"span"> {
   tone?: "strong" | "calm"
 }
 
+const grouped = new Intl.NumberFormat("en-US")
+
 /** The `+a −d` pair in tabular monospace figures. */
 function DiffCounts({ additions, deletions, tone = "strong", className, ...props }: DiffCountsProps) {
   return (
@@ -21,7 +23,7 @@ function DiffCounts({ additions, deletions, tone = "strong", className, ...props
       className={cn("inline-flex shrink-0 gap-1.5 font-mono nessa-text-2 tabular-nums", className)}
       {...props}
     >
-      <span className="sr-only">{`${additions} added, ${deletions} removed`}</span>
+      <span className="sr-only">{`${grouped.format(additions)} added, ${grouped.format(deletions)} removed`}</span>
       <span
         aria-hidden="true"
         className={cn(
@@ -30,7 +32,7 @@ function DiffCounts({ additions, deletions, tone = "strong", className, ...props
             : "text-(--nessa-diff-addition)",
         )}
       >
-        +{additions}
+        +{grouped.format(additions)}
       </span>
       <span
         aria-hidden="true"
@@ -41,7 +43,7 @@ function DiffCounts({ additions, deletions, tone = "strong", className, ...props
         )}
       >
         {"−"}
-        {deletions}
+        {grouped.format(deletions)}
       </span>
     </span>
   )

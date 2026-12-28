@@ -316,6 +316,80 @@ export const NoGuide: Story = {
   },
 };
 
+const pullTexts: ReadonlyMap<string, DiffFileText> = new Map<string, DiffFileText>([
+  [
+    changedFiles[0]!.path,
+    {
+      state: "patch",
+      patch: "@@ -118204,3 +118204,4 @@ export function panes() {\n const first = 1\n-const second = 2\n+const second = 3\n+const third = 4\n return first",
+      cut: "The rest is too long to show here.",
+    },
+  ],
+  [changedFiles[1]!.path, { state: "absent", message: "This file is too large to show here." }],
+]);
+
+function PullHost({ onCreate }: { onCreate: () => void }) {
+  const [mode, setMode] = React.useState<ChangeReviewMode>("overview");
+  return (
+    <ChangesView
+      repository={repository}
+      totals={totalsOf(changedFiles)}
+      files={changedFiles}
+      guide={null}
+      guideStale={false}
+      guideOffer={{ message: "Nobody has written a guide yet.", action: { label: "Create guide", onPress: onCreate } }}
+      intro={{ title: "Split panes", body: <p className="m-0">What its author wrote.</p> }}
+      truncated={false}
+      texts={pullTexts}
+      onNeedTexts={() => undefined}
+      reviewed={new Set()}
+      onReviewedChange={() => undefined}
+      mode={mode}
+      onModeChange={setMode}
+      layout="unified"
+      onLayoutChange={() => undefined}
+    >
+      {({ toolbar, main }) => (
+        <div className="flex h-[40rem] flex-col gap-3 bg-card p-4">
+          <div>{toolbar}</div>
+          <div className="min-h-0 flex-1">{main}</div>
+        </div>
+      )}
+    </ChangesView>
+  );
+}
+
+export const PullRequest: Story = {
+  parameters: storyDocumentation(
+    "A change from a code host: Overview shows what its author wrote and the changed files, Guide offers to create one, and each diff is drawn from hunks alone, with the reason where lines are missing.",
+  ),
+  args: { onNeedTexts: fn() },
+  render: (args) => <PullHost onCreate={() => args.onNeedTexts([])} />,
+  play: async ({ args }) => {
+    const body = within(document.body);
+    await waitFor(() => expect(body.getByRole("heading", { name: "Split panes" })).toBeVisible());
+    await expect(body.getByText("What its author wrote.")).toBeVisible();
+    await userEvent.click(body.getByRole("button", { name: "Guide" }));
+    await userEvent.click(await body.findByRole("button", { name: "Create guide" }));
+    await expect(args.onNeedTexts).toHaveBeenCalledTimes(1);
+    await userEvent.click(body.getByRole("button", { name: "Overview" }));
+    await userEvent.click(await body.findByRole("button", { name: new RegExp(changedFiles[0]!.path.split("/").at(-1)!) }));
+    const view = await waitFor(() => {
+      const found = scroller("change-diff-view");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    const drawn = diffSection(changedFiles[0]!.path, view)!;
+    await waitFor(() => {
+      const numbers = [...(drawn.querySelector("diffs-container")?.shadowRoot?.querySelectorAll<HTMLElement>("[data-column-number]") ?? [])];
+      expect(numbers.map((number) => number.textContent?.trim())).toEqual(["118204", "118205", "118205", "118206", "118207"]);
+      for (const number of numbers) expect(number.scrollWidth).toBeLessThanOrEqual(number.clientWidth);
+    });
+    await expect(within(drawn).getByText("The rest is too long to show here.")).toBeInTheDocument();
+    await expect(within(diffSection(changedFiles[1]!.path, view)!).getByText("This file is too large to show here.")).toBeInTheDocument();
+  },
+};
+
 export const StaleGuide: Story = {
   parameters: storyDocumentation(
     "A guide written for an earlier version: one quiet line says so, whole files show, and changed files it does not name are listed as Not in the guide.",

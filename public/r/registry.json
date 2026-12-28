@@ -693,6 +693,19 @@
       ]
     },
     {
+      "name": "diff-patch",
+      "type": "registry:lib",
+      "title": "Diff Patch",
+      "description": "Completes the hunks a code host answers into a unified diff that a parser reads.",
+      "files": [
+        {
+          "path": "packages/react/src/lib/diff-patch.ts",
+          "type": "registry:lib",
+          "target": "lib/diff-patch.ts"
+        }
+      ]
+    },
+    {
       "name": "size-observer",
       "type": "registry:lib",
       "title": "Size observer",
@@ -2747,6 +2760,7 @@
         "nessalabs/nessa_ui/code-block",
         "nessalabs/nessa_ui/shimmer",
         "nessalabs/nessa_ui/diff-lines",
+        "nessalabs/nessa_ui/diff-patch",
         "nessalabs/nessa_ui/near-screen"
       ],
       "files": [

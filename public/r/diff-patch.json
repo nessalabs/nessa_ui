@@ -1,0 +1,15 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "diff-patch",
+  "title": "Diff Patch",
+  "description": "Completes the hunks a code host answers into a unified diff that a parser reads.",
+  "files": [
+    {
+      "path": "packages/react/src/lib/diff-patch.ts",
+      "content": "const hunkHead = /^@@ -(\\d+)(?:,(\\d+))? \\+(\\d+)(?:,(\\d+))? @@/\n\n/**\n * A unified diff of one file from its hunks alone, as code hosts answer\n * them: file headers are added, and each hunk's counts are taken from the\n * lines it holds, so hunks cut off after a whole line still read.\n */\nfunction wholePatch(name: string, hunks: string): string {\n  const out = [`--- a/${name}`, `+++ b/${name}`]\n  let head: RegExpExecArray | null = null\n  let rows: string[] = []\n  const flush = () => {\n    if (head === null) return\n    let before = 0\n    let after = 0\n    for (const row of rows) {\n      if (row[0] !== \"+\" && row[0] !== \"\\\\\") before += 1\n      if (row[0] !== \"-\" && row[0] !== \"\\\\\") after += 1\n    }\n    if (rows.length > 0) {\n      out.push(\n        `@@ -${head[1]},${before} +${head[3]},${after} @@${head.input.slice(head[0].length)}`,\n        ...rows,\n      )\n    }\n    rows = []\n  }\n  const lines = hunks.split(\"\\n\")\n  if (lines.at(-1) === \"\") lines.pop()\n  for (const line of lines) {\n    const next = line[0] === \"@\" ? hunkHead.exec(line) : null\n    if (next !== null) {\n      flush()\n      head = next\n    } else if (head !== null) rows.push(line === \"\" ? \" \" : line)\n  }\n  flush()\n  return `${out.join(\"\\n\")}\\n`\n}\n\nexport { wholePatch }\n",
+      "type": "registry:lib",
+      "target": "lib/diff-patch.ts"
+    }
+  ],
+  "type": "registry:lib"
+}

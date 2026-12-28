@@ -10,8 +10,8 @@ import { SegmentedControl, SegmentedControlOption } from "@/components/segmented
 import type { ChangedFile, ChangeGuide } from "@/lib/change-types"
 import { cn } from "@/lib/utils"
 import { ChangeDiffView } from "./change-diff-view"
-import { ChangeGuideView } from "./change-guide-view"
-import { ChangeOverview, type ChangeRepository, type ChangeTotals } from "./change-overview"
+import { ChangeGuideView, type GuideOffer } from "./change-guide-view"
+import { ChangeOverview, type ChangeIntro, type ChangeRepository, type ChangeTotals } from "./change-overview"
 import { foldKeepingPlace, foldsFor, plural, stuckSection, useFoldState, useTextRequests } from "./review-shared"
 
 export type ChangeReviewMode = "overview" | "guide" | "diff"
@@ -34,6 +34,12 @@ export interface ChangesViewProps {
   files: readonly ChangedFile[]
   guide: ChangeGuide | null
   guideStale: boolean
+  /** The change in its author's words: Overview shows it, with every file, while there is no guide. */
+  intro?: ChangeIntro
+  /** Replaces what Guide says while there is no guide, and may offer to make one. */
+  guideOffer?: GuideOffer
+  /** Puts folders that hold only one folder on one row of the file tree. */
+  joinFolders?: boolean
   /** The list stops short of every changed file; the view says "Some files are not listed". */
   truncated: boolean
   /** The host's cache of file texts; a missing path has not been asked for yet. */
@@ -70,6 +76,9 @@ function ChangesView({
   files,
   guide,
   guideStale,
+  intro,
+  guideOffer,
+  joinFolders = false,
   truncated,
   texts,
   onNeedTexts,
@@ -208,6 +217,7 @@ function ChangesView({
         selected={selected}
         onSelect={reveal}
         label="Changed files"
+        joinFolders={joinFolders}
       />
     </div>
   ) : null
@@ -223,6 +233,8 @@ function ChangesView({
           guide={guide}
           guideStale={guideStale}
           truncated={truncated}
+          {...(intro && { intro })}
+          onOpenFile={reveal}
           onOpenPart={(part) => {
             setPending({ kind: "part", key: String(part), from: mode })
             onModeChange("guide")
@@ -236,6 +248,7 @@ function ChangesView({
           files={files}
           guide={guide}
           guideStale={guideStale}
+          {...(guideOffer && { guideOffer })}
           texts={texts}
           onNeedTexts={onNeedTexts}
           reviewed={reviewed}

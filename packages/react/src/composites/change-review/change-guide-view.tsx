@@ -5,6 +5,7 @@
 import * as React from "react"
 import { Check } from "lucide-react"
 
+import { Button } from "@/components/button"
 import { DiffCounts, DiffFile, type DiffFileText } from "@/components/diff-file"
 import { FileIcon } from "@/components/file-tree/file-icon"
 import type { ChangedFile, ChangeGuide } from "@/lib/change-types"
@@ -26,6 +27,8 @@ export interface ChangeGuideViewProps extends Omit<React.ComponentProps<"div">, 
   folds?: ChangeFolds
   /** Text requests shared with other modes, so a file is asked for once; the view keeps its own when absent. */
   requests?: TextRequests
+  /** Replaces what is said while there is no guide. */
+  guideOffer?: GuideOffer
   /** Shows "Some files are not listed" above the guide. */
   truncated?: boolean
 }
@@ -38,17 +41,34 @@ function partKey(part: ShownPart, index: number) {
   return part.kind === "smaller" ? "smaller" : String(index)
 }
 
+/** What the host says where there is no guide, and what the reader can do about it. */
+export interface GuideOffer {
+  message: string
+  action?: { label: string; busy?: boolean; onPress(): void }
+}
+
 /** Says there is no guide yet; Overview and Guide both show it. */
-function GuideEmpty({ truncated = false }: { truncated?: boolean }) {
+function GuideEmpty({ truncated = false, offer }: { truncated?: boolean; offer?: GuideOffer }) {
   return (
     <div
       data-slot="change-guide-empty"
       className="flex h-full flex-col items-center justify-center gap-1.5 px-8 pb-20 text-center"
     >
       <p className="m-0 nessa-text-5 font-semibold text-foreground">No guide yet</p>
-      <p className="m-0 max-w-[46ch] nessa-text-3 leading-[1.55] text-muted-foreground">
-        The agent has not written a guide for this change. Diff shows every file.
+      <p className="m-0 max-w-[46ch] nessa-text-3 text-balance leading-[1.55] text-muted-foreground">
+        {offer?.message ?? "The agent has not written a guide for this change. Diff shows every file."}
       </p>
+      {offer?.action && (
+        <Button
+          variant="tinted"
+          size="sm"
+          className="mt-2.5"
+          disabled={offer.action.busy}
+          onClick={offer.action.onPress}
+        >
+          {offer.action.label}
+        </Button>
+      )}
       {truncated && <p className="m-0 nessa-text-2 text-muted-foreground">Some files are not listed.</p>}
     </div>
   )
@@ -291,6 +311,7 @@ function ChangeGuideView({
   layout,
   folds: givenFolds,
   requests: givenRequests,
+  guideOffer,
   truncated = false,
   className,
   ref,
@@ -345,7 +366,7 @@ function ChangeGuideView({
       {...props}
     >
       {shown === null ? (
-        <GuideEmpty truncated={truncated} />
+        <GuideEmpty truncated={truncated} {...(guideOffer && { offer: guideOffer })} />
       ) : (
         <>
           {shown.stale && <GuideStaleNote className="px-1 pt-4" />}

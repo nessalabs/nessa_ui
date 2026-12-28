@@ -29,6 +29,10 @@ const DiffSurface = React.lazy(() =>
 export type DiffFileText =
   | { state: "loading" }
   | { state: "ready"; oldText: string | null; newText: string | null }
+  /** Only the changed lines, as unified-diff hunks. `cut` says why the end is missing. */
+  | { state: "patch"; patch: string; cut?: string }
+  /** There is nothing to draw, and why. */
+  | { state: "absent"; message: string }
   | { state: "binary" }
   | { state: "tooLarge"; limit: number }
   | { state: "error"; message: string; retry?: () => void }
@@ -136,13 +140,13 @@ function DiffFileHeader({
         data-slot="diff-file-path"
         title={oldPath !== null && oldPath !== path ? `${oldPath} → ${path}` : path}
         className={cn(
-          "min-w-0 truncate nessa-text-3",
+          "flex min-w-0 nessa-text-3",
         )}
       >
-        <span className="text-muted-foreground">{path.slice(0, cut)}</span>
+        <span className="min-w-0 shrink-[999] truncate text-muted-foreground">{path.slice(0, cut)}</span>
         <span
           className={cn(
-            "font-medium transition-colors duration-150",
+            "min-w-0 truncate font-medium transition-colors duration-150",
             reviewed ? "text-muted-foreground" : "text-foreground",
           )}
         >
@@ -203,10 +207,13 @@ function DiffFileNote({ children, tone = "muted" }: { children: React.ReactNode;
   )
 }
 
-const surfaceCss =
-  ":host { --diffs-dark-bg: var(--nessa-diff-file-surface, var(--card)); --diffs-light-bg: var(--nessa-diff-file-surface, var(--card)); }"
+const surfaceCss = [
+  ":host { --diffs-dark-bg: var(--nessa-diff-file-surface, var(--card)); --diffs-light-bg: var(--nessa-diff-file-surface, var(--card)); --diffs-bg-separator-override: color-mix(in oklab, var(--nessa-diff-file-surface, var(--card)) 95%, var(--foreground)); }",
+  "[data-separator='line-info-basic'] { height: 28px; }",
+].join("\n")
 
 function lineCountOf(text: DiffFileText) {
+  if (text.state === "patch") return Math.min(text.patch.split("\n").length, 40)
   if (text.state !== "ready") return 6
   const count = (value: string | null) => (value === null || value === "" ? 0 : value.split("\n").length)
   return Math.min(Math.max(count(text.oldText), count(text.newText)), 40)
@@ -233,6 +240,7 @@ function DiffFile({
       diffStyle: layout,
       disableFileHeader: true,
       overflow: "wrap" as const,
+      hunkSeparators: "line-info-basic" as const,
       lineDiffType: "word-alt" as const,
       themeType: mode,
       theme: theme as DiffsThemeNames | ThemesType,
@@ -278,6 +286,7 @@ function DiffFile({
         >
           {text.state === "loading" && skeleton}
           {text.state === "binary" && <DiffFileNote>Binary file, not shown.</DiffFileNote>}
+          {text.state === "absent" && <DiffFileNote>{text.message}</DiffFileNote>}
           {text.state === "tooLarge" && (
             <DiffFileNote>Too large to show here (over {formatLimit(text.limit)}).</DiffFileNote>
           )}
@@ -296,14 +305,15 @@ function DiffFile({
               )}
             </DiffFileNote>
           )}
-          {text.state === "ready" && (
+          {(text.state === "ready" || text.state === "patch") && (
             <LazyHighlighterBoundary
               fallback={<DiffFileNote tone="error">The diff could not be loaded.</DiffFileNote>}
             >
               <React.Suspense fallback={skeleton}>
                 <DiffSurface
-                  from={text.oldText ?? ""}
-                  to={text.newText ?? ""}
+                  {...(text.state === "patch"
+                    ? { from: "", to: "", patch: text.patch }
+                    : { from: text.oldText ?? "", to: text.newText ?? "" })}
                   name={name}
                   options={options}
                   {...(lines !== undefined && {
@@ -313,6 +323,7 @@ function DiffFile({
               </React.Suspense>
             </LazyHighlighterBoundary>
           )}
+          {text.state === "patch" && text.cut !== undefined && <DiffFileNote>{text.cut}</DiffFileNote>}
         </div>
       )}
     </section>

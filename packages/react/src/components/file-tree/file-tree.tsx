@@ -36,6 +36,8 @@ export interface FileTreeProps
   onSelect?(path: string): void
   label: string
   initialExpansion?: "open" | "closed"
+  /** Puts folders that hold only one folder on one row, for trees of deep paths. Read once, at mount. */
+  joinFolders?: boolean
 }
 
 const treeCss = [
@@ -47,7 +49,7 @@ const treeCss = [
   "button[data-type='item'][data-item-selected] [data-item-section='content'] { background: color-mix(in oklab, var(--foreground) 11%, transparent); font-weight: 500; }",
   "button[data-type='item']:focus-visible [data-item-section='content'] { box-shadow: 0 0 0 1.5px color-mix(in oklab, currentColor 45%, transparent); }",
   "[data-item-section='content'] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }",
-  "[data-item-section='content'] :is([data-truncate-group-container], [data-truncate-segment-priority], [data-truncate-container], [data-truncate-grid], [data-truncate-grid] > div, [data-truncate-content='visible']) { display: inline !important; direction: ltr; margin: 0; }",
+  "[data-item-section='content'] :is([data-item-flattened-subitems], [data-truncate-group-container], [data-truncate-segment-priority], [data-truncate-container], [data-truncate-grid], [data-truncate-grid] > div, [data-truncate-content='visible']) { display: inline !important; direction: ltr; margin: 0; }",
   "[data-item-section='content'] :is([data-truncate-content='overflow'], [data-truncate-marker-cell], [data-truncate-fill]) { display: none !important; }",
 ].join("\n")
 
@@ -100,6 +102,7 @@ function FileTree({
   onSelect,
   label,
   initialExpansion = "open",
+  joinFolders = false,
   className,
   style,
   ref,
@@ -114,7 +117,7 @@ function FileTree({
   const { model } = useFileTree({
     paths,
     initialExpansion,
-    flattenEmptyDirectories: false,
+    flattenEmptyDirectories: joinFolders,
     density: "compact",
     gitStatus: toGitStatus(status),
     initialSelectedPaths: selected === null ? [] : [selected],

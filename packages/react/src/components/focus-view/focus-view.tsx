@@ -355,7 +355,7 @@ function FocusView({
                   data-slot="focus-view-main"
                   className={cn(
                     "relative flex min-h-0 min-w-0 flex-col",
-                    hasToolbar ? "pt-2.5" : sidebar ? "pt-3" : "",
+                    hasToolbar ? "pt-3" : sidebar ? "pt-3" : "",
                     !hasToolbar && hasToggle && sidebarState === "hidden" && "pt-11",
                   )}
                 >
@@ -364,7 +364,7 @@ function FocusView({
                     <div
                       data-slot="focus-view-toolbar"
                       className={cn(
-                        "flex min-w-0 shrink-0 items-center gap-2 ps-3 pb-2 transition-[margin-inline-start]",
+                        "flex min-h-10 min-w-0 shrink-0 items-center gap-2 ps-3 pb-2 transition-[margin-inline-start]",
                         motionClassName,
                         actionsPaddingClassName[actionCount],
                         hasToggle && sidebarState === "hidden" && "ms-9",
