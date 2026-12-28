@@ -52,6 +52,7 @@ interface HostProps {
   guideStale?: boolean;
   truncated?: boolean;
   initialMode?: ChangeReviewMode;
+  sidebarShown?: boolean;
   initialReviewed?: readonly string[];
   onNeedTexts?: (paths: readonly string[]) => void;
   onReviewedChange?: (path: string, reviewed: boolean) => void;
@@ -63,6 +64,7 @@ function ChangesHost({
   guideStale = false,
   truncated = false,
   initialMode = "overview",
+  sidebarShown = false,
   initialReviewed = ["crates/nessa-workspace/src/layout.rs"],
   onNeedTexts: onNeed,
   onReviewedChange,
@@ -70,7 +72,7 @@ function ChangesHost({
   const [mode, setMode] = React.useState<ChangeReviewMode>(initialMode);
   const [layout, setLayout] = React.useState<"unified" | "split">("unified");
   const [reviewed, setReviewed] = React.useState<ReadonlySet<string>>(() => new Set(initialReviewed));
-  const [sidebarHidden, setSidebarHidden] = React.useState(true);
+  const [sidebarHidden, setSidebarHidden] = React.useState(!sidebarShown);
   const [open, setOpen] = React.useState(true);
   const { texts, onNeedTexts } = useHostTexts(onNeed);
   const view = React.useRef<ChangesViewHandle>(null);
@@ -387,6 +389,40 @@ export const PullRequest: Story = {
     });
     await expect(within(drawn).getByText("The rest is too long to show here.")).toBeInTheDocument();
     await expect(within(diffSection(changedFiles[1]!.path, view)!).getByText("This file is too large to show here.")).toBeInTheDocument();
+  },
+};
+
+const longFileList: ChangedFile[] = Array.from({ length: 200 }, (_, index) => ({
+  path: `packages/part-${index}/index.ts`,
+  oldPath: null,
+  status: "modified",
+  additions: 2,
+  deletions: 1,
+  binary: false,
+  newBlob: null,
+  oldBlob: null,
+}));
+
+export const LongFileList: Story = {
+  parameters: storyDocumentation(
+    "A change of two hundred files: a mouse wheel over the file list moves the list, inside the dialog's scroll lock, and moves nothing once the list is at its end.",
+  ),
+  render: () => <ChangesHost files={longFileList} guide={null} initialMode="diff" sidebarShown />,
+  play: async () => {
+    const rows = await waitFor(() => {
+      const root = document.querySelector("[data-slot=file-tree] > *")?.shadowRoot;
+      const found = [...(root?.querySelectorAll<HTMLElement>("*") ?? [])].find(
+        (node) => node.scrollHeight > node.clientHeight + 200 && getComputedStyle(node).overflowY !== "hidden",
+      );
+      expect(found).toBeDefined();
+      return found!;
+    });
+    const canceled = (deltaY: number) =>
+      !rows.firstElementChild!.dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true, composed: true }));
+    await expect(canceled(120)).toBe(false);
+    await expect(canceled(-120)).toBe(true);
+    rows.scrollTop = 200;
+    await expect(canceled(-120)).toBe(false);
   },
 };
 

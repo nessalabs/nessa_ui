@@ -5,6 +5,7 @@
 import * as React from "react"
 
 import { DiffFile, type DiffFileText } from "@/components/diff-file"
+import { tableScrollbarClassName } from "@/components/table"
 import type { ChangedFile } from "@/lib/change-types"
 import { useComposedRefs } from "@/lib/compose"
 import { cn } from "@/lib/utils"
@@ -56,7 +57,7 @@ function ChangeDiffView({
     <div
       ref={composed}
       data-slot="change-diff-view"
-      className={cn("h-full min-h-0 overflow-y-auto px-5 pb-6", className)}
+      className={cn("h-full min-h-0 overflow-y-auto px-5 pb-6", tableScrollbarClassName, className)}
       {...props}
     >
       {truncated && (

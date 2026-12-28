@@ -8,6 +8,7 @@ import { Check } from "lucide-react"
 import { Button } from "@/components/button"
 import { DiffCounts, DiffFile, type DiffFileText } from "@/components/diff-file"
 import { FileIcon } from "@/components/file-tree/file-icon"
+import { tableScrollbarClassName } from "@/components/table"
 import type { ChangedFile, ChangeGuide } from "@/lib/change-types"
 import { useComposedRefs } from "@/lib/compose"
 import { cn } from "@/lib/utils"
@@ -362,7 +363,7 @@ function ChangeGuideView({
     <div
       ref={composed}
       data-slot="change-guide-view"
-      className={cn("h-full min-h-0 overflow-y-auto px-5", className)}
+      className={cn("h-full min-h-0 overflow-y-auto px-5", tableScrollbarClassName, className)}
       {...props}
     >
       {shown === null ? (

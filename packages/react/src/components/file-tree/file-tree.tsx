@@ -190,6 +190,40 @@ function FileTree({
     }
   }, [model, label])
 
+  // A dialog's scroll lock cancels every wheel and touch whose scroller it
+  // cannot see, and the rows scroll inside a shadow root it does not look
+  // into. What the rows can take themselves is kept from it.
+  React.useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    let touchedAt = 0
+    const keep = (event: Event, by: number) => {
+      const takes = event.composedPath().some((node) => {
+        if (!(node instanceof Element) || !(node.getRootNode() instanceof ShadowRoot)) return false
+        const room = node.scrollHeight - node.clientHeight
+        return room > 0 && getComputedStyle(node).overflowY !== "hidden" && (by < 0 ? node.scrollTop > 0 : node.scrollTop < room - 1)
+      })
+      if (takes) event.stopPropagation()
+    }
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && event.deltaY !== 0) keep(event, event.deltaY)
+    }
+    const touchStart = (event: TouchEvent) => {
+      touchedAt = event.touches[0]?.clientY ?? 0
+    }
+    const touchMove = (event: TouchEvent) => {
+      if (event.touches.length === 1) keep(event, touchedAt - event.touches[0]!.clientY)
+    }
+    host.addEventListener("wheel", wheel, { passive: true })
+    host.addEventListener("touchstart", touchStart, { passive: true })
+    host.addEventListener("touchmove", touchMove, { passive: true })
+    return () => {
+      host.removeEventListener("wheel", wheel)
+      host.removeEventListener("touchstart", touchStart)
+      host.removeEventListener("touchmove", touchMove)
+    }
+  }, [])
+
   return (
     <div
       data-slot="file-tree"

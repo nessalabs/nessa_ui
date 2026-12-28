@@ -7,6 +7,7 @@ import { ChevronRight } from "lucide-react"
 
 import { DiffCounts } from "@/components/diff-file"
 import { SequenceDiagram } from "@/components/sequence-diagram"
+import { tableScrollbarClassName } from "@/components/table"
 import { FileIcon } from "@/components/file-tree/file-icon"
 import type { ChangedFile, ChangeGuide } from "@/lib/change-types"
 import { cn } from "@/lib/utils"
@@ -88,7 +89,7 @@ function ChangeOverview({
   return (
     <div
       data-slot="change-overview"
-      className={cn("h-full min-h-0 overflow-y-auto px-5", className)}
+      className={cn("h-full min-h-0 overflow-y-auto px-5", tableScrollbarClassName, className)}
       {...props}
     >
       {shown === null && intro !== undefined ? (
@@ -105,7 +106,7 @@ function ChangeOverview({
               return (
                 <li
                   key={file.path}
-                  className="[contain-intrinsic-size:auto_36px] [content-visibility:auto] [&+&]:shadow-[0_-1px_0_color-mix(in_oklab,var(--foreground)_6%,transparent)]"
+                  className="[&+&]:shadow-[0_-1px_0_color-mix(in_oklab,var(--foreground)_6%,transparent)]"
                 >
                   <button
                     type="button"

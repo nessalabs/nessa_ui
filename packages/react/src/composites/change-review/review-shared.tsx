@@ -111,8 +111,9 @@ function useOwnTextRequests(
 
 /**
  * Asks for the texts of `wanted` files (newline-separated paths) whose
- * sections are near the visible part of the scroller. The observer follows
- * every section that mounts or unmounts in the scroller.
+ * sections are near the visible part of the scroller, and marks those
+ * sections `data-near` so they are drawn before they are reached. The
+ * observer follows every section that mounts or unmounts in the scroller.
  */
 function useNeedTexts(
   scroller: React.RefObject<HTMLElement | null>,
@@ -143,12 +144,13 @@ function useNeedTexts(
       (entries) => {
         for (const entry of entries) {
           const path = (entry.target as HTMLElement).dataset.path
+          entry.target.toggleAttribute("data-near", entry.isIntersecting)
           if (path !== undefined && entry.isIntersecting && entry.target.isConnected) seen.set(entry.target, path)
           else seen.delete(entry.target)
         }
         flush()
       },
-      { root, rootMargin: "600px 0px" },
+      { root, rootMargin: "200% 0px" },
     )
     const sectionsIn = (node: Node) =>
       node instanceof Element

@@ -212,9 +212,9 @@ const surfaceCss = [
   "[data-separator='line-info-basic'] { height: 28px; }",
 ].join("\n")
 
-function lineCountOf(text: DiffFileText) {
+function lineCountOf(text: DiffFileText, changed: number) {
   if (text.state === "patch") return Math.min(text.patch.split("\n").length, 40)
-  if (text.state !== "ready") return 6
+  if (text.state !== "ready") return Math.min(changed + 6, 40)
   const count = (value: string | null) => (value === null || value === "" ? 0 : value.split("\n").length)
   return Math.min(Math.max(count(text.oldText), count(text.newText)), 40)
 }
@@ -248,12 +248,14 @@ function DiffFile({
     }),
     [layout, mode, theme],
   )
+  const changed = layout === "split" ? Math.max(header.additions, header.deletions) : header.additions + header.deletions
+  const shows = text.state === "loading" || text.state === "ready" || text.state === "patch"
   const name = header.path.slice(header.path.lastIndexOf("/") + 1)
   const skeleton = (
     <div
       data-slot="diff-file-skeleton"
       aria-hidden="true"
-      style={{ height: `calc(${lineCountOf(text)} * 1.5em)` }}
+      style={{ height: `calc(${lineCountOf(text, changed)} * 1.5em)` }}
       className="nessa-text-2 mx-3 mb-2 rounded-lg bg-muted/60 motion-safe:animate-pulse"
     />
   )
@@ -276,8 +278,9 @@ function DiffFile({
       {header.open && (
         <div
           data-slot="diff-file-body"
+          style={{ "--nessa-diff-file-lines": shows ? Math.min(changed + 6, 2000) : 2 } as React.CSSProperties}
           className={cn(
-            "nessa-text-2 [content-visibility:auto] [contain-intrinsic-size:auto_480px]",
+            "nessa-text-2 [content-visibility:auto] [contain-intrinsic-size:auto_calc(var(--nessa-diff-file-lines)*1.5em)] [[data-near]>&]:[content-visibility:visible]",
             card ? "pb-1.5" : "pb-2.5",
             "[--diffs-font-size:1em] [--diffs-line-height:1.5em]",
             "[--diffs-gap-block:0px] [--diffs-addition-base:var(--nessa-diff-addition)] [--diffs-deletion-base:var(--nessa-diff-deletion)]",
