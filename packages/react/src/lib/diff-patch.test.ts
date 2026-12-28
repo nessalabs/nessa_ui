@@ -32,3 +32,9 @@ test("the note about a missing last newline is not counted", () => {
 test("a changed line that starts with @@ after its sign stays a line", () => {
   assert.match(wholePatch("a.diff", "@@ -1 +1 @@\n-@@ -9 +9 @@\n+x"), /@@ -1,1 \+1,1 @@\n-@@ -9 \+9 @@\n\+x\n$/)
 })
+
+test("a hunk of very many lines is read", () => {
+  const added = Array.from({ length: 200_000 }, () => "+x").join("\n")
+  const patch = wholePatch("a.txt", `@@ -0,0 +1,200000 @@\n${added}`)
+  assert.match(patch.slice(0, 80), /@@ -0,0 \+1,200000 @@\n/)
+})

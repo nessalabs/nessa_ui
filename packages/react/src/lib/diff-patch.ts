@@ -20,8 +20,8 @@ function wholePatch(name: string, hunks: string): string {
     if (rows.length > 0) {
       out.push(
         `@@ -${head[1]},${before} +${head[3]},${after} @@${head.input.slice(head[0].length)}`,
-        ...rows,
       )
+      for (const row of rows) out.push(row)
     }
     rows = []
   }

@@ -32,8 +32,9 @@ function narrowDiffToLines(
   let unifiedLineCount = 0
   let splitLineCount = 0
   const hunks = kept.map((hunk) => {
-    const collapsedBefore = Math.max(hunk.additionLineIndex - previousEnd, 0)
-    previousEnd = hunk.additionLineIndex + hunk.additionCount
+    const linesBefore = hunk.additionCount === 0 ? hunk.additionStart : hunk.additionStart - 1
+    const collapsedBefore = Math.max(linesBefore - previousEnd, 0)
+    previousEnd = linesBefore + hunk.additionCount
     const next: Hunk = {
       ...hunk,
       collapsedBefore,
