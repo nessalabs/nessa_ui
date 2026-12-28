@@ -97,6 +97,11 @@ export const ShareDialog: Story = {
       await expect(dialog).toHaveFocus()
     })
 
+    const actions = dialog.querySelectorAll('[data-slot="dialog-footer"] > button')
+    await expect(actions.length).toBeGreaterThan(0)
+    for (const action of actions)
+      await expect((action as HTMLElement).offsetHeight).toBe(32)
+
     // Tab never leaves the panel, forwards or backwards, however far it goes.
     for (let step = 0; step < 6; step += 1) {
       await userEvent.tab()
