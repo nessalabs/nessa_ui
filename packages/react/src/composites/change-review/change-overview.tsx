@@ -7,6 +7,8 @@ import { ChevronRight } from "lucide-react"
 
 import { DiffCounts } from "@/components/diff-file"
 import { SequenceDiagram } from "@/components/sequence-diagram"
+import { tableScrollbarClassName } from "@/components/table"
+import { FileIcon } from "@/components/file-tree/file-icon"
 import type { ChangedFile, ChangeGuide } from "@/lib/change-types"
 import { cn } from "@/lib/utils"
 import { GuideEmpty, GuideStaleNote } from "./change-guide-view"
@@ -25,6 +27,11 @@ export interface ChangeTotals {
   deletions: number
 }
 
+export interface ChangeIntro {
+  title: string
+  body: React.ReactNode
+}
+
 export interface ChangeOverviewProps extends Omit<React.ComponentProps<"div">, "children"> {
   repository: ChangeRepository
   totals: ChangeTotals
@@ -32,6 +39,10 @@ export interface ChangeOverviewProps extends Omit<React.ComponentProps<"div">, "
   guide: ChangeGuide | null
   guideStale: boolean
   truncated?: boolean
+  /** The change in its author's words, shown with every file while there is no guide. */
+  intro?: ChangeIntro
+  /** Opens a file of the list shown with `intro`. */
+  onOpenFile?(path: string): void
   /** Opens a Guide part: its index among the parts shown, or `"smaller"`. */
   onOpenPart?(part: number | "smaller"): void
 }
@@ -44,6 +55,8 @@ function ChangeOverview({
   guide,
   guideStale,
   truncated = false,
+  intro,
+  onOpenFile,
   onOpenPart,
   className,
   ...props
@@ -52,13 +65,70 @@ function ChangeOverview({
   const coreCount = shown?.parts.filter((part) => part.kind === "core").length ?? 0
   const flow = shown?.overview.flow
   const sides = flow?.before !== undefined && flow.after !== undefined ? { before: flow.before, after: flow.after } : null
+  const meta = (
+    <p
+      data-slot="change-overview-meta"
+      className="m-0 mt-2 flex flex-wrap items-center gap-1.5 nessa-text-2 text-muted-foreground"
+    >
+      <span>{repository.name}</span>
+      {(repository.branch !== null || repository.baseRef !== null) && <span aria-hidden="true">·</span>}
+      {repository.baseRef !== null && <span>{repository.baseRef}</span>}
+      {repository.baseRef !== null && repository.branch !== null && (
+        <span>
+          <span aria-hidden="true">←</span>
+          <span className="sr-only">from</span>
+        </span>
+      )}
+      {repository.branch !== null && <span className="font-mono text-[0.92em]">{repository.branch}</span>}
+      <span aria-hidden="true">·</span>
+      <span>{plural(totals.files, "file")}</span>
+      <DiffCounts additions={totals.additions} deletions={totals.deletions} className="gap-1" />
+      {truncated && <span>· Some files are not listed</span>}
+    </p>
+  )
   return (
     <div
       data-slot="change-overview"
-      className={cn("h-full min-h-0 overflow-y-auto px-5", className)}
+      className={cn("relative h-full min-h-0 overflow-y-auto px-5", tableScrollbarClassName, className)}
       {...props}
     >
-      {shown === null ? (
+      {shown === null && intro !== undefined ? (
+        <article data-slot="change-overview-intro" className="mx-auto max-w-[760px] px-2 pt-7 pb-18">
+          <h2 className="m-0 nessa-text-7 font-semibold text-balance text-foreground">{intro.title}</h2>
+          {meta}
+          <div className="mt-5.5">{intro.body}</div>
+          <h3 className="m-0 mt-9 mb-3 nessa-text-2 font-medium tracking-[0.02em] text-muted-foreground">
+            Changed files
+          </h3>
+          <ul className="m-0 list-none overflow-hidden rounded-xl p-0 inset-ring inset-ring-foreground/7">
+            {files.map((file) => {
+              const cut = file.path.lastIndexOf("/") + 1
+              return (
+                <li
+                  key={file.path}
+                  className="[&+&]:shadow-[0_-1px_0_color-mix(in_oklab,var(--foreground)_6%,transparent)]"
+                >
+                  <button
+                    type="button"
+                    data-slot="change-overview-file"
+                    title={file.path}
+                    disabled={onOpenFile === undefined}
+                    onClick={() => onOpenFile?.(file.path)}
+                    className="flex h-9 w-full items-center gap-2.5 px-3.5 text-left nessa-text-3 text-foreground outline-none transition-colors duration-150 enabled:hover:bg-foreground/4 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <FileIcon path={file.path} className="size-3" />
+                    <span className="flex min-w-0 flex-1">
+                      <span className="min-w-0 shrink-[999] truncate text-muted-foreground">{file.path.slice(0, cut)}</span>
+                      <span className="min-w-0 truncate font-medium">{file.path.slice(cut)}</span>
+                    </span>
+                    <DiffCounts additions={file.additions} deletions={file.deletions} />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </article>
+      ) : shown === null ? (
         <GuideEmpty truncated={truncated} />
       ) : (
         <article className="mx-auto max-w-[760px] px-2 pt-7 pb-18">
@@ -66,25 +136,7 @@ function ChangeOverview({
           <h2 className="m-0 nessa-text-8 font-semibold text-foreground">
             {shown.overview.title}
           </h2>
-          <p
-            data-slot="change-overview-meta"
-            className="m-0 mt-2 flex flex-wrap items-center gap-1.5 nessa-text-2 text-muted-foreground"
-          >
-            <span>{repository.name}</span>
-            {(repository.branch !== null || repository.baseRef !== null) && <span aria-hidden="true">·</span>}
-            {repository.baseRef !== null && <span>{repository.baseRef}</span>}
-            {repository.baseRef !== null && repository.branch !== null && (
-              <span>
-                <span aria-hidden="true">←</span>
-                <span className="sr-only">from</span>
-              </span>
-            )}
-            {repository.branch !== null && <span className="font-mono text-[0.92em]">{repository.branch}</span>}
-            <span aria-hidden="true">·</span>
-            <span>{plural(totals.files, "file")}</span>
-            <DiffCounts additions={totals.additions} deletions={totals.deletions} className="gap-1" />
-            {truncated && <span>· Some files are not listed</span>}
-          </p>
+          {meta}
           <Paragraphs
             text={shown.overview.summary}
             className="m-0 mt-5.5 nessa-text-4 leading-[1.65] text-pretty text-foreground/88"

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { parseDiffFromFile } from "@pierre/diffs"
+import { parseDiffFromFile, processFile } from "@pierre/diffs"
 
 import { narrowDiffToLines } from "./diff-lines"
+import { wholePatch } from "./diff-patch"
 
 const before = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`)
 const after = [...before]
@@ -76,4 +77,15 @@ test("a range that touches no hunk keeps the whole diff", () => {
 test("a deleted file's range reads the old side", () => {
   const gone = parseDiffFromFile({ name: "x.ts", contents: `${before.join("\n")}\n` }, { name: "x.ts", contents: "" })
   assert.equal(narrowDiffToLines(gone, { start: 3, end: 4 }, "old"), gone)
+})
+
+test("a diff read from hunks alone folds by line number, not by the lines it holds", () => {
+  const partial = processFile(
+    wholePatch("x.ts", "@@ -5 +5 @@\n-a\n+b\n@@ -100 +100 @@\n-c\n+d\n@@ -200,1 +199,0 @@\n-e"),
+  )!
+  const middle = narrowDiffToLines(partial, { start: 100, end: 100 }, "new")
+  assert.equal(middle.hunks[0]!.collapsedBefore, 99)
+  const removed = narrowDiffToLines(partial, { start: 200, end: 200 }, "old")
+  assert.equal(removed.hunks[0]!.collapsedBefore, 199)
+  assertRowsAddUp(middle)
 })

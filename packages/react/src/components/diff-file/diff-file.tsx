@@ -10,25 +10,18 @@ import type { ChangedStatus } from "@/lib/change-types"
 import { cn } from "@/lib/utils"
 import { Checkbox } from "../checkbox"
 import { DiffCounts } from "./diff-counts"
-import {
-  LazyHighlighterBoundary,
-  loadHighlighter,
-  rethrowAsUnarrived,
-  useCodeBlockConfig,
-} from "../code-block"
+import { LazyHighlighterBoundary, useCodeBlockConfig } from "../code-block"
 import { FileIcon } from "../file-tree/file-icon"
-import { defaultDiffTheme } from "../tool-call"
-
-const DiffSurface = React.lazy(() =>
-  Promise.all([import("../tool-call-diff-surface"), loadHighlighter()])
-    .then(([module]) => ({ default: module.ToolCallDiffSurface }))
-    .catch(rethrowAsUnarrived),
-)
+import { defaultDiffTheme, ToolCallDiffSurface } from "../tool-call"
 
 /** What the host knows about a file's two texts. */
 export type DiffFileText =
   | { state: "loading" }
   | { state: "ready"; oldText: string | null; newText: string | null }
+  /** Only the changed lines, as unified-diff hunks. `cut` says why the end is missing. */
+  | { state: "patch"; patch: string; cut?: string }
+  /** There is nothing to draw, and why. */
+  | { state: "absent"; message: string }
   | { state: "binary" }
   | { state: "tooLarge"; limit: number }
   | { state: "error"; message: string; retry?: () => void }
@@ -56,6 +49,12 @@ export interface DiffFileProps
   layout: "unified" | "split"
   /** Shows only the hunks touching these 1-based lines (old side for a deleted file). */
   lines?: { start: number; end: number }
+  /**
+   * The file is far from the screen: draw no lines and hold this height for
+   * the whole file, in CSS pixels. A file whose hidden lines the reader has
+   * opened stays drawn, since those would close again.
+   */
+  restingHeight?: number
 }
 
 const statusWord: Readonly<Record<ChangedStatus, string | null>> = {
@@ -136,13 +135,13 @@ function DiffFileHeader({
         data-slot="diff-file-path"
         title={oldPath !== null && oldPath !== path ? `${oldPath} → ${path}` : path}
         className={cn(
-          "min-w-0 truncate nessa-text-3",
+          "flex min-w-0 nessa-text-3",
         )}
       >
-        <span className="text-muted-foreground">{path.slice(0, cut)}</span>
+        <span className="min-w-0 shrink-[999] truncate text-muted-foreground">{path.slice(0, cut)}</span>
         <span
           className={cn(
-            "font-medium transition-colors duration-150",
+            "min-w-0 truncate font-medium transition-colors duration-150",
             reviewed ? "text-muted-foreground" : "text-foreground",
           )}
         >
@@ -203,11 +202,14 @@ function DiffFileNote({ children, tone = "muted" }: { children: React.ReactNode;
   )
 }
 
-const surfaceCss =
-  ":host { --diffs-dark-bg: var(--nessa-diff-file-surface, var(--card)); --diffs-light-bg: var(--nessa-diff-file-surface, var(--card)); }"
+const surfaceCss = [
+  ":host { --diffs-dark-bg: var(--nessa-diff-file-surface, var(--card)); --diffs-light-bg: var(--nessa-diff-file-surface, var(--card)); --diffs-bg-separator-override: color-mix(in oklab, var(--nessa-diff-file-surface, var(--card)) 95%, var(--foreground)); }",
+  "[data-separator='line-info-basic'] { height: 28px; }",
+].join("\n")
 
-function lineCountOf(text: DiffFileText) {
-  if (text.state !== "ready") return 6
+function lineCountOf(text: DiffFileText, changed: number) {
+  if (text.state === "patch") return Math.min(text.patch.split("\n").length, 40)
+  if (text.state !== "ready") return Math.min(changed + 6, 40)
   const count = (value: string | null) => (value === null || value === "" ? 0 : value.split("\n").length)
   return Math.min(Math.max(count(text.oldText), count(text.newText)), 40)
 }
@@ -221,6 +223,7 @@ function DiffFile({
   text,
   layout,
   lines,
+  restingHeight,
   variant = "flush",
   className,
   ...header
@@ -233,6 +236,7 @@ function DiffFile({
       diffStyle: layout,
       disableFileHeader: true,
       overflow: "wrap" as const,
+      hunkSeparators: "line-info-basic" as const,
       lineDiffType: "word-alt" as const,
       themeType: mode,
       theme: theme as DiffsThemeNames | ThemesType,
@@ -240,22 +244,32 @@ function DiffFile({
     }),
     [layout, mode, theme],
   )
+  const changed = layout === "split" ? Math.max(header.additions, header.deletions) : header.additions + header.deletions
+  const shows = text.state === "loading" || text.state === "ready" || text.state === "patch"
   const name = header.path.slice(header.path.lastIndexOf("/") + 1)
   const skeleton = (
     <div
       data-slot="diff-file-skeleton"
       aria-hidden="true"
-      style={{ height: `calc(${lineCountOf(text)} * 1.25rem)` }}
-      className="mx-3 mb-2 rounded-lg bg-muted/60 motion-safe:animate-pulse"
+      style={{ height: `calc(${lineCountOf(text, changed)} * 1.5em)` }}
+      className="nessa-text-2 mx-3 mb-2 rounded-lg bg-muted/60 motion-safe:animate-pulse"
     />
   )
   const card = variant === "card"
+  const [expanded, setExpanded] = React.useState(false)
+  const rests = restingHeight !== undefined && header.open && shows && !expanded
   return (
     <section
       data-slot="diff-file"
       data-path={header.path}
       data-open={header.open}
       data-variant={variant}
+      data-resting={rests || undefined}
+      style={rests ? { height: restingHeight } : undefined}
+      onClickCapture={(event) => {
+        const pressed = event.nativeEvent.composedPath()
+        if (pressed.some((node) => node instanceof HTMLElement && node.matches("[data-expand-button], [data-unmodified-lines]"))) setExpanded(true)
+      }}
       className={cn(
         "flex-none",
         card
@@ -265,12 +279,14 @@ function DiffFile({
       )}
     >
       <DiffFileHeader variant={variant} {...header} />
-      {header.open && (
+      {header.open && !rests && (
         <div
           data-slot="diff-file-body"
+          style={{ "--nessa-diff-file-lines": shows ? Math.min(changed + 6, 2000) : 2 } as React.CSSProperties}
           className={cn(
-            "nessa-text-2 [content-visibility:auto] [contain-intrinsic-size:auto_480px]",
+            "nessa-text-2 [content-visibility:auto] [contain-intrinsic-size:auto_calc(var(--nessa-diff-file-lines)*1.5em)] [[data-near]>&]:[content-visibility:visible]",
             card ? "pb-1.5" : "pb-2.5",
+            "[--diffs-font-size:1em] [--diffs-line-height:1.5em]",
             "[--diffs-gap-block:0px] [--diffs-addition-base:var(--nessa-diff-addition)] [--diffs-deletion-base:var(--nessa-diff-deletion)]",
             "[--diffs-bg-addition-override:color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_55%,var(--nessa-diff-addition))] [--diffs-bg-deletion-override:color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_55%,var(--nessa-diff-deletion))]",
             "[--diffs-bg-addition-number-override:color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_60%,var(--nessa-diff-addition))] [--diffs-bg-deletion-number-override:color-mix(in_lab,var(--nessa-diff-file-surface,var(--card))_60%,var(--nessa-diff-deletion))]",
@@ -278,6 +294,7 @@ function DiffFile({
         >
           {text.state === "loading" && skeleton}
           {text.state === "binary" && <DiffFileNote>Binary file, not shown.</DiffFileNote>}
+          {text.state === "absent" && <DiffFileNote>{text.message}</DiffFileNote>}
           {text.state === "tooLarge" && (
             <DiffFileNote>Too large to show here (over {formatLimit(text.limit)}).</DiffFileNote>
           )}
@@ -296,14 +313,15 @@ function DiffFile({
               )}
             </DiffFileNote>
           )}
-          {text.state === "ready" && (
+          {(text.state === "ready" || text.state === "patch") && (
             <LazyHighlighterBoundary
               fallback={<DiffFileNote tone="error">The diff could not be loaded.</DiffFileNote>}
             >
               <React.Suspense fallback={skeleton}>
-                <DiffSurface
-                  from={text.oldText ?? ""}
-                  to={text.newText ?? ""}
+                <ToolCallDiffSurface
+                  {...(text.state === "patch"
+                    ? { from: "", to: "", patch: text.patch }
+                    : { from: text.oldText ?? "", to: text.newText ?? "" })}
                   name={name}
                   options={options}
                   {...(lines !== undefined && {
@@ -313,6 +331,7 @@ function DiffFile({
               </React.Suspense>
             </LazyHighlighterBoundary>
           )}
+          {text.state === "patch" && text.cut !== undefined && <DiffFileNote>{text.cut}</DiffFileNote>}
         </div>
       )}
     </section>

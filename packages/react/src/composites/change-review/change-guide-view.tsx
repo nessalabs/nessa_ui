@@ -5,8 +5,10 @@
 import * as React from "react"
 import { Check } from "lucide-react"
 
+import { Button } from "@/components/button"
 import { DiffCounts, DiffFile, type DiffFileText } from "@/components/diff-file"
 import { FileIcon } from "@/components/file-tree/file-icon"
+import { tableScrollbarClassName } from "@/components/table"
 import type { ChangedFile, ChangeGuide } from "@/lib/change-types"
 import { useComposedRefs } from "@/lib/compose"
 import { cn } from "@/lib/utils"
@@ -26,6 +28,8 @@ export interface ChangeGuideViewProps extends Omit<React.ComponentProps<"div">, 
   folds?: ChangeFolds
   /** Text requests shared with other modes, so a file is asked for once; the view keeps its own when absent. */
   requests?: TextRequests
+  /** Replaces what is said while there is no guide, or while it is out of date. */
+  guideOffer?: GuideOffer
   /** Shows "Some files are not listed" above the guide. */
   truncated?: boolean
 }
@@ -38,28 +42,48 @@ function partKey(part: ShownPart, index: number) {
   return part.kind === "smaller" ? "smaller" : String(index)
 }
 
+/** What the host says where there is no guide or an out of date one, and what the reader can do about it. */
+export interface GuideOffer {
+  message: string
+  action?: { label: string; busy?: boolean; onPress(): void }
+}
+
+function OfferButton({ action, className }: { action: NonNullable<GuideOffer["action"]>; className?: string }) {
+  return (
+    <Button variant="tinted" size="sm" className={className} disabled={action.busy} onClick={action.onPress}>
+      {action.label}
+    </Button>
+  )
+}
+
 /** Says there is no guide yet; Overview and Guide both show it. */
-function GuideEmpty({ truncated = false }: { truncated?: boolean }) {
+function GuideEmpty({ truncated = false, offer }: { truncated?: boolean; offer?: GuideOffer }) {
   return (
     <div
       data-slot="change-guide-empty"
       className="flex h-full flex-col items-center justify-center gap-1.5 px-8 pb-20 text-center"
     >
       <p className="m-0 nessa-text-5 font-semibold text-foreground">No guide yet</p>
-      <p className="m-0 max-w-[46ch] nessa-text-3 leading-[1.55] text-muted-foreground">
-        The agent has not written a guide for this change. Diff shows every file.
+      <p className="m-0 max-w-[46ch] nessa-text-3 text-balance leading-[1.55] text-muted-foreground">
+        {offer?.message ?? "The agent has not written a guide for this change. Diff shows every file."}
       </p>
+      {offer?.action && (
+        <OfferButton action={offer.action} className="mt-2.5" />
+      )}
       {truncated && <p className="m-0 nessa-text-2 text-muted-foreground">Some files are not listed.</p>}
     </div>
   )
 }
 
 /** One quiet line over a guide written for an earlier version of the change. */
-function GuideStaleNote({ className }: { className?: string }) {
+function GuideStaleNote({ className, offer }: { className?: string; offer?: GuideOffer }) {
   return (
-    <p data-slot="change-guide-stale" className={cn("m-0 nessa-text-2 text-muted-foreground", className)}>
-      Written for an earlier version of this change.
-    </p>
+    <div data-slot="change-guide-stale" className={cn("flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1", className)}>
+      <p className="m-0 nessa-text-2 text-muted-foreground">
+        {offer?.message ?? "Written for an earlier version of this change."}
+      </p>
+      {offer?.action && <OfferButton action={offer.action} />}
+    </div>
   )
 }
 
@@ -291,6 +315,7 @@ function ChangeGuideView({
   layout,
   folds: givenFolds,
   requests: givenRequests,
+  guideOffer,
   truncated = false,
   className,
   ref,
@@ -341,14 +366,14 @@ function ChangeGuideView({
     <div
       ref={composed}
       data-slot="change-guide-view"
-      className={cn("h-full min-h-0 overflow-y-auto px-5", className)}
+      className={cn("relative h-full min-h-0 overflow-y-auto px-5", tableScrollbarClassName, className)}
       {...props}
     >
       {shown === null ? (
-        <GuideEmpty truncated={truncated} />
+        <GuideEmpty truncated={truncated} {...(guideOffer && { offer: guideOffer })} />
       ) : (
         <>
-          {shown.stale && <GuideStaleNote className="px-1 pt-4" />}
+          {shown.stale && <GuideStaleNote className="px-1 pt-4" {...(guideOffer && { offer: guideOffer })} />}
           {truncated && <p className="m-0 px-1 pt-4 nessa-text-2 text-muted-foreground">Some files are not listed.</p>}
           {shown.parts.map((part, index) => (
             <GuidePartSection

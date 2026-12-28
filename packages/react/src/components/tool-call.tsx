@@ -579,6 +579,7 @@ export {
   ToolCall,
   ToolCallContent,
   ToolCallDiff,
+  ToolCallDiffSurface,
   ToolCallFile,
   ToolCallTabs,
   ToolCallTrigger,

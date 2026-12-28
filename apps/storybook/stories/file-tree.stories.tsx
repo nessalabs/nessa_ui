@@ -51,7 +51,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A file tree drawn by @pierre/trees in the kit's tokens. Folders stay nested (no flattening), the selected file wears a pill around its name rather than a row fill, and a status per path marks changes. The host owns `selected`: a click reports the file through `onSelect`, and the tree always settles back on what the host says. `fileIconFor(path)` and `FileIcon` draw the same icon outside the tree, for tabs and file headers.",
+          "A file tree drawn by @pierre/trees in the kit's tokens. Folders stay nested unless `joinFolders` puts a chain of single folders on one row, the selected file wears a pill around its name rather than a row fill, and a status per path marks changes. The host owns `selected`: a click reports the file through `onSelect`, and the tree always settles back on what the host says. `fileIconFor(path)` and `FileIcon` draw the same icon outside the tree, for tabs and file headers.",
       },
     },
   },
@@ -152,6 +152,31 @@ export const Changes: Story = {
     await waitFor(() => expect(row(canvasElement, "src/desktop/workspace/model/pane-layout.ts")).not.toBeNull());
     await expect(row(canvasElement, "src/")).not.toBeNull();
     await expect(row(canvasElement, "src/desktop/")).not.toBeNull();
+  },
+};
+
+export const JoinedFolders: Story = {
+  parameters: {
+    ...storyDocumentation(
+      "`joinFolders` puts folders that hold only one folder on one row, so deep paths leave room for names. A row too long is cut at its end.",
+    ),
+    sidebarWidth: "21rem",
+  },
+  args: {
+    paths: [...changes.map((change) => change.path), "packages/a-package-with-a-long-name/src/features/background/adapters/registry.ts"],
+    status: changes,
+    label: "Changed files",
+    joinFolders: true,
+    selected: "src/desktop/workspace/ui/panes/pane.css",
+  },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(row(canvasElement, "src/desktop/workspace/ui/panes/pane.css")).not.toBeNull());
+    await expect(row(canvasElement, "src/")).toBeNull();
+    await expect(row(canvasElement, "src/desktop/workspace/")).toHaveAccessibleName("src / desktop / workspace");
+    const long = row(canvasElement, "packages/a-package-with-a-long-name/src/features/background/adapters/")!;
+    const content = long.querySelector<HTMLElement>("[data-item-section=content]")!;
+    await expect(content.scrollWidth).toBeGreaterThan(content.clientWidth);
+    await expect(getComputedStyle(content.querySelector("[data-item-flattened-subitems]")!).display).toBe("inline");
   },
 };
 
