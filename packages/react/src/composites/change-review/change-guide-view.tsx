@@ -44,16 +44,20 @@ function partKey(part: ShownPart, index: number) {
 
 /** What the host says where there is no guide or an out of date one, and what the reader can do about it. */
 export interface GuideOffer {
+  /** Stands over the message where no guide is shown; "No guide yet" unless given. */
+  title?: string
   message: string
-  action?: { label: string; busy?: boolean; onPress(): void }
+  /** The first is the one offered; the others stand quietly beside it. */
+  actions?: readonly { label: string; onPress(): void }[]
 }
 
-function OfferButton({ action, className }: { action: NonNullable<GuideOffer["action"]>; className?: string }) {
-  return (
-    <Button variant="tinted" size="sm" className={className} disabled={action.busy} onClick={action.onPress}>
+// Keyed by place: a pressed button that turns into another keeps the focus.
+function OfferButtons({ actions }: { actions: NonNullable<GuideOffer["actions"]> }) {
+  return actions.map((action, index) => (
+    <Button key={index} variant={index === 0 ? "tinted" : "ghost"} size="sm" onClick={action.onPress}>
       {action.label}
     </Button>
-  )
+  ))
 }
 
 /** Says there is no guide yet; Overview and Guide both show it. */
@@ -63,12 +67,14 @@ function GuideEmpty({ truncated = false, offer }: { truncated?: boolean; offer?:
       data-slot="change-guide-empty"
       className="flex h-full flex-col items-center justify-center gap-1.5 px-8 pb-20 text-center"
     >
-      <p className="m-0 nessa-text-5 font-semibold text-foreground">No guide yet</p>
-      <p className="m-0 max-w-[46ch] nessa-text-3 text-balance leading-[1.55] text-muted-foreground">
+      <p className="m-0 nessa-text-5 font-semibold text-foreground">{offer?.title ?? "No guide yet"}</p>
+      <p role="status" className="m-0 max-w-[46ch] nessa-text-3 text-balance leading-[1.55] text-muted-foreground">
         {offer?.message ?? "The agent has not written a guide for this change. Diff shows every file."}
       </p>
-      {offer?.action && (
-        <OfferButton action={offer.action} className="mt-2.5" />
+      {offer?.actions && (
+        <div className="mt-2.5 flex flex-wrap justify-center gap-2">
+          <OfferButtons actions={offer.actions} />
+        </div>
       )}
       {truncated && <p className="m-0 nessa-text-2 text-muted-foreground">Some files are not listed.</p>}
     </div>
@@ -79,10 +85,10 @@ function GuideEmpty({ truncated = false, offer }: { truncated?: boolean; offer?:
 function GuideStaleNote({ className, offer }: { className?: string; offer?: GuideOffer }) {
   return (
     <div data-slot="change-guide-stale" className={cn("flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1", className)}>
-      <p className="m-0 nessa-text-2 text-muted-foreground">
+      <p role="status" className="m-0 nessa-text-2 text-muted-foreground">
         {offer?.message ?? "Written for an earlier version of this change."}
       </p>
-      {offer?.action && <OfferButton action={offer.action} />}
+      {offer?.actions && <OfferButtons actions={offer.actions} />}
     </div>
   )
 }

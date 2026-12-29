@@ -230,6 +230,7 @@ function ChangesView({
           guideStale={guideStale}
           truncated={truncated}
           {...(intro && { intro })}
+          {...(guideOffer && { guideOffer })}
           onOpenFile={reveal}
           onOpenPart={(part) => {
             setPending({ kind: "part", key: String(part), from: mode })

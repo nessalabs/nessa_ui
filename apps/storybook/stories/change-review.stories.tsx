@@ -345,7 +345,7 @@ function PullHost({ onCreate }: { onCreate: () => void }) {
       files={changedFiles}
       guide={null}
       guideStale={false}
-      guideOffer={{ message: "Nobody has written a guide yet.", action: { label: "Create guide", onPress: onCreate } }}
+      guideOffer={{ message: "Nobody has written a guide yet.", actions: [{ label: "Create guide", onPress: onCreate }] }}
       intro={{ title: "Split panes", body: <p className="m-0">What its author wrote.</p> }}
       truncated={false}
       texts={pullTexts}
@@ -557,7 +557,7 @@ export const StaleGuideOffer: Story = {
   render: () => (
     <ChangesHost
       guideStale
-      guideOffer={{ message: "New commits came in after this guide.", action: { label: "Update guide", onPress: onUpdateGuide } }}
+      guideOffer={{ message: "New commits came in after this guide.", actions: [{ label: "Update guide", onPress: onUpdateGuide }] }}
       initialMode="guide"
     />
   ),
@@ -567,6 +567,61 @@ export const StaleGuideOffer: Story = {
     await waitFor(() => expect(body.getByText("New commits came in after this guide.")).toBeVisible());
     await userEvent.click(body.getByRole("button", { name: "Update guide" }));
     await expect(onUpdateGuide).toHaveBeenCalledTimes(1);
+  },
+};
+
+function WritingHost({ onOpenChat }: { onOpenChat: () => void }) {
+  const [writing, setWriting] = React.useState(false);
+  return (
+    <ChangesHost
+      guideStale
+      guideOffer={
+        writing
+          ? { message: "An agent is updating the guide.", actions: [{ label: "Open chat", onPress: onOpenChat }] }
+          : {
+              message: "The agent stopped.",
+              actions: [
+                { label: "Update guide", onPress: () => setWriting(true) },
+                { label: "Open chat", onPress: onOpenChat },
+              ],
+            }
+      }
+    />
+  );
+}
+
+export const GuideBeingWritten: Story = {
+  parameters: storyDocumentation(
+    "Overview and Guide make the same offer. What a press starts is announced, and the button that takes its place keeps the focus.",
+  ),
+  render: () => <WritingHost onOpenChat={onUpdateGuide} />,
+  play: async () => {
+    onUpdateGuide.mockClear();
+    const body = within(document.body);
+    const update = await body.findByRole("button", { name: "Update guide" });
+    update.focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(body.getByRole("status")).toHaveTextContent("An agent is updating the guide."));
+    await expect(body.getAllByRole("button", { name: "Open chat" })).toHaveLength(1);
+    await expect(body.getByRole("button", { name: "Open chat" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(onUpdateGuide).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const GuideUnread: Story = {
+  parameters: storyDocumentation("The host can say why no guide is shown, in place of \"No guide yet\"."),
+  render: () => (
+    <ChangesHost
+      guide={null}
+      guideOffer={{ title: "The guide could not be read", message: "The computer did not answer.", actions: [{ label: "Try again", onPress: onUpdateGuide }] }}
+      initialMode="guide"
+    />
+  ),
+  play: async () => {
+    const body = within(document.body);
+    await waitFor(() => expect(body.getByText("The guide could not be read")).toBeVisible());
+    await expect(body.queryByText("No guide yet")).toBeNull();
   },
 };
 
