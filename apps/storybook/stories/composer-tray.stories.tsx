@@ -192,7 +192,9 @@ export const Plan: Story = {
       expect(panel).toBeVisible();
     });
     await expect(pill).toHaveAttribute("aria-expanded", "true");
-    await expect(offCentre(panel, pill)).toBeLessThanOrEqual(1);
+    await waitForSettled(canvasElement, () => {
+      expect(offCentre(panel, pill)).toBeLessThanOrEqual(1);
+    });
     await expect(within(panel).getByText("3 of 5")).toBeVisible();
     await expect(
       within(panel).getByText(/Nothing was safe to close/),
@@ -581,6 +583,11 @@ export const ManyItems: Story = {
     picks[disabledAt - 1]!.focus();
     await userEvent.keyboard("{Delete}");
     await expect(picks[disabledAt + 1] ?? picks[disabledAt - 2]).toHaveFocus();
+    // The deleted row is gone before the story ends, so nothing is checked
+    // halfway through its fade.
+    await waitForSettled(canvasElement, () => {
+      expect(picks[disabledAt - 1]!.isConnected).toBe(false);
+    });
   },
 };
 
@@ -806,10 +813,10 @@ export const Remove: Story = {
     );
     await waitForSettled(canvasElement, () => {
       const plan = canvas.getByRole("button", { name: /^Plan/ });
-      expect(plan).toBeVisible();
       expect(
         plan.closest("[data-slot=tray-item]")?.hasAttribute("data-leaving"),
       ).toBe(false);
+      expect(plan).toBeVisible();
     });
   },
 };

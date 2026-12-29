@@ -774,7 +774,7 @@ function TrayPill({
           {mark}
           <span className="truncate">{children}</span>
           {count !== undefined && count !== null && (
-            <span data-slot="tray-pill-count" className="text-muted-foreground/80 tabular-nums">
+            <span data-slot="tray-pill-count" className="text-muted-foreground tabular-nums">
               {count}
             </span>
           )}
@@ -905,7 +905,7 @@ function StackRow({
         </span>
         <span className="min-w-0 truncate">{children}</span>
         {count !== undefined && count !== null && (
-          <span className="ml-auto nessa-text-2 text-muted-foreground/80 tabular-nums">
+          <span className="ml-auto nessa-text-2 text-muted-foreground tabular-nums">
             {count}
           </span>
         )}

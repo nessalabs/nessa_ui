@@ -470,7 +470,13 @@ function ChatTabs({
                       // over the close.
                       "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden rounded-lg border-0 bg-transparent pl-2.5 text-left font-sans nessa-text-2 font-medium whitespace-nowrap text-inherit"
                     : "inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-transparent py-1.5 pl-3 font-sans nessa-text-2 transition-colors [transition-duration:var(--nessa-motion-duration-fast)] [transition-timing-function:var(--nessa-motion-easing-standard)] motion-reduce:transition-none",
-                  tab.closeable && onClose ? "pr-1" : plain ? "pr-2.5" : "pr-3",
+                  tab.closeable && onClose
+                    ? plain && !active
+                      ? "pr-2.5 group-hover/tab:pr-1 group-focus-within/tab:pr-1 [@media(hover:none)]:pr-1"
+                      : "pr-1"
+                    : plain
+                      ? "pr-2.5"
+                      : "pr-3",
                   plain
                     ? undefined
                     : active
@@ -556,12 +562,13 @@ function ChatTabs({
                       ? cn(
                           // 22px in the 30px tab: 4px from its top, bottom
                           // and end, its corner concentric with the tab's.
-                          "mx-1 size-5.5 rounded-[max(0px,calc(var(--radius-lg)-var(--spacing)))] hover:bg-foreground/8 [&_svg]:size-4 [&_svg]:stroke-[1.75]",
+                          "mx-1 size-5.5 rounded-[max(0px,calc(var(--radius-lg)-var(--spacing)))] hover:bg-foreground/8 [&_svg]:size-3 [&_svg]:stroke-[2.75]",
                           // A plain tab's close waits for the tab to be
-                          // selected, hovered or focused; touch shows it.
+                          // selected, hovered or focused, and leaves its
+                          // room to the title until then; touch shows it.
                           active
                             ? undefined
-                            : "opacity-0 group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 [@media(hover:none)]:opacity-100",
+                            : "hidden group-hover/tab:inline-flex group-focus-within/tab:inline-flex [@media(hover:none)]:inline-flex",
                         )
                       : "mr-1.5 size-5 rounded-full [&_svg]:size-3",
                   )}
