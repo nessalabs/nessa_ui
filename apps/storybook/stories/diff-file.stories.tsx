@@ -122,3 +122,27 @@ export const States: Story = {
     await expect(canvasElement.querySelector("[data-slot=diff-file-skeleton]")).not.toBeNull();
   },
 };
+
+export const LongFileWaiting: Story = {
+  parameters: storyDocumentation(
+    "A file still waiting for its text holds the same room on the screen as it did below it, so scrolling to a very long one keeps its place.",
+  ),
+  render: () => (
+    <div data-testid="scroller" style={{ height: 400, overflowY: "auto" }}>
+      <div style={{ height: 6000 }} />
+      <Controlled path="fixtures/recorded-day.jsonl" status="added" additions={26000} deletions={0} text={{ state: "loading" }} />
+      <div style={{ height: 6000 }} />
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const scroller = canvas.getByTestId("scroller");
+    const file = canvasElement.querySelector<HTMLElement>("[data-slot=diff-file]")!;
+    const height = () => Math.round(file.getBoundingClientRect().height);
+    const below = height();
+    file.scrollIntoView({ block: "end" });
+    for (let frame = 0; frame < 4; frame += 1) await new Promise(requestAnimationFrame);
+    await expect(height()).toBe(below);
+    const left = file.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+    await expect(Math.abs(left)).toBeLessThan(2);
+  },
+};

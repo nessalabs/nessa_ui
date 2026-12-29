@@ -207,11 +207,11 @@ const surfaceCss = [
   "[data-separator='line-info-basic'] { height: 28px; }",
 ].join("\n")
 
-function lineCountOf(text: DiffFileText, changed: number) {
-  if (text.state === "patch") return Math.min(text.patch.split("\n").length, 40)
-  if (text.state !== "ready") return Math.min(changed + 6, 40)
-  const count = (value: string | null) => (value === null || value === "" ? 0 : value.split("\n").length)
-  return Math.min(Math.max(count(text.oldText), count(text.newText)), 40)
+/** About how many lines the open file draws; one number holds its place whether it is skipped, waiting or drawn. */
+function expectedLines(text: DiffFileText, changed: number, range?: { start: number; end: number }) {
+  const all = text.state === "patch" ? text.patch.split("\n").length : changed + 6
+  const asked = range === undefined ? all : range.end - range.start + 7
+  return Math.min(all, asked, 2000)
 }
 
 /**
@@ -251,9 +251,10 @@ function DiffFile({
     <div
       data-slot="diff-file-skeleton"
       aria-hidden="true"
-      style={{ height: `calc(${lineCountOf(text, changed)} * 1.5em)` }}
-      className="nessa-text-2 mx-3 mb-2 rounded-lg bg-muted/60 motion-safe:animate-pulse"
-    />
+      className="h-[calc(var(--nessa-diff-file-lines)*1.5em)]"
+    >
+      <div className="mx-3 h-full max-h-[60em] rounded-lg bg-muted/60 motion-safe:animate-pulse" />
+    </div>
   )
   const card = variant === "card"
   const [expanded, setExpanded] = React.useState(false)
@@ -282,7 +283,7 @@ function DiffFile({
       {header.open && !rests && (
         <div
           data-slot="diff-file-body"
-          style={{ "--nessa-diff-file-lines": shows ? Math.min(changed + 6, 2000) : 2 } as React.CSSProperties}
+          style={{ "--nessa-diff-file-lines": shows ? expectedLines(text, changed, lines) : 2 } as React.CSSProperties}
           className={cn(
             "nessa-text-2 [content-visibility:auto] [contain-intrinsic-size:auto_calc(var(--nessa-diff-file-lines)*1.5em)] [[data-near]>&]:[content-visibility:visible]",
             card ? "pb-1.5" : "pb-2.5",
