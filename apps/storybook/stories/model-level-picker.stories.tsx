@@ -270,7 +270,11 @@ export const NothingStarred: Story = {
   parameters: { ...starInRow, ...storyDocumentation(
     "With nothing starred there is no short list: the picker opens on the catalog. Giving the first star keeps the catalog up. A level nobody chose reads as Default.",
   ) },
-  render: () => <Example stars={[]} level={null} aligned />,
+  render: () => (
+    <React.StrictMode>
+      <Example stars={[]} level={null} aligned />
+    </React.StrictMode>
+  ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const body = within(canvasElement.ownerDocument.body)

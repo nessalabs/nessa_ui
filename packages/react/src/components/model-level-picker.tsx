@@ -521,13 +521,17 @@ function ModelLevelPicker({
   }
   const latestRect = React.useRef(anchorRect)
   latestRect.current = anchorRect
-  const anchorRef = React.useRef({ getBoundingClientRect: () => latestRect.current() })
+  const anchor = () => ({ getBoundingClientRect: () => latestRect.current() })
+  const anchorRef = React.useRef(anchor())
   // Where it goes is settled for the whole opening, with the room the catalog
   // needs, so All models never has to squeeze or move to the other side.
   const [placed, setPlaced] = React.useState<{ spare: number; side: "top" | "bottom" }>()
   const aligned = alignTo !== undefined
   React.useLayoutEffect(() => {
     if (!open) return
+    // A new anchor for each opening: the popover takes one only when it changes,
+    // and a trigger that mounted after the last one has taken its place.
+    anchorRef.current = anchor()
     const rect = latestRect.current()
     const view = triggerRef.current?.ownerDocument.defaultView
     const above = rect.top
@@ -571,7 +575,7 @@ function ModelLevelPicker({
         data-selected={selected || undefined}
         onClick={() => choose(row)}
         onKeyDown={(event) => onRowKeyDown(event, row)}
-        className="group/row flex h-8.5 min-w-0 shrink-0 cursor-default select-none items-center gap-2.5 rounded-lg pr-2 pl-2.5 nessa-text-3 text-popover-foreground outline-hidden hover:bg-accent focus-visible:bg-accent aria-disabled:pointer-events-none aria-disabled:opacity-45"
+        className="group/row flex h-8.5 min-w-0 shrink-0 cursor-default select-none items-center gap-2.5 rounded-lg pr-2 pl-2 nessa-text-3 text-popover-foreground outline-hidden hover:bg-accent focus-visible:bg-accent aria-disabled:pointer-events-none aria-disabled:opacity-45"
       >
         <ModelLevelPickerMark group={row.group} />
         <span data-slot="model-level-picker-row-label" className="min-w-0 flex-1 truncate">
@@ -746,7 +750,7 @@ function ModelLevelPicker({
             data-slot="model-level-picker-list"
             className={cn(
               "flex min-h-0 shrink flex-col overflow-y-auto p-1.5 [scrollbar-width:none]",
-              page === "catalog" ? "h-63" : "max-h-80 pb-0",
+              page === "catalog" ? "h-67" : "max-h-80 pb-0",
             )}
           >
             {visible.map(renderRow)}
@@ -770,7 +774,7 @@ function ModelLevelPicker({
                 data-slot="model-level-picker-all"
                 onClick={showCatalog}
                 onKeyDown={moveFrom}
-                className="flex h-8.5 shrink-0 items-center gap-2.5 rounded-lg pr-2 pl-9 text-left nessa-text-3 text-muted-foreground outline-hidden hover:bg-accent focus-visible:bg-accent"
+                className="flex h-8.5 shrink-0 items-center gap-2.5 rounded-lg pr-2 pl-8.5 text-left nessa-text-3 text-muted-foreground outline-hidden hover:bg-accent focus-visible:bg-accent"
               >
                 <span className="min-w-0 flex-1 truncate">All models</span>
                 <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
