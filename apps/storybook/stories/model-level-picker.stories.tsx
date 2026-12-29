@@ -240,7 +240,7 @@ export const Catalog: Story = {
     await userEvent.keyboard("s")
     await expect(names(picker)).toHaveLength(3)
     await expect(small).toHaveFocus()
-    await expect(within(small).getByRole("button", { name: "Star Studio Small 4" })).toBeVisible()
+    await waitFor(() => expect(within(small).getByRole("button", { name: "Star Studio Small 4" })).toBeVisible())
     await userEvent.click(tab("Forge"))
     await userEvent.click(tab("Starred"))
     await expect(names(picker)).toEqual(["Studio Large 5", "Forge 6", "Studio Small 4"])
