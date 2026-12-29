@@ -266,11 +266,13 @@ const ComposerAccessMode = React.forwardRef<
                         option === "full-access" && "text-destructive",
                       )}
                     />
-                    <span className="flex-1">{composerAccessModeLabels[option]}</span>
+                    <span className="flex-1 whitespace-nowrap">
+                      {composerAccessModeLabels[option]}
+                    </span>
                     {unavailable?.[option] ? (
                       <span
                         data-slot="composer-access-mode-reason"
-                        className={menuItemNoteClassName}
+                        className={cn(menuItemNoteClassName, "max-w-none shrink-0")}
                       >
                         {unavailable[option]}
                       </span>
