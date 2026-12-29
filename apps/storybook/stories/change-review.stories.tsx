@@ -641,6 +641,15 @@ function FarHost() {
           <button type="button" onClick={() => view.current?.reveal("far/file-090.ts")}>
             Go far
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              view.current?.reveal("far/file-084.ts");
+              setTimeout(() => view.current?.reveal("far/file-085.ts"), 150);
+            }}
+          >
+            Go far, then near
+          </button>
           <div className="min-h-0 flex-1">{main}</div>
         </div>
       )}
@@ -668,6 +677,24 @@ export const RevealFar: Story = {
     await waitFor(() => expect(Math.abs(offset() - 4)).toBeLessThanOrEqual(1));
     await new Promise((done) => setTimeout(done, 900));
     await expect(Math.abs(offset() - 4)).toBeLessThanOrEqual(1);
+  },
+};
+
+export const RevealAgain: Story = {
+  parameters: storyDocumentation(
+    "A second file asked for while the first is still held at the top wins: the first lets go.",
+  ),
+  render: () => <FarHost />,
+  play: async () => {
+    const list = await waitFor(() => {
+      const found = scroller("change-diff-view");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    await userEvent.click(within(document.body).getByRole("button", { name: "Go far, then near" }));
+    await new Promise((done) => setTimeout(done, 1200));
+    const offset = diffSection("far/file-085.ts", list)!.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    await expect(Math.abs(offset - 4)).toBeLessThanOrEqual(1);
   },
 };
 

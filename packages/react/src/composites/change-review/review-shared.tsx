@@ -58,16 +58,18 @@ function foldKeepingPlace(scroller: HTMLElement | null, path: string, inset: num
 
 const readerMoves = ["wheel", "touchstart", "pointerdown", "keydown"] as const
 const settleMs = 800
+const holds = new WeakMap<HTMLElement, AbortController>()
 
 /**
  * Brings a section to the top of its scroller. A near one glides there. A far
  * one is jumped to: gliding past hundreds of files draws each on the way and
  * ends beside the target, whose place was measured before they were drawn. A
  * jump then holds the target still while the files around it take their real
- * heights, until the reader moves.
+ * heights, until the reader moves or another section is asked for.
  */
 function bringToTop(scroller: HTMLElement, target: HTMLElement, inset: number) {
   const away = () => target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - inset
+  holds.get(scroller)?.abort()
   const distance = away()
   if (Math.abs(distance) < scroller.clientHeight) {
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -75,6 +77,7 @@ function bringToTop(scroller: HTMLElement, target: HTMLElement, inset: number) {
     return
   }
   const left = new AbortController()
+  holds.set(scroller, left)
   for (const kind of readerMoves)
     scroller.ownerDocument.addEventListener(kind, () => left.abort(), { signal: left.signal, capture: true, passive: true })
   const until = performance.now() + settleMs
