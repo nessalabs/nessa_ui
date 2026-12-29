@@ -184,10 +184,7 @@ export const UnavailableModes: Story = {
         <ComposerAccessMode
           value={value}
           onValueChange={setValue}
-          unavailable={{
-            "auto-approval": "Not on this model",
-            "full-access": "Not on this model",
-          }}
+          unavailable={{ "full-access": "Not on this model" }}
         />
       </div>
     )
@@ -207,10 +204,11 @@ export const UnavailableModes: Story = {
     const full = documentBody.getByRole("menuitemradio", { name: /Full access/ })
     await expect(ask).not.toHaveAttribute("aria-disabled")
     await expect(full).toHaveAttribute("aria-disabled", "true")
-    await expect(full).toHaveTextContent("Not on this model")
+    const reason = within(full).getByText("Not on this model")
+    await expect(reason.scrollWidth).toBeLessThanOrEqual(reason.clientWidth)
     await userEvent.keyboard("{End}{Enter}")
     await waitFor(() => expect(documentBody.queryByRole("menu")).toBeNull())
-    await expect(control).toHaveAttribute("data-access-mode", "ask-approval")
+    await expect(control).toHaveAttribute("data-access-mode", "auto-approval")
   },
 }
 
