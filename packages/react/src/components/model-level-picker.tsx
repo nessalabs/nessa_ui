@@ -108,6 +108,13 @@ export interface ModelLevelPickerProps {
    * edge. Without it, it opens from the trigger.
    */
   alignTo?: React.RefObject<HTMLElement | null>
+  /** The side the popover opens toward while it fits there. */
+  side?: "top" | "bottom"
+  /**
+   * The edge of the trigger the popover lines up with. A trigger at the end of
+   * its row wants "end".
+   */
+  align?: "start" | "end"
 }
 
 type Tab = { kind: "starred" } | { kind: "group"; id: string }
@@ -238,6 +245,8 @@ function ModelLevelPicker({
   contentClassName,
   container: containerProp,
   alignTo,
+  side = "top",
+  align = "start",
 }: ModelLevelPickerProps) {
   const container = usePortalContainer(containerProp)
   const layerScope = useNessaLayerScope()
@@ -593,8 +602,8 @@ function ModelLevelPicker({
           data-slot="model-level-picker"
           data-page={page}
           aria-label={contentLabel}
-          side="top"
-          align={spare < pageWidth[page] ? "end" : "start"}
+          side={side}
+          align={spare < pageWidth[page] ? "end" : align}
           sideOffset={8}
           collisionPadding={12}
           onOpenAutoFocus={(event) => {
