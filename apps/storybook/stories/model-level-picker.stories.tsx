@@ -199,6 +199,17 @@ export const ShortList: Story = {
     await expect(names(third)).toEqual(["Pebble", "Studio Large 5", "Forge 6"])
     await expect(within(third).getByText("Not on this model")).toBeVisible()
     await expect(within(third).getByRole("button", { name: "Fast mode" })).toBeDisabled()
+
+    // Home and End reach both ends of the list, and a star given to the model
+    // that leads leaves it leading until the next opening.
+    await userEvent.keyboard("{End}")
+    await expect(within(third).getByRole("button", { name: "All models" })).toHaveFocus()
+    await userEvent.keyboard("{Home}")
+    await expect(within(third).getByRole("option", { name: "Pebble" })).toHaveFocus()
+    await userEvent.keyboard("{End}{Enter}")
+    await userEvent.click(within(third).getByRole("button", { name: "Star Pebble" }))
+    await userEvent.click(within(third).getByRole("button", { name: "Back to starred models" }))
+    await expect(names(third)).toEqual(["Pebble", "Studio Large 5", "Forge 6"])
     await userEvent.keyboard("{Escape}")
     await closed()
   },
@@ -299,6 +310,62 @@ export const NothingStarred: Story = {
     await userEvent.keyboard("{ArrowRight}")
     // It stays open, so the catalog is what the accessibility check looks at.
     await expect(canvas.getByTestId("choice")).toHaveTextContent("studio/studio-large · low")
+  },
+}
+
+function OneLevelExample() {
+  const [level, setLevel] = React.useState<string>()
+  return (
+    <div className="flex h-130 w-[min(40rem,calc(100vw-2rem))] items-end">
+      <output data-testid="level" className="mr-auto nessa-text-3 text-muted-foreground">
+        {level ?? "none"}
+      </output>
+      <ModelLevelPicker
+        groups={[
+          {
+            id: "starred",
+            label: "Starred Labs",
+            icon: <Hexagon />,
+            models: [{ id: "comet", label: "Comet", levels: [{ value: "high", label: "High" }] }],
+          },
+        ]}
+        value={{ providerId: "starred", modelId: "comet" }}
+        levelFor={() => level}
+        onValueChange={(next) => setLevel(next.level)}
+        starred={[]}
+        onStarredChange={() => {}}
+      />
+    </div>
+  )
+}
+
+export const OneLevel: Story = {
+  parameters: { ...starInRow, ...storyDocumentation(
+    "A model with a single thinking level can still be given it while none is chosen; once it is, there is nothing left to slide. A provider whose id is \"starred\" keeps its own tab beside the Starred one.",
+  ) },
+  render: () => <OneLevelExample />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(canvas.getByRole("button", { name: "Change model, currently Comet" }))
+    const picker = await body.findByRole("dialog", { name: "Choose a model" })
+    const up = () =>
+      Array.from(
+        picker.querySelectorAll('[data-slot="model-level-picker-tab"][aria-current="true"]'),
+        (tab) => tab.getAttribute("aria-label"),
+      )
+    await expect(up()).toEqual(["Starred Labs"])
+    await userEvent.click(within(picker).getByRole("button", { name: "Starred" }))
+    await expect(up()).toEqual(["Starred"])
+    await userEvent.click(within(picker).getByRole("button", { name: "Starred Labs" }))
+    await expect(names(picker)).toEqual(["Comet"])
+
+    const slider = within(picker).getByRole("slider", { name: "Thinking" })
+    await expect(slider).not.toHaveAttribute("data-disabled")
+    slider.focus()
+    await userEvent.keyboard("{ArrowRight}")
+    await expect(canvas.getByTestId("level")).toHaveTextContent("high")
+    await expect(slider).toHaveAttribute("data-disabled")
   },
 }
 

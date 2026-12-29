@@ -122,6 +122,9 @@ export interface ModelLevelPickerProps {
 
 type Tab = { kind: "starred" } | { kind: "group"; id: string }
 
+// A provider may itself be called "starred", so its tab says what it is.
+const tabKey = (tab: Tab) => (tab.kind === "starred" ? "starred" : `group:${tab.id}`)
+
 /** Which list is up: the starred models alone, or the whole catalog. */
 type Page = "short" | "catalog"
 
@@ -134,8 +137,8 @@ interface Row {
 const pageWidth = { short: 264, catalog: 332 } as const
 
 // What the catalog takes with its search, list, tabs and slider, and its gap
-// from the trigger and the window's edge.
-const catalogRoom = 440
+// from the trigger and the window's edge. In rem, as its rows and text are.
+const catalogRoomRem = 27.5
 
 const rowKey = (providerId: string, modelId: string) => JSON.stringify([providerId, modelId])
 
@@ -191,9 +194,9 @@ function LevelSlider({
       data-slot="model-level-picker-slider"
       value={[Math.max(at, min)]}
       min={min}
-      max={Math.max(1, levels.length - 1)}
+      max={Math.max(min + 1, levels.length - 1)}
       step={1}
-      disabled={disabled || levels.length < 2}
+      disabled={disabled || levels.length === 0 || (levels.length === 1 && at === 0)}
       onPointerDown={() => setPressedOn(first)}
       onPointerUp={release}
       onPointerCancel={release}
@@ -311,6 +314,7 @@ function ModelLevelPicker({
   // mistaken unstar can be undone where it happened.
   const [starredShown, setStarredShown] = React.useState<readonly string[]>([])
   const [ledBy, setLedBy] = React.useState<string>()
+  const [leadsUnstarred, setLeadsUnstarred] = React.useState(false)
   const shownStarredRows = [
     ...starredShown
       .map((key) => allRows.find((row) => row.key === key))
@@ -319,8 +323,8 @@ function ModelLevelPicker({
   ]
   const leading = allRows.find((row) => row.key === (ledBy ?? inUse?.key))
   const shortRows =
-    leading && !shownStarredRows.includes(leading)
-      ? [leading, ...shownStarredRows]
+    leading && (leadsUnstarred || !shownStarredRows.includes(leading))
+      ? [leading, ...shownStarredRows.filter((row) => row !== leading)]
       : shownStarredRows
   const providerInUse = selectedGroup ?? groups[0]
   const tabInUse: Tab = providerInUse
@@ -346,6 +350,7 @@ function ModelLevelPicker({
       setQuery("")
       setStarredShown(starredRows.map((row) => row.key))
       setLedBy(inUse?.key)
+      setLeadsUnstarred(inUse !== undefined && !starredRows.includes(inUse))
       setOpensShort(hasShortList)
       if (hasShortList) setPage("short")
       else showCatalog()
@@ -397,7 +402,8 @@ function ModelLevelPicker({
   const focusRow = (key: string | undefined, fallback: "first" | "last" = "first") => {
     const rows = rowElements()
     const target =
-      rows.find((row) => row.dataset.key === key) ?? (fallback === "first" ? rows[0] : rows.at(-1))
+      (key === undefined ? undefined : rows.find((row) => row.dataset.key === key)) ??
+      (fallback === "first" ? rows[0] : rows.at(-1))
     target?.focus({ preventScroll: true })
     target?.scrollIntoView?.({ block: "nearest" })
   }
@@ -500,7 +506,7 @@ function ModelLevelPicker({
       icon: <ModelLevelPickerMark group={group} />,
     })),
   ]
-  const tabUp = tabShown.kind === "starred" ? "starred" : tabShown.id
+  const tabUp = tabKey(tabShown)
 
   // One Tab stop in the list: the model in use where it is shown, else the first.
   const tabStop = visible.find((row) => row.key === inUse?.key)?.key ?? visible[0]?.key
@@ -537,7 +543,10 @@ function ModelLevelPicker({
     const above = rect.top
     const below = (view?.innerHeight ?? 0) - rect.bottom
     const [room, other] = side === "top" ? [above, below] : [below, above]
-    const turned = room < catalogRoom && other > room
+    const rem = view
+      ? Number.parseFloat(view.getComputedStyle(view.document.documentElement).fontSize)
+      : 16
+    const turned = room < catalogRoomRem * (rem || 16) && other > room
     setPlaced({
       spare: aligned ? rect.width : Infinity,
       side: turned ? (side === "top" ? "bottom" : "top") : side,
@@ -790,10 +799,10 @@ function ModelLevelPicker({
               className="relative flex shrink-0 gap-0.5 overflow-x-auto border-t border-hairline p-1.5 [scrollbar-width:none]"
             >
               {tabs.map((each) => {
-                const current = !normalized && each.id === tabUp
+                const current = !normalized && tabKey(each.tab) === tabUp
                 return (
                   <button
-                    key={each.id}
+                    key={tabKey(each.tab)}
                     type="button"
                     data-slot="model-level-picker-tab"
                     data-tab={each.id}
