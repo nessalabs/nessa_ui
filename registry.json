@@ -2266,6 +2266,7 @@
         "nessalabs/nessa_ui/compose",
         "nessalabs/nessa_ui/model-capability-controls",
         "nessalabs/nessa_ui/nessa-base",
+        "nessalabs/nessa_ui/overlay-panel",
         "nessalabs/nessa_ui/portal-container",
         "nessalabs/nessa_ui/utils"
       ],

@@ -137,6 +137,13 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+// A catalog row is an option with a star inside it, which axe reports whatever
+// the star's tab index. `S` on the row does the same, and says so. Every other
+// rule still looks at the open catalog.
+const starInRow = {
+  a11y: { config: { rules: [{ id: "nested-interactive", enabled: false }] } },
+}
+
 const names = (within_: HTMLElement) =>
   within(within_)
     .getAllByRole("option")
@@ -199,7 +206,7 @@ export const ShortList: Story = {
 
 export const Catalog: Story = {
   parameters: storyDocumentation(
-    "All models opens the catalog: search, one provider at a time, and the providers as tabs. A star moves nothing, and a model unstarred on Starred stays until that tab is next shown.",
+    "All models opens the catalog: search, one provider at a time, and the providers as tabs. A star moves nothing, and a model unstarred on Starred stays until the picker is next opened.",
   ),
   render: () => <Example defaultOpen />,
   play: async ({ canvasElement }) => {
@@ -236,7 +243,7 @@ export const Catalog: Story = {
     await expect(within(small).getByRole("button", { name: "Star Studio Small 4" })).toBeVisible()
     await userEvent.click(tab("Forge"))
     await userEvent.click(tab("Starred"))
-    await expect(names(picker)).toEqual(["Studio Large 5", "Forge 6"])
+    await expect(names(picker)).toEqual(["Studio Large 5", "Forge 6", "Studio Small 4"])
 
     // Search spans providers; Escape clears it before it closes the picker.
     await userEvent.type(search(), "mini")
@@ -246,17 +253,23 @@ export const Catalog: Story = {
     await expect(body.getByRole("dialog")).toBeVisible()
 
     await userEvent.click(within(picker).getByRole("button", { name: "Back to starred models" }))
-    await expect(names(picker)).toEqual(["Studio Large 5", "Forge 6"])
+    await expect(names(picker)).toEqual(["Studio Large 5", "Forge 6", "Studio Small 4"])
     await userEvent.keyboard("{Escape}")
     await waitFor(() => expect(body.queryByRole("dialog")).not.toBeInTheDocument())
-    await expect(canvas.getByRole("button", { name: /^Change model/ })).toHaveFocus()
+    const chip = canvas.getByRole("button", { name: /^Change model/ })
+    await expect(chip).toHaveFocus()
+
+    // Opening again leaves the unstarred one out. It stays open here, so the
+    // short list is what the accessibility check looks at.
+    await userEvent.click(chip)
+    await expect(names(await body.findByRole("dialog", { name: "Choose a model" }))).toEqual(["Studio Large 5", "Forge 6"])
   },
 }
 
 export const NothingStarred: Story = {
-  parameters: storyDocumentation(
+  parameters: { ...starInRow, ...storyDocumentation(
     "With nothing starred there is no short list: the picker opens on the catalog. Giving the first star keeps the catalog up. A level nobody chose reads as Default.",
-  ),
+  ) },
   render: () => <Example stars={[]} level={null} aligned />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -280,8 +293,95 @@ export const NothingStarred: Story = {
     await expect(within(picker).getByText("Default")).toBeVisible()
     within(picker).getByRole("slider", { name: "Thinking" }).focus()
     await userEvent.keyboard("{ArrowRight}")
+    // It stays open, so the catalog is what the accessibility check looks at.
     await expect(canvas.getByTestId("choice")).toHaveTextContent("studio/studio-large · low")
-    await userEvent.keyboard("{Escape}")
-    await waitFor(() => expect(body.queryByRole("dialog")).not.toBeInTheDocument())
+  },
+}
+
+const many: ModelLevelPickerGroup[] = Array.from({ length: 14 }, (_, at) => ({
+  id: `provider-${at}`,
+  label: `Provider number ${at + 1} with a long name`,
+  icon: <Hexagon />,
+  models: [{ id: `model-${at}`, label: `Model ${at + 1}`, levels: five }],
+}))
+
+function ManyExample() {
+  const [providers, setProviders] = React.useState(many)
+  const [level, setLevel] = React.useState<string>()
+  const [starred, setStarred] = React.useState<ModelLevelPickerModelRef[]>(
+    many.slice(0, 12).map((group) => ({ providerId: group.id, modelId: group.models[0]?.id ?? "" })),
+  )
+  return (
+    <div className="flex h-130 w-[min(40rem,calc(100vw-2rem))] flex-col items-start gap-4">
+      <ModelLevelPicker
+        groups={providers}
+        value={{ providerId: "provider-13", modelId: "model-13" }}
+        levelFor={() => level}
+        onValueChange={(next) => setLevel(next.level)}
+        starred={starred}
+        onStarredChange={setStarred}
+      />
+      <output data-testid="level" className="nessa-text-3 text-muted-foreground">{level ?? "none"}</output>
+      <button type="button" data-testid="leave" onClick={() => setProviders(many.slice(0, 13))}>
+        Provider leaves
+      </button>
+    </div>
+  )
+}
+
+export const ManyProviders: Story = {
+  parameters: { ...starInRow, ...storyDocumentation(
+    "All models stays in sight under a long short list, the picker opens on the side that has room for the catalog, and the tab that is up is brought into view. When its provider leaves, another tab takes over.",
+  ) },
+  render: () => <ManyExample />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    const trigger = canvas.getByRole("button", { name: /^Change model/ })
+    await userEvent.click(trigger)
+    const picker = await body.findByRole("dialog", { name: "Choose a model" })
+    await waitFor(() => expect(picker.getAnimations()).toHaveLength(0))
+    const all = within(picker).getByRole("button", { name: "All models" })
+    const list = within(picker).getByRole("listbox")
+    await expect(list.scrollHeight).toBeGreaterThan(list.clientHeight)
+    await expect(list).not.toContainElement(all)
+    await expect(picker.getBoundingClientRect().top).toBeGreaterThan(trigger.getBoundingClientRect().bottom)
+    const top = picker.getBoundingClientRect().top
+
+    // A press on a slider nobody set yet chooses what it landed on, and keeps it.
+    const slider = within(picker).getByRole("slider", { name: "Thinking" })
+    const track = slider.closest('[data-slot="model-level-picker-slider"]')?.getBoundingClientRect()
+    if (!track) throw new Error("no slider")
+    const at = (x: number) => ({ clientX: track.left + track.width * x, clientY: track.top + track.height / 2 })
+    const root = slider.closest<HTMLElement>('[data-slot="model-level-picker-slider"]')!
+    const press = (type: string, x: number) =>
+      root.dispatchEvent(new PointerEvent(type, { ...at(x), bubbles: true, pointerId: 1, button: 0, isPrimary: true }))
+    const taken = { set: root.setPointerCapture, has: root.hasPointerCapture, release: root.releasePointerCapture }
+    root.setPointerCapture = () => {}
+    root.hasPointerCapture = () => true
+    root.releasePointerCapture = () => {}
+    try {
+      press("pointerdown", 0.4)
+      await waitFor(() => expect(canvas.getByTestId("level")).toHaveTextContent("medium"))
+      press("pointermove", 0.41)
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      await expect(canvas.getByTestId("level")).toHaveTextContent("medium")
+      press("pointerup", 0.41)
+    } finally {
+      root.setPointerCapture = taken.set
+      root.hasPointerCapture = taken.has
+      root.releasePointerCapture = taken.release
+    }
+
+    await userEvent.click(all)
+    await expect(picker.getBoundingClientRect().top).toBe(top)
+    await expect(list.clientHeight).toBeGreaterThan(200)
+    const strip = picker.querySelector('[data-slot="model-level-picker-tabs"]')!.getBoundingClientRect()
+    const up = picker.querySelector('[data-slot="model-level-picker-tab"][aria-current="true"]')!
+    await expect(up).toHaveAccessibleName(/^Provider number 14/)
+    await expect(up.getBoundingClientRect().right).toBeLessThanOrEqual(strip.right + 0.5)
+
+    canvas.getByTestId("leave").dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    await waitFor(() => expect(names(picker)).toEqual(["Model 1"]))
   },
 }
