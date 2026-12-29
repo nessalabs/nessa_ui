@@ -38,14 +38,45 @@ export interface FileTreeProps
   initialExpansion?: "open" | "closed"
   /** Puts folders that hold only one folder on one row, for trees of deep paths. Read once, at mount. */
   joinFolders?: boolean
+  /**
+   * Keeps the folders of the topmost row in view while their files scroll. Read once, at mount.
+   * They cover the rows beneath with `--file-tree-surface`, the page's background unless set.
+   */
+  stickyFolders?: boolean
 }
 
+const folderIcon = "nessa-folder"
+
+// One symbol holds both drawings: a row says which it shows through a custom
+// property, which reaches inside `<use>` where a selector cannot.
+const treeIcons = {
+  set: "complete" as const,
+  spriteSheet: `<svg aria-hidden="true" width="0" height="0"><symbol id="${folderIcon}" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path style="display:var(--folder-shut)" d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path style="display:var(--folder-open)" d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></g></symbol></svg>`,
+  remap: { "file-tree-icon-chevron": { name: folderIcon, width: 16, height: 16, viewBox: "0 0 24 24" } },
+}
+
+/** Rows nested deeper than this keep the fill of the deepest level counted. */
+const countedLevels = 40
+
 const treeCss = [
-  "button[data-type='item'] { border-radius: 7px; outline: none !important; box-shadow: none !important; border-color: transparent !important; background: transparent !important; transition: background-color var(--nessa-motion-duration-fast) var(--nessa-motion-easing-standard); }",
-  "button[data-type='item']::before, button[data-type='item']::after { display: none !important; }",
-  "button[data-type='item']:hover { background: color-mix(in oklab, var(--foreground) 6%, transparent) !important; }",
-  "button[data-type='item'][data-item-selected] { background: color-mix(in oklab, var(--foreground) 11%, transparent) !important; }",
-  "button[data-type='item']:focus-visible { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, currentColor 45%, transparent) !important; }",
+  "button[data-type='item'] { isolation: isolate; border-radius: 7px; outline: none !important; box-shadow: none !important; border-color: transparent !important; background: transparent !important; }",
+  "button[data-type='item']::after { display: none !important; }",
+  // The fill starts at the row's icon, so what it covers is the thing and not its indent.
+  `button[data-type='item'] { --row-depth: ${countedLevels}; --row-step: calc(var(--trees-level-gap) + var(--trees-item-row-gap) + var(--trees-icon-width) / 2 - 0.5px); }`,
+  // A folder held at the top carries no level; they stand in order of depth.
+  ...Array.from(
+    { length: countedLevels },
+    (_, depth) => `button[data-type='item']:is([aria-level='${depth + 1}'], [data-file-tree-sticky-row]:nth-child(${depth + 1})) { --row-depth: ${depth}; }`,
+  ),
+  "button[data-type='item']::before { content: ''; display: block !important; position: absolute; z-index: -1; inset: 0 0 0 calc(var(--row-depth) * var(--row-step)) !important; border-radius: 7px; outline: none !important; pointer-events: none; transition: background-color var(--nessa-motion-duration-fast) var(--nessa-motion-easing-standard); }",
+  "button[data-type='item']:hover::before { background: color-mix(in oklab, var(--foreground) 6%, transparent); }",
+  "button[data-type='item'][data-item-selected]::before { background: color-mix(in oklab, var(--foreground) 11%, transparent); }",
+  "button[data-type='item']:focus-visible::before { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, currentColor 45%, transparent); }",
+  "button[data-item-type='folder'] { --folder-shut: inline; --folder-open: none; }",
+  "button[data-item-type='folder']:is([aria-expanded='true'], [data-file-tree-sticky-row]) { --folder-shut: none; --folder-open: inline; }",
+  "button[data-item-type='folder'] > [data-item-section='icon'] > svg { transform: none !important; }",
+  "[data-item-flattened-subitem]:hover { text-decoration: none; }",
+  ":is([data-file-tree-sticky-overlay-content], button[data-type='item'][data-file-tree-sticky-row]) { background: var(--file-tree-surface, var(--background)) !important; }",
   "button[data-item-type='folder'] > :is([data-item-section='icon'], [data-item-section='content']) { color: var(--muted-foreground); }",
   "button[data-item-type='folder']:hover > [data-item-section='content'] { color: var(--foreground); }",
   "button[data-item-type='folder'] > [data-item-section='git'] { visibility: hidden; }",
@@ -75,6 +106,9 @@ const treeTokens = {
 
 /** How long a pressed file stays selected while the host answers the press. */
 const answerMs = 400
+
+/** How long the rows stand still before a scroll counts as over. */
+const restMs = 120
 
 const applying = new WeakSet<PierreFileTree>()
 
@@ -109,6 +143,7 @@ function FileTree({
   label,
   initialExpansion = "open",
   joinFolders = false,
+  stickyFolders = false,
   className,
   style,
   ref,
@@ -125,6 +160,8 @@ function FileTree({
     paths,
     initialExpansion,
     flattenEmptyDirectories: joinFolders,
+    stickyFolders,
+    icons: treeIcons,
     itemHeight: 28,
     gitStatus: toGitStatus(status),
     initialSelectedPaths: selected === null ? [] : [selected],
@@ -199,6 +236,42 @@ function FileTree({
       unsubscribe()
     }
   }, [model, label])
+
+  // Tab enters the tree at one row, and scrolling takes that row out of the
+  // page. Once the scrolling rests, the topmost row in view takes its place.
+  React.useEffect(() => {
+    let frame = 0
+    let rest: ReturnType<typeof setTimeout> | undefined
+    let root: ShadowRoot | null = null
+    const enterHere = () => {
+      const scroller = root?.querySelector("[data-file-tree-virtualized-scroll]")
+      if (!root || !scroller || root.activeElement) return
+      const held = [...root.querySelectorAll("[data-file-tree-sticky-row]")].map((row) => row.getBoundingClientRect().bottom)
+      const area = scroller.getBoundingClientRect()
+      const top = Math.max(area.top, ...held)
+      const inView = (row: Element) => row.getBoundingClientRect().top >= top - 1 && row.getBoundingClientRect().top < area.bottom
+      const rows = [...root.querySelectorAll<HTMLElement>("button[data-type='item']:not([data-file-tree-sticky-row])")]
+      if (rows.some((row) => row.tabIndex === 0 && inView(row))) return
+      const path = rows.find(inView)?.dataset.itemPath
+      if (path !== undefined) model.focusPath(path)
+    }
+    const scrolled = () => {
+      clearTimeout(rest)
+      rest = setTimeout(enterHere, restMs)
+    }
+    const watch = () => {
+      const host = [...(hostRef.current?.querySelectorAll("*") ?? [])].find((node) => node.shadowRoot)
+      root = host?.shadowRoot ?? null
+      if (root) root.addEventListener("scroll", scrolled, { capture: true, passive: true })
+      else frame = requestAnimationFrame(watch)
+    }
+    watch()
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(rest)
+      root?.removeEventListener("scroll", scrolled, { capture: true })
+    }
+  }, [model])
 
   // The tree says nothing when the selected file is pressed again, and a
   // reader who scrolled away presses it to get back.

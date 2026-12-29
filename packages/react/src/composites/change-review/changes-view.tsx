@@ -213,6 +213,7 @@ function ChangesView({
         onSelect={reveal}
         label="Changed files"
         joinFolders={joinFolders}
+        stickyFolders
       />
     </div>
   ) : null

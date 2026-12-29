@@ -63,7 +63,7 @@ const meta = {
   decorators: [
     (Story, context) => (
       <div
-        className="flex h-[26rem] flex-col rounded-xl border border-hairline bg-sidebar p-3"
+        className="flex h-[26rem] flex-col rounded-xl border border-hairline bg-sidebar p-3 [--file-tree-surface:var(--sidebar)]"
         style={{ width: context.parameters.sidebarWidth ?? "17.5rem" }}
       >
         <Story />
@@ -151,6 +151,38 @@ export const FolderClick: Story = {
     await waitFor(() => expect(row(canvasElement, "images/drop-target.png")).toBeNull());
     await expect(args.onSelect).not.toHaveBeenCalled();
     await waitFor(() => expect(row(canvasElement, "docs/pane-layout-plan.md")).toHaveAttribute("data-item-selected"));
+  },
+};
+
+export const StickyFolders: Story = {
+  parameters: storyDocumentation(
+    "`stickyFolders` keeps the folders of the topmost row in view while their files scroll; pressing one folds it. The fill of a row starts at its icon, held at the top or not.",
+  ),
+  args: {
+    paths: Array.from({ length: 80 }, (_, index) => `services/queue/${index < 40 ? "jobs" : "leases"}/file-${String(index).padStart(2, "0")}.ts`),
+    label: "Changed files",
+    selected: null,
+    stickyFolders: true,
+  },
+  play: async ({ canvasElement }) => {
+    const held = () => [...(treeRoot(canvasElement)?.querySelectorAll<HTMLElement>("[data-file-tree-sticky-row]") ?? [])];
+    const fillStart = (node: HTMLElement) => node.getBoundingClientRect().left + parseFloat(getComputedStyle(node, "::before").left);
+    const iconStart = (node: HTMLElement) => node.querySelector("[data-item-section='icon']")!.getBoundingClientRect().left;
+    await waitFor(() => expect(row(canvasElement, "services/queue/jobs/")).not.toBeNull());
+    const scroller = treeRoot(canvasElement)!.querySelector<HTMLElement>("[data-file-tree-virtualized-scroll]")!;
+    scroller.scrollTop = 400;
+    await waitFor(() => expect(held().map((node) => node.dataset.itemPath)).toEqual(["services/", "services/queue/", "services/queue/jobs/"]));
+    const shown = [...treeRoot(canvasElement)!.querySelectorAll<HTMLElement>("button[data-type='item']")];
+    for (const node of shown) await expect(Math.abs(iconStart(node) - fillStart(node) - 8)).toBeLessThan(1);
+    for (const node of held()) await expect(getComputedStyle(node).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    await waitFor(() => {
+      const entry = treeRoot(canvasElement)?.querySelector("button[data-type='item'][tabindex='0']");
+      expect(entry).not.toBeNull();
+      expect(entry!.getBoundingClientRect().top).toBeGreaterThanOrEqual(held()[2]!.getBoundingClientRect().bottom - 1);
+    });
+    await expect(scroller.scrollTop).toBe(400);
+    held()[2]!.click();
+    await waitFor(() => expect(treeRoot(canvasElement)?.querySelector("[data-item-path='services/queue/jobs/']:not([data-file-tree-sticky-row])")).toHaveAttribute("aria-expanded", "false"));
   },
 };
 

@@ -429,6 +429,11 @@ export const LongFileList: Story = {
     await expect(canceled(-120)).toBe(true);
     rows.scrollTop = 200;
     await expect(canceled(-120)).toBe(false);
+    await waitFor(() => {
+      const entry = rows.querySelector("button[tabindex='0']");
+      expect(entry).not.toBeNull();
+      expect(entry!.getBoundingClientRect().top).toBeGreaterThanOrEqual(rows.getBoundingClientRect().top);
+    });
   },
 };
 
