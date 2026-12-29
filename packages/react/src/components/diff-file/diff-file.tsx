@@ -208,10 +208,9 @@ const surfaceCss = [
 ].join("\n")
 
 /** About how many lines the open file draws; one number holds its place whether it is skipped, waiting or drawn. */
-function expectedLines(text: DiffFileText, changed: number, range?: { start: number; end: number }) {
-  const all = text.state === "patch" ? text.patch.split("\n").length : changed + 6
-  const asked = range === undefined ? all : range.end - range.start + 7
-  return Math.min(all, asked, 2000)
+function expectedLines(text: DiffFileText, changed: number) {
+  const lines = text.state === "patch" ? text.patch.split("\n").length : changed + 6
+  return Math.min(lines, 2000)
 }
 
 /**
@@ -283,7 +282,7 @@ function DiffFile({
       {header.open && !rests && (
         <div
           data-slot="diff-file-body"
-          style={{ "--nessa-diff-file-lines": shows ? expectedLines(text, changed, lines) : 2 } as React.CSSProperties}
+          style={{ "--nessa-diff-file-lines": shows ? expectedLines(text, changed) : 2 } as React.CSSProperties}
           className={cn(
             "nessa-text-2 [content-visibility:auto] [contain-intrinsic-size:auto_calc(var(--nessa-diff-file-lines)*1.5em)] [[data-near]>&]:[content-visibility:visible]",
             card ? "pb-1.5" : "pb-2.5",
