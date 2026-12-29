@@ -583,6 +583,11 @@ export const ManyItems: Story = {
     picks[disabledAt - 1]!.focus();
     await userEvent.keyboard("{Delete}");
     await expect(picks[disabledAt + 1] ?? picks[disabledAt - 2]).toHaveFocus();
+    // The deleted row is gone before the story ends, so nothing is checked
+    // halfway through its fade.
+    await waitForSettled(canvasElement, () => {
+      expect(picks[disabledAt - 1]!.isConnected).toBe(false);
+    });
   },
 };
 
@@ -808,10 +813,10 @@ export const Remove: Story = {
     );
     await waitForSettled(canvasElement, () => {
       const plan = canvas.getByRole("button", { name: /^Plan/ });
-      expect(plan).toBeVisible();
       expect(
         plan.closest("[data-slot=tray-item]")?.hasAttribute("data-leaving"),
       ).toBe(false);
+      expect(plan).toBeVisible();
     });
   },
 };
