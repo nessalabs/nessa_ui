@@ -11,7 +11,7 @@ import { tableScrollbarClassName } from "@/components/table"
 import { FileIcon } from "@/components/file-tree/file-icon"
 import type { ChangedFile, ChangeGuide } from "@/lib/change-types"
 import { cn } from "@/lib/utils"
-import { GuideEmpty, GuideStaleNote } from "./change-guide-view"
+import { GuideEmpty, GuideStaleNote, type GuideOffer } from "./change-guide-view"
 import { shownGuide } from "./guide-model"
 import { InlineText, Paragraphs, plural } from "./review-shared"
 
@@ -45,6 +45,8 @@ export interface ChangeOverviewProps extends Omit<React.ComponentProps<"div">, "
   onOpenFile?(path: string): void
   /** Opens a Guide part: its index among the parts shown, or `"smaller"`. */
   onOpenPart?(part: number | "smaller"): void
+  /** Replaces what is said while there is no guide, or while it is out of date. */
+  guideOffer?: GuideOffer
 }
 
 /** The Overview mode on its own, in a centred reading column. */
@@ -58,6 +60,7 @@ function ChangeOverview({
   intro,
   onOpenFile,
   onOpenPart,
+  guideOffer,
   className,
   ...props
 }: ChangeOverviewProps) {
@@ -129,10 +132,10 @@ function ChangeOverview({
           </ul>
         </article>
       ) : shown === null ? (
-        <GuideEmpty truncated={truncated} />
+        <GuideEmpty truncated={truncated} {...(guideOffer && { offer: guideOffer })} />
       ) : (
         <article className="mx-auto max-w-[760px] px-2 pt-7 pb-18">
-          {shown.stale && <GuideStaleNote className="mb-3" />}
+          {shown.stale && <GuideStaleNote className="mb-3" {...(guideOffer && { offer: guideOffer })} />}
           <h2 className="m-0 nessa-text-8 font-semibold text-foreground">
             {shown.overview.title}
           </h2>
