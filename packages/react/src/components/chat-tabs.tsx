@@ -562,7 +562,7 @@ function ChatTabs({
                       ? cn(
                           // 22px in the 30px tab: 4px from its top, bottom
                           // and end, its corner concentric with the tab's.
-                          "mx-1 size-5.5 rounded-[max(0px,calc(var(--radius-lg)-var(--spacing)))] hover:bg-foreground/8 [&_svg]:size-3 [&_svg]:stroke-[2.75]",
+                          "mx-1 size-5.5 rounded-[max(0px,calc(var(--radius-lg)-var(--spacing)))] hover:bg-foreground/8 [&_svg]:size-3 [&_svg]:stroke-[2.25]",
                           // A plain tab's close waits for the tab to be
                           // selected, hovered or focused, and leaves its
                           // room to the title until then; touch shows it.
