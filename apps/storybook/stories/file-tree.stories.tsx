@@ -186,6 +186,31 @@ export const StickyFolders: Story = {
   },
 };
 
+function Growing() {
+  const [paths, setPaths] = React.useState(["services/queue/worker.ts"]);
+  return (
+    <>
+      <Button size="sm" onClick={() => setPaths([...Array.from({ length: 60 }, (_, index) => `docs/page-${String(index).padStart(2, "0")}.md`), "services/queue/worker.ts"])}>
+        Load the rest
+      </Button>
+      <FileTree paths={paths} label="Changed files" stickyFolders />
+    </>
+  );
+}
+
+export const FilesArriving: Story = {
+  parameters: storyDocumentation(
+    "Files that arrive above push the row that takes Tab out of view; a row in view takes its place.",
+  ),
+  render: () => <Growing />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(row(canvasElement, "services/queue/worker.ts")).not.toBeNull());
+    within(canvasElement).getByRole("button", { name: "Load the rest" }).click();
+    await waitFor(() => expect(row(canvasElement, "docs/")).not.toBeNull());
+    await waitFor(() => expect(treeRoot(canvasElement)?.querySelector("button[tabindex='0']")).toHaveAttribute("data-item-path", "docs/"));
+  },
+};
+
 export const Changes: Story = {
   parameters: {
     ...storyDocumentation(

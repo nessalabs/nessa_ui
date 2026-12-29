@@ -76,7 +76,7 @@ const treeCss = [
   "button[data-item-type='folder']:is([aria-expanded='true'], [data-file-tree-sticky-row]) { --folder-shut: none; --folder-open: inline; }",
   "button[data-item-type='folder'] > [data-item-section='icon'] > svg { transform: none !important; }",
   "[data-item-flattened-subitem]:hover { text-decoration: none; }",
-  ":is([data-file-tree-sticky-overlay-content], button[data-type='item'][data-file-tree-sticky-row]) { background: var(--file-tree-surface, var(--background)) !important; }",
+  ":is([data-file-tree-sticky-overlay-content], button[data-type='item'][data-file-tree-sticky-row]) { border-radius: 0; background: var(--file-tree-surface, var(--background)) !important; }",
   "button[data-item-type='folder'] > :is([data-item-section='icon'], [data-item-section='content']) { color: var(--muted-foreground); }",
   "button[data-item-type='folder']:hover > [data-item-section='content'] { color: var(--foreground); }",
   "button[data-item-type='folder'] > [data-item-section='git'] { visibility: hidden; }",
@@ -107,7 +107,7 @@ const treeTokens = {
 /** How long a pressed file stays selected while the host answers the press. */
 const answerMs = 400
 
-/** How long the rows stand still before a scroll counts as over. */
+/** How long the rows stand still before they count as resting. */
 const restMs = 120
 
 const applying = new WeakSet<PierreFileTree>()
@@ -237,8 +237,9 @@ function FileTree({
     }
   }, [model, label])
 
-  // Tab enters the tree at one row, and scrolling takes that row out of the
-  // page. Once the scrolling rests, the topmost row in view takes its place.
+  // Tab enters the tree at one row, and scrolling, or files arriving above it,
+  // takes that row out of the page. Once the rows rest, the topmost row in view
+  // takes its place.
   React.useEffect(() => {
     let frame = 0
     let rest: ReturnType<typeof setTimeout> | undefined
@@ -246,7 +247,8 @@ function FileTree({
     const enterHere = () => {
       const scroller = root?.querySelector("[data-file-tree-virtualized-scroll]")
       if (!root || !scroller || root.activeElement) return
-      const held = [...root.querySelectorAll("[data-file-tree-sticky-row]")].map((row) => row.getBoundingClientRect().bottom)
+      // At the very top the held rows are drawn but hidden.
+      const held = [...(scroller.scrollTop > 0 ? root.querySelectorAll("[data-file-tree-sticky-row]") : [])].map((row) => row.getBoundingClientRect().bottom)
       const area = scroller.getBoundingClientRect()
       const top = Math.max(area.top, ...held)
       const inView = (row: Element) => row.getBoundingClientRect().top >= top - 1 && row.getBoundingClientRect().top < area.bottom
@@ -255,21 +257,23 @@ function FileTree({
       const path = rows.find(inView)?.dataset.itemPath
       if (path !== undefined) model.focusPath(path)
     }
-    const scrolled = () => {
+    const moved = () => {
       clearTimeout(rest)
       rest = setTimeout(enterHere, restMs)
     }
     const watch = () => {
       const host = [...(hostRef.current?.querySelectorAll("*") ?? [])].find((node) => node.shadowRoot)
       root = host?.shadowRoot ?? null
-      if (root) root.addEventListener("scroll", scrolled, { capture: true, passive: true })
+      if (root) root.addEventListener("scroll", moved, { capture: true, passive: true })
       else frame = requestAnimationFrame(watch)
     }
     watch()
+    const unsubscribe = model.subscribe(moved)
     return () => {
+      unsubscribe()
       cancelAnimationFrame(frame)
       clearTimeout(rest)
-      root?.removeEventListener("scroll", scrolled, { capture: true })
+      root?.removeEventListener("scroll", moved, { capture: true })
     }
   }, [model])
 
