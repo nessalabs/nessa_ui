@@ -51,7 +51,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A file tree drawn by @pierre/trees in the kit's tokens. Folders stay nested unless `joinFolders` puts a chain of single folders on one row, the selected file wears a pill around its name rather than a row fill, and a status per path marks changes. The host owns `selected`: a click reports the file through `onSelect`, and the tree always settles back on what the host says. `fileIconFor(path)` and `FileIcon` draw the same icon outside the tree, for tabs and file headers.",
+          "A file tree drawn by @pierre/trees in the kit's tokens. Folders stay nested unless `joinFolders` puts a chain of single folders on one row, the selected and the hovered row take a soft fill, and a status per path marks changes. The host owns `selected`: a click reports the file through `onSelect`, and the tree always settles back on what the host says. `fileIconFor(path)` and `FileIcon` draw the same icon outside the tree, for tabs and file headers.",
       },
     },
   },
@@ -63,7 +63,7 @@ const meta = {
   decorators: [
     (Story, context) => (
       <div
-        className="flex h-[26rem] flex-col rounded-xl border border-hairline bg-sidebar p-3"
+        className="flex h-[26rem] flex-col rounded-xl border border-hairline bg-sidebar p-3 [--file-tree-surface:var(--sidebar)]"
         style={{ width: context.parameters.sidebarWidth ?? "17.5rem" }}
       >
         <Story />
@@ -122,6 +122,22 @@ export const HostRefuses: Story = {
   },
 };
 
+export const PressedAgain: Story = {
+  parameters: storyDocumentation(
+    "Pressing the selected file again reports it again, once, so a reader who scrolled away gets back to it.",
+  ),
+  render: (args) => <Controlled onSelect={args.onSelect} />,
+  play: async ({ canvasElement, args }) => {
+    await waitFor(() => expect(row(canvasElement, "data/drag-trace.json")).not.toBeNull());
+    row(canvasElement, "data/drag-trace.json")!.click();
+    await waitFor(() => expect(row(canvasElement, "data/drag-trace.json")).toHaveAttribute("data-item-selected"));
+    await expect(args.onSelect).toHaveBeenCalledTimes(1);
+    row(canvasElement, "data/drag-trace.json")!.click();
+    await expect(args.onSelect).toHaveBeenCalledTimes(2);
+    await expect(args.onSelect).toHaveBeenLastCalledWith("data/drag-trace.json");
+  },
+};
+
 export const FolderClick: Story = {
   parameters: storyDocumentation(
     "A folder folds and unfolds; it is never reported as a selection, and the selected file keeps its pill.",
@@ -130,9 +146,68 @@ export const FolderClick: Story = {
   play: async ({ canvasElement, args }) => {
     await waitFor(() => expect(row(canvasElement, "images/")).not.toBeNull());
     row(canvasElement, "images/")!.click();
+    await Promise.resolve();
+    await expect(row(canvasElement, "images/")).not.toHaveAttribute("data-item-selected");
     await waitFor(() => expect(row(canvasElement, "images/drop-target.png")).toBeNull());
     await expect(args.onSelect).not.toHaveBeenCalled();
     await waitFor(() => expect(row(canvasElement, "docs/pane-layout-plan.md")).toHaveAttribute("data-item-selected"));
+  },
+};
+
+export const StickyFolders: Story = {
+  parameters: storyDocumentation(
+    "`stickyFolders` keeps the folders of the topmost row in view while their files scroll; pressing one folds it. The fill of a row starts at its icon, held at the top or not.",
+  ),
+  args: {
+    paths: Array.from({ length: 80 }, (_, index) => `services/queue/${index < 40 ? "jobs" : "leases"}/file-${String(index).padStart(2, "0")}.ts`),
+    label: "Changed files",
+    selected: null,
+    stickyFolders: true,
+  },
+  play: async ({ canvasElement }) => {
+    const held = () => [...(treeRoot(canvasElement)?.querySelectorAll<HTMLElement>("[data-file-tree-sticky-row]") ?? [])];
+    const fillStart = (node: HTMLElement) => node.getBoundingClientRect().left + parseFloat(getComputedStyle(node, "::before").left);
+    const iconStart = (node: HTMLElement) => node.querySelector("[data-item-section='icon']")!.getBoundingClientRect().left;
+    await waitFor(() => expect(row(canvasElement, "services/queue/jobs/")).not.toBeNull());
+    const scroller = treeRoot(canvasElement)!.querySelector<HTMLElement>("[data-file-tree-virtualized-scroll]")!;
+    scroller.scrollTop = 400;
+    await waitFor(() => expect(held().map((node) => node.dataset.itemPath)).toEqual(["services/", "services/queue/", "services/queue/jobs/"]));
+    const shown = [...treeRoot(canvasElement)!.querySelectorAll<HTMLElement>("button[data-type='item']")];
+    for (const node of shown) await expect(Math.abs(iconStart(node) - fillStart(node) - 8)).toBeLessThan(1);
+    for (const node of held()) await expect(getComputedStyle(node).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    await waitFor(() => {
+      const entry = treeRoot(canvasElement)?.querySelector("button[data-type='item'][tabindex='0']");
+      expect(entry).not.toBeNull();
+      expect(entry!.getBoundingClientRect().top).toBeGreaterThanOrEqual(held()[2]!.getBoundingClientRect().bottom - 1);
+    });
+    await expect(scroller.scrollTop).toBe(400);
+    held()[2]!.click();
+    await waitFor(() => expect(treeRoot(canvasElement)?.querySelector("[data-item-path='services/queue/jobs/']:not([data-file-tree-sticky-row])")).toHaveAttribute("aria-expanded", "false"));
+  },
+};
+
+function Growing() {
+  const [paths, setPaths] = React.useState(["services/queue/worker.ts"]);
+  return (
+    <>
+      <Button size="sm" onClick={() => setPaths([...Array.from({ length: 60 }, (_, index) => `docs/page-${String(index).padStart(2, "0")}.md`), "services/queue/worker.ts"])}>
+        Load the rest
+      </Button>
+      <FileTree paths={paths} label="Changed files" stickyFolders />
+    </>
+  );
+}
+
+export const FilesArriving: Story = {
+  parameters: storyDocumentation(
+    "Files that arrive above push the row that takes Tab out of view; a row in view takes its place.",
+  ),
+  render: () => <Growing />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(row(canvasElement, "services/queue/worker.ts")).not.toBeNull());
+    within(canvasElement).getByRole("button", { name: "Load the rest" }).click();
+    await waitFor(() => expect(row(canvasElement, "docs/")).not.toBeNull());
+    await waitFor(() => expect(treeRoot(canvasElement)?.querySelector("button[tabindex='0']")).toHaveAttribute("data-item-path", "docs/"));
   },
 };
 

@@ -322,7 +322,7 @@ function FocusView({
                   <div
                     data-slot="focus-view-sidebar"
                     className={cn(
-                      "flex min-h-0 min-w-0 flex-col overflow-hidden border-e border-hairline bg-sidebar transition-[border-color]",
+                      "flex min-h-0 min-w-0 flex-col overflow-hidden border-e border-hairline bg-sidebar transition-[border-color] [--file-tree-surface:var(--sidebar)]",
                       motionClassName,
                       sidebarState !== "shown" && "border-e-transparent",
                     )}
