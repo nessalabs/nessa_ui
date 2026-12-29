@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
 import {
   ChangeDiffView,
   ChangeGuideView,
@@ -605,6 +605,24 @@ export const GuideBeingWritten: Story = {
     await expect(body.getAllByRole("button", { name: "Open chat" })).toHaveLength(1);
     await expect(body.getByRole("button", { name: "Open chat" })).toHaveFocus();
     await userEvent.keyboard("{Enter}");
+    await expect(onUpdateGuide).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const GuidePressedTwice: Story = {
+  parameters: storyDocumentation(
+    "The second half of a double click, and a key held down, do not press the button that took the first one's place.",
+  ),
+  render: () => <WritingHost onOpenChat={onUpdateGuide} />,
+  play: async () => {
+    onUpdateGuide.mockClear();
+    const body = within(document.body);
+    await userEvent.dblClick(await body.findByRole("button", { name: "Update guide" }));
+    const chat = await body.findByRole("button", { name: "Open chat" });
+    await expect(chat).toHaveFocus();
+    await expect(fireEvent.keyDown(chat, { key: "Enter", repeat: true })).toBe(false);
+    await expect(onUpdateGuide).not.toHaveBeenCalled();
+    await userEvent.click(chat);
     await expect(onUpdateGuide).toHaveBeenCalledTimes(1);
   },
 };

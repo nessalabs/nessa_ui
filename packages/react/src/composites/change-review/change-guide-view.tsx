@@ -51,10 +51,21 @@ export interface GuideOffer {
   actions?: readonly { label: string; onPress(): void }[]
 }
 
-// Keyed by place: a pressed button that turns into another keeps the focus.
+// Keyed by place: a pressed button that turns into another keeps the focus. The
+// rest of that press, a double click or a held key, is not a press of the other.
 function OfferButtons({ actions }: { actions: NonNullable<GuideOffer["actions"]> }) {
   return actions.map((action, index) => (
-    <Button key={index} variant={index === 0 ? "tinted" : "ghost"} size="sm" onClick={action.onPress}>
+    <Button
+      key={index}
+      variant={index === 0 ? "tinted" : "ghost"}
+      size="sm"
+      onKeyDown={(event) => {
+        if (event.repeat) event.preventDefault()
+      }}
+      onClick={(event) => {
+        if (event.detail <= 1) action.onPress()
+      }}
+    >
       {action.label}
     </Button>
   ))
