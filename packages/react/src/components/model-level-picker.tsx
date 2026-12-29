@@ -1,39 +1,34 @@
 "use client"
 
 import * as React from "react"
-import { ChevronDown, LayoutGrid, Search, Star } from "lucide-react"
-import { Dialog as DialogPrimitive } from "radix-ui"
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Search, Star, Zap } from "lucide-react"
+import { Popover, Slider } from "radix-ui"
 
 import { useComposedRefs } from "@/lib/compose"
 import { useOpenerFocusReturn } from "@/lib/overlay-panel"
-import {
-  PortalContainerProvider,
-  useNessaLayerScope,
-  usePortalContainer,
-  usePortalContainerHost,
-} from "@/lib/portal-container"
+import { useNessaLayerScope, usePortalContainer } from "@/lib/portal-container"
 import { cn } from "@/lib/utils"
 
 import { ModelFastMode } from "./model-capability-controls"
 
 /**
  * One level of thinking a model offers, least first in its model's list.
- * `unlit` is a level that draws no bar of its own — a "none" that means the
- * model answers without thinking: chosen, every bar is dark.
  */
 export interface ModelLevelPickerLevel {
   value: string
   label: string
-  unlit?: boolean
 }
 
 /** One model in a provider's catalog. */
 export interface ModelLevelPickerModel {
   id: string
   label: string
-  /** A shorter name for the trigger ("Opus 5" for "Claude Opus 5"). */
+  /**
+   * A shorter name for the trigger and the rows, where the provider's mark
+   * already says whose it is ("Opus 5" for "Claude Opus 5").
+   */
   shortLabel?: string
-  /** The thinking levels it offers, least first; none, and its row has no bars. */
+  /** The thinking levels it offers, least first. */
   levels?: readonly ModelLevelPickerLevel[]
   disabled?: boolean
 }
@@ -42,16 +37,10 @@ export interface ModelLevelPickerModel {
 export interface ModelLevelPickerGroup {
   id: string
   label: string
-  /** The provider's mark, drawn on a 16px tile; it should take `currentColor`. */
+  /** The provider's mark, drawn at 16px; it should take `currentColor`. */
   icon?: React.ReactNode
-  /**
-   * The provider's own colour. Its mark is drawn in it, the chosen model's
-   * tile is filled with it, and the chosen model's lit bars take it. Without
-   * one the kit's foreground stands in.
-   */
+  /** The colour the mark is drawn in. Without one the kit's foreground stands in. */
   accent?: string
-  /** What a mark drawn on a tile filled with `accent` is drawn in. */
-  accentForeground?: string
   models: readonly ModelLevelPickerModel[]
 }
 
@@ -62,9 +51,9 @@ export interface ModelLevelPickerModelRef {
 }
 
 /**
- * A choice: a model and, when the bar for one was pressed, the level with it.
- * A choice with no `level` keeps the host's level; the host decides what that
- * means for a model that does not offer it.
+ * A choice: a model or, when the thinking slider moved, the model in use with
+ * its new level. A choice with no `level` keeps the host's level; the host
+ * decides what that means for a model that does not offer it.
  */
 export interface ModelLevelPickerValue extends ModelLevelPickerModelRef {
   level?: string
@@ -76,28 +65,26 @@ export interface ModelLevelPickerProps {
   /** The model in use. */
   value?: ModelLevelPickerModelRef
   /**
-   * The level a model's row shows lit, by its value: the host's level as that
-   * model would take it. Every row shows it, so a person sees what each model
-   * would think at before choosing. Nothing, and the row's bars are all dark.
+   * The level the model in use thinks at, by its value. Nothing, for a model
+   * that offers levels, reads as `unsetLevelLabel` until one is chosen.
    */
   levelFor?: (model: ModelLevelPickerModel, group: ModelLevelPickerGroup) => string | undefined
   /**
-   * Called with a model, or a model and a level, when one is chosen. Choosing
-   * by name closes the picker; a bar, ← →, or a swipe changes the level and
-   * keeps it open.
+   * Called with a model when one is chosen, which closes the picker, or with
+   * the model in use and a level when the slider moves, which keeps it open.
    */
   onValueChange?: (value: ModelLevelPickerValue) => void
   /**
-   * The starred models, in the order they were starred. Without
-   * `onStarredChange` there are no stars. A model unstarred while Starred is
-   * shown stays on it, unstarred, so the star can be put back; it leaves the
-   * next time Starred is shown.
+   * The starred models, in the order they were starred. With any, the picker
+   * opens on them alone, a short list, and the whole catalog is one press
+   * away. Without `onStarredChange` there are no stars and no short list.
    */
   starred?: readonly ModelLevelPickerModelRef[]
   onStarredChange?: (starred: ModelLevelPickerModelRef[]) => void
   /**
-   * Fast mode, a bolt beside search. `available` is whether the model in use
-   * offers it; the bolt is there either way and disabled where it does not.
+   * Fast mode, beside the thinking slider. `available` is whether the model
+   * in use offers it; the toggle is there either way and disabled where it
+   * does not. While it is on, the trigger carries its bolt.
    */
   fast?: { available: boolean; pressed: boolean; onPressedChange: (pressed: boolean) => void }
   open?: boolean
@@ -108,27 +95,38 @@ export interface ModelLevelPickerProps {
   searchPlaceholder?: string
   emptyMessage?: string
   starredEmptyMessage?: string
-  /** The accessible name of the dialog. @defaultValue "Choose a model" */
+  /** What an empty provider, or a picker with no models at all, says. @defaultValue "No models yet" */
+  noModelsMessage?: string
+  unsetLevelLabel?: string
+  /** The accessible name of the popover. @defaultValue "Choose a model" */
   contentLabel?: string
   triggerLabel?: string
   className?: string
   contentClassName?: string
-  /** Where the dialog mounts; the nearest Nessa portal container by default. */
+  /** Where the popover mounts; the nearest Nessa portal container by default. */
   container?: HTMLElement | null
   /**
-   * A sideways trackpad swipe over a model's row moves that model's level,
-   * as ← and → do, without closing. Fingers moving right light more bars.
-   * Scrolling up and down still scrolls the list.
+   * The surface the picker belongs to, usually the composer its trigger sits
+   * in. The picker then clears that whole surface and stays within its end
+   * edge. Without it, it opens from the trigger.
    */
-  swipeLevels?: boolean
+  alignTo?: React.RefObject<HTMLElement | null>
+  /** The side the popover opens toward while it fits there. */
+  side?: "top" | "bottom"
+  /**
+   * The edge of the trigger the popover lines up with. A trigger at the end of
+   * its row wants "end".
+   */
+  align?: "start" | "end"
 }
 
-/** How far a sideways swipe goes for one level, in pixels. */
-const LEVEL_STEP = 44
-/** A pause this long between wheel events starts a new gesture. */
-const GESTURE_GAP_MS = 160
+type Tab = { kind: "starred" } | { kind: "group"; id: string }
 
-type Filter = { kind: "starred" } | { kind: "all" } | { kind: "group"; id: string }
+// A provider may itself be called "starred", so its tab says what it is.
+const tabKey = (tab: Tab) => (tab.kind === "starred" ? "starred" : `group:${tab.id}`)
+
+/** Which list is up: the starred models alone, or the whole catalog. */
+type Page = "short" | "catalog"
 
 interface Row {
   group: ModelLevelPickerGroup
@@ -136,136 +134,109 @@ interface Row {
   key: string
 }
 
+const pageWidth = { short: 264, catalog: 332 } as const
+
+// What the catalog takes with its search, list, tabs and slider, and its gap
+// from the trigger and the window's edge. In rem, as its rows and text are.
+const catalogRoomRem = 27.5
+
 const rowKey = (providerId: string, modelId: string) => JSON.stringify([providerId, modelId])
+
+const rowName = (model: ModelLevelPickerModel) => model.shortLabel ?? model.label
 
 function sameRef(a: ModelLevelPickerModelRef | undefined, providerId: string, modelId: string) {
   return a?.providerId === providerId && a.modelId === modelId
 }
 
-function accentStyle(group: ModelLevelPickerGroup): React.CSSProperties | undefined {
-  if (!group.accent && !group.accentForeground) return undefined
-  return {
-    ...(group.accent ? { "--model-level-picker-accent": group.accent } : {}),
-    ...(group.accentForeground
-      ? { "--model-level-picker-accent-foreground": group.accentForeground }
-      : {}),
-  } as React.CSSProperties
-}
-
-/** The provider's mark on its 16px tile; filled with the provider's colour when chosen. */
-function ModelLevelPickerMark({
-  group,
-  selected = false,
-}: {
-  group: ModelLevelPickerGroup
-  selected?: boolean
-}) {
+/** The provider's mark, in the provider's colour. */
+function ModelLevelPickerMark({ group }: { group: ModelLevelPickerGroup }) {
   return (
     <span
       aria-hidden="true"
       data-slot="model-level-picker-mark"
-      data-selected={selected || undefined}
-      style={accentStyle(group)}
-      className={cn(
-        "flex size-4 shrink-0 items-center justify-center rounded-[4px] bg-muted font-mono text-[0.55em] font-semibold text-[var(--model-level-picker-accent,var(--foreground))] transition-colors [transition-duration:var(--nessa-motion-duration-fast)] motion-reduce:transition-none [&_svg]:size-[11px]",
-        selected &&
-          "bg-[var(--model-level-picker-accent,var(--foreground))] text-[var(--model-level-picker-accent-foreground,var(--background))]",
-      )}
+      style={
+        group.accent
+          ? ({ "--model-level-picker-accent": group.accent } as React.CSSProperties)
+          : undefined
+      }
+      className="flex size-4 shrink-0 items-center justify-center font-mono text-[0.6em] font-semibold text-[var(--model-level-picker-accent,var(--foreground))] [&_svg]:size-4"
     >
       {group.icon ?? group.label.slice(0, 2)}
     </span>
   )
 }
 
-/**
- * After a press of a bar or star, which keeps the picker open, the keys go to
- * its row (← → ↑ ↓, s, Enter), not to the small button a click may focus.
- */
-function keysToRow(control: HTMLElement) {
-  control.closest<HTMLElement>('[data-slot="model-level-picker-row"]')?.focus()
-}
-
-/**
- * The bars a row draws: one per level that lights one, rising, lit up to the
- * level the row shows. Each bar chooses its model at its level, except that
- * the lowest bar is a toggle: pressed while it is the only one lit, it chooses
- * the model's unlit level, so a pointer can turn thinking off too.
- */
-function LevelBars({
-  row,
-  lit,
+/** The model in use's thinking level, on one line of stops, least first. */
+function LevelSlider({
+  levels,
+  value,
+  valueText,
+  disabled,
   onChoose,
 }: {
-  row: Row
-  lit: string | undefined
+  levels: readonly ModelLevelPickerLevel[]
+  value: string | undefined
+  valueText: string
+  disabled: boolean
   onChoose: (level: string) => void
 }) {
-  const levels = row.model.levels ?? []
-  const bars = levels.filter((level) => !level.unlit)
-  if (bars.length === 0) return <span data-slot="model-level-picker-bars" className="w-14 shrink-0" />
-  const litAt = levels.findIndex((level) => level.value === lit)
-  const off = levels.find((level) => level.unlit)
+  const at = levels.findIndex((level) => level.value === value)
+  // A level nobody has chosen yet sits before the first stop, so every stop,
+  // the first included, is a move the slider can report.
+  const first = levels.length > 0 && at < 0 ? -1 : 0
+  // A press can choose the first level, which would drop that stop. The track
+  // keeps the scale it was pressed on, so the pointer stays on what it chose.
+  const [pressedOn, setPressedOn] = React.useState<number>()
+  const min = pressedOn ?? first
+  const release = () => setPressedOn(undefined)
   return (
-    <span
-      data-slot="model-level-picker-bars"
-      className="flex h-[18px] w-14 shrink-0 items-end justify-end gap-px"
+    <Slider.Root
+      data-slot="model-level-picker-slider"
+      value={[Math.max(at, min)]}
+      min={min}
+      max={Math.max(min + 1, levels.length - 1)}
+      step={1}
+      disabled={disabled || levels.length === 0 || (levels.length === 1 && at === 0)}
+      onPointerDown={() => setPressedOn(first)}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onValueChange={([next]) => {
+        const level = next === undefined ? undefined : levels[next]
+        if (level && level.value !== value) onChoose(level.value)
+      }}
+      className="group/slider relative flex h-5.5 w-full touch-none select-none items-center data-[disabled]:opacity-40"
     >
-      {bars.map((level, index) => {
-        const on = litAt >= 0 && levels.indexOf(level) <= litAt
-        const turnsOff = off !== undefined && index === 0 && level.value === lit
-        const target = turnsOff ? off : level
-        return (
-          <button
-            key={level.value}
-            type="button"
-            tabIndex={-1}
-            data-slot="model-level-picker-bar"
-            data-level={level.value}
-            data-lit={on || undefined}
-            aria-label={`${row.model.label}, ${target.label}`}
-            disabled={row.model.disabled}
-            onClick={(event) => {
-              event.stopPropagation()
-              onChoose(target.value)
-              keysToRow(event.currentTarget)
-            }}
-            className="group/bar flex h-[18px] w-2.5 items-end justify-center outline-none"
-          >
-            <i
-              aria-hidden="true"
-              style={{ height: `${5 + Math.round((11 * (index + 1)) / bars.length)}px` }}
-              className={cn(
-                "block w-1 rounded-[1.5px] bg-muted-foreground/35 transition-colors [transition-duration:var(--nessa-motion-duration-fast)] group-hover/bar:bg-muted-foreground motion-reduce:transition-none",
-                on &&
-                  "bg-[color-mix(in_oklab,var(--model-level-picker-accent,var(--foreground))_55%,transparent)] group-hover/row:bg-[var(--model-level-picker-accent,var(--foreground))] group-focus-visible/row:bg-[var(--model-level-picker-accent,var(--foreground))] group-data-[selected]/row:bg-[var(--model-level-picker-accent,var(--foreground))]",
-              )}
-            />
-          </button>
-        )
-      })}
-    </span>
+      <Slider.Track className="relative h-1 grow overflow-hidden rounded-full bg-foreground/14">
+        <Slider.Range className="absolute h-full rounded-full bg-foreground/72" />
+      </Slider.Track>
+      <Slider.Thumb
+        aria-label="Thinking"
+        aria-valuetext={valueText}
+        className="block size-3.5 rounded-full bg-foreground shadow-md outline-none focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      />
+    </Slider.Root>
   )
 }
 
 /**
- * The model and how hard it thinks, chosen in one place. A chip names the
- * model in use and its level ("Opus 5 · Low"); it opens a modal dialog with
- * search and Fast across the top, providers in a rail down the left (Starred,
- * All, then each provider, scrolling on its own as providers are added), and
- * the models on the right.
+ * The model and how hard it thinks, chosen in one popover. A chip names the
+ * model in use and its level ("Opus 5 Low"). It opens on the starred models
+ * alone, with "All models" under them; with nothing starred it opens on the
+ * whole catalog: search across the top, one provider's models at a time, and
+ * the providers as tabs along the bottom. Under either list a slider sets how
+ * hard the model in use thinks, with Fast beside it.
  *
- * Each row is a model's mark, its name, a star, and its thinking levels as
- * rising bars lit up to the level it would take. Pressing a name chooses the
- * model and keeps the host's level; pressing a bar chooses the model at that
- * level; pressing the lowest bar while it alone is lit turns thinking off,
- * when the model can. A name closes the picker; a bar keeps it open, so
- * a level can be tried and changed again. The model in use has its mark's tile
- * filled with its provider's colour. From the keyboard: ↑ ↓ move between
- * rows, ← → choose the row's model a level down or up, Enter chooses the row,
- * `s` stars it, and `/` goes to search. A model unstarred on Starred stays
- * there, unstarred, until Starred is next shown.
+ * Pressing a model chooses it and closes the picker; the slider and Fast keep
+ * it open. Which list is up is decided when the picker opens and by "All
+ * models" and Back, never by a star, so starring a model moves nothing. A
+ * model unstarred stays among the starred ones until the picker is next
+ * opened, so a slip can be undone.
  *
- * Which level a model shows, and which it takes when chosen by name, is the
+ * From the keyboard: ↑ ↓ move between rows, Enter chooses, `s` stars a
+ * catalog row, `/` goes to search, and typing on the short list searches the
+ * whole catalog.
+ *
+ * Which level the model in use shows, and which it takes when chosen, is the
  * host's (`levelFor`, `onValueChange`): the picker knows no level names.
  */
 function ModelLevelPicker({
@@ -285,36 +256,40 @@ function ModelLevelPicker({
   searchPlaceholder,
   emptyMessage = "No model matches",
   starredEmptyMessage = "Star a model to keep it here",
+  noModelsMessage = "No models yet",
+  unsetLevelLabel = "Default",
   contentLabel = "Choose a model",
   triggerLabel,
   className,
   contentClassName,
   container: containerProp,
-  swipeLevels = false,
+  alignTo,
+  side = "top",
+  align = "start",
 }: ModelLevelPickerProps) {
   const container = usePortalContainer(containerProp)
   const layerScope = useNessaLayerScope()
-  const layers = usePortalContainerHost()
-  const focusReturn = useOpenerFocusReturn()
-  const panelRef = React.useRef<HTMLDivElement | null>(null)
   const searchRef = React.useRef<HTMLInputElement | null>(null)
+  const contentRef = React.useRef<HTMLDivElement | null>(null)
   const listRef = React.useRef<HTMLDivElement | null>(null)
+  const tabsRef = React.useRef<HTMLDivElement | null>(null)
   const triggerRef = React.useRef<HTMLButtonElement | null>(null)
+  const focusReturn = useOpenerFocusReturn()
+  const leftBy = React.useRef<"press" | undefined>(undefined)
   const composedTriggerRef = useComposedRefs(triggerRef, ref)
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
   const open = openProp ?? uncontrolledOpen
   const [query, setQuery] = React.useState("")
   const starsOffered = onStarredChange !== undefined
-  const [filter, setFilter] = React.useState<Filter>({ kind: "all" })
 
   const selectedGroup = groups.find((group) => group.id === value?.providerId)
   const selectedModel = selectedGroup?.models.find((model) => model.id === value?.modelId)
+  const levels = selectedModel?.levels ?? []
   const selectedLevel =
     selectedGroup && selectedModel
-      ? selectedModel.levels?.find(
-          (level) => level.value === levelFor?.(selectedModel, selectedGroup),
-        )
+      ? levels.find((level) => level.value === levelFor?.(selectedModel, selectedGroup))
       : undefined
+  const thinks = groups.some((group) => group.models.some((model) => model.levels?.length))
 
   const allRows = React.useMemo<Row[]>(
     () =>
@@ -328,26 +303,42 @@ function ModelLevelPicker({
   const starredRows = starred
     .map((ref) => allRows.find((row) => sameRef(ref, row.group.id, row.model.id)))
     .filter((row): row is Row => row !== undefined)
-  // The rows Starred showed when it was last shown. One unstarred since stays
-  // in its place, shown unstarred, so a mistaken unstar can be undone where it
-  // happened; it leaves the next time Starred is shown.
+  const inUse = allRows.find((row) => sameRef(value, row.group.id, row.model.id))
+  const hasShortList = starsOffered && starredRows.length > 0
+
+  const [page, setPage] = React.useState<Page>("catalog")
+  const [opensShort, setOpensShort] = React.useState(false)
+  const [tab, setTab] = React.useState<Tab>({ kind: "starred" })
+  // The starred models and the one in use, as they were when the picker
+  // opened. A model unstarred or replaced since stays in its place, so a
+  // mistaken unstar can be undone where it happened.
   const [starredShown, setStarredShown] = React.useState<readonly string[]>([])
+  const [ledBy, setLedBy] = React.useState<string>()
+  const [leadsUnstarred, setLeadsUnstarred] = React.useState(false)
   const shownStarredRows = [
     ...starredShown
       .map((key) => allRows.find((row) => row.key === key))
       .filter((row): row is Row => row !== undefined),
     ...starredRows.filter((row) => !starredShown.includes(row.key)),
   ]
-  const showFilter = (next: Filter) => {
-    setFilter(next)
-    if (next.kind === "starred") setStarredShown(starredRows.map((row) => row.key))
-  }
-
-  /** Where the picker opens: the starred list when there is one, else the provider in use. */
-  const openingFilter = (): Filter => {
-    if (starsOffered && starredRows.length > 0) return { kind: "starred" }
-    if (selectedGroup) return { kind: "group", id: selectedGroup.id }
-    return { kind: "all" }
+  const leading = allRows.find((row) => row.key === (ledBy ?? inUse?.key))
+  const shortRows =
+    leading && (leadsUnstarred || !shownStarredRows.includes(leading))
+      ? [leading, ...shownStarredRows.filter((row) => row !== leading)]
+      : shownStarredRows
+  const providerInUse = selectedGroup ?? groups[0]
+  const tabInUse: Tab = providerInUse
+    ? { kind: "group", id: providerInUse.id }
+    : { kind: "starred" }
+  // A provider can leave while its tab is up.
+  const tabShown =
+    (tab.kind === "group" && !groups.some((group) => group.id === tab.id)) ||
+    (tab.kind === "starred" && !starsOffered)
+      ? tabInUse
+      : tab
+  const showCatalog = () => {
+    setPage("catalog")
+    setTab(tabInUse)
   }
 
   // Each opening starts afresh, however it was opened (the trigger, `open`,
@@ -356,8 +347,13 @@ function ModelLevelPicker({
   if (open !== openedAt) {
     setOpenedAt(open)
     if (open) {
-      showFilter(openingFilter())
       setQuery("")
+      setStarredShown(starredRows.map((row) => row.key))
+      setLedBy(inUse?.key)
+      setLeadsUnstarred(inUse !== undefined && !starredRows.includes(inUse))
+      setOpensShort(hasShortList)
+      if (hasShortList) setPage("short")
+      else showCatalog()
     }
   }
 
@@ -367,80 +363,75 @@ function ModelLevelPicker({
   }
 
   const normalized = query.trim().toLocaleLowerCase()
-  const visible: Row[] = normalized
-    ? allRows.filter((row) =>
-        [row.model.label, row.model.shortLabel, row.group.label, row.model.id].some((text) =>
-          text?.toLocaleLowerCase().includes(normalized),
-        ),
-      )
-    : filter.kind === "starred"
-      ? shownStarredRows
-      : filter.kind === "group"
-        ? allRows.filter((row) => row.group.id === filter.id)
-        : allRows
-  const grouped = normalized !== "" || filter.kind === "all"
+  const visible: Row[] =
+    page === "short"
+      ? shortRows
+      : normalized
+        ? allRows.filter((row) =>
+            [row.model.label, row.model.shortLabel, row.group.label, row.model.id].some((text) =>
+              text?.toLocaleLowerCase().includes(normalized),
+            ),
+          )
+        : tabShown.kind === "starred"
+          ? shownStarredRows
+          : allRows.filter((row) => row.group.id === tabShown.id)
 
-  const choose = (row: Row, level?: string) => {
+  const choose = (row: Row) => {
     if (row.model.disabled) return
-    onValueChange?.({
-      providerId: row.group.id,
-      modelId: row.model.id,
-      ...(level === undefined ? {} : { level }),
-    })
+    onValueChange?.({ providerId: row.group.id, modelId: row.model.id })
     setOpen(false)
-  }
-
-  /** A bar: the model at that level, keeping the picker open to try another. */
-  const chooseLevel = (row: Row, level: string) => {
-    if (row.model.disabled) return
-    onValueChange?.({ providerId: row.group.id, modelId: row.model.id, level })
   }
 
   const toggleStar = (row: Row) => {
     if (!onStarredChange) return
-    const ref = { providerId: row.group.id, modelId: row.model.id }
-    // A star given while Starred is up (say from a search on it) joins what
-    // Starred shows, so unstarring it there can be undone too.
     if (!isStarred(row))
       setStarredShown((shown) => (shown.includes(row.key) ? shown : [...shown, row.key]))
     onStarredChange(
       isStarred(row)
-        ? starred.filter((each) => !sameRef(each, ref.providerId, ref.modelId))
-        : [...starred, ref],
+        ? starred.filter((each) => !sameRef(each, row.group.id, row.model.id))
+        : [...starred, { providerId: row.group.id, modelId: row.model.id }],
     )
   }
 
   const rowElements = () =>
     Array.from(
-      listRef.current?.querySelectorAll<HTMLElement>('[data-slot="model-level-picker-row"]') ?? [],
+      contentRef.current?.querySelectorAll<HTMLElement>(
+        '[data-slot="model-level-picker-row"], [data-slot="model-level-picker-all"]',
+      ) ?? [],
     )
-
   const focusRow = (key: string | undefined, fallback: "first" | "last" = "first") => {
     const rows = rowElements()
     const target =
-      rows.find((row) => row.dataset.key === key) ?? (fallback === "first" ? rows[0] : rows.at(-1))
-    target?.focus()
+      (key === undefined ? undefined : rows.find((row) => row.dataset.key === key)) ??
+      (fallback === "first" ? rows[0] : rows.at(-1))
+    target?.focus({ preventScroll: true })
     target?.scrollIntoView?.({ block: "nearest" })
   }
 
-  /**
-   * Moves a row's level `steps` steps (negative is down), without closing,
-   * so a person can step through it. With no level lit yet, a step up lights
-   * the first and a step down the last.
-   */
-  const stepLevel = (row: Row, steps: number) => {
-    const levels = row.model.levels ?? []
-    if (levels.length === 0 || row.model.disabled || steps === 0) return
-    const current = levels.findIndex((level) => level.value === levelFor?.(row.model, row.group))
-    const at =
-      current < 0 ? (steps > 0 ? steps - 1 : levels.length + steps) : current + steps
-    const next = levels[Math.max(0, Math.min(levels.length - 1, at))]
-    if (!next || next.value === levelFor?.(row.model, row.group)) return
-    onValueChange?.({ providerId: row.group.id, modelId: row.model.id, level: next.value })
+  // Focus follows the page: the row in use takes it on the short list, which
+  // has no search, and search takes it in the catalog.
+  const focusPage = React.useRef(() => {})
+  focusPage.current = () => {
+    if (page === "short") {
+      focusRow(inUse?.key)
+      return
+    }
+    rowElements()
+      .find((row) => row.dataset.key === inUse?.key)
+      ?.scrollIntoView?.({ block: "nearest" })
+    searchRef.current?.focus({ preventScroll: true })
   }
+  const focused = React.useRef<Page | undefined>(undefined)
+  React.useLayoutEffect(() => {
+    if (!open) {
+      focused.current = undefined
+      return
+    }
+    if (focused.current !== undefined && focused.current !== page) focusPage.current()
+    focused.current = page
+  }, [open, page])
 
-  const onRowKeyDown = (event: React.KeyboardEvent<HTMLDivElement>, row: Row) => {
-    if (event.target !== event.currentTarget) return
+  const moveFrom = (event: React.KeyboardEvent<HTMLElement>) => {
     const rows = rowElements()
     const at = rows.indexOf(event.currentTarget)
     switch (event.key) {
@@ -449,23 +440,24 @@ function ModelLevelPicker({
         event.preventDefault()
         const next = rows[at + (event.key === "ArrowDown" ? 1 : -1)]
         if (next) {
-          next.focus()
+          next.focus({ preventScroll: true })
           next.scrollIntoView?.({ block: "nearest" })
         } else if (event.key === "ArrowUp") searchRef.current?.focus()
-        return
+        return true
       }
       case "Home":
       case "End":
         event.preventDefault()
         focusRow(undefined, event.key === "Home" ? "first" : "last")
-        return
-      case "ArrowLeft":
-      case "ArrowRight": {
-        if ((row.model.levels ?? []).length === 0) return
-        event.preventDefault()
-        stepLevel(row, event.key === "ArrowRight" ? 1 : -1)
-        return
-      }
+        return true
+      default:
+        return false
+    }
+  }
+
+  const onRowKeyDown = (event: React.KeyboardEvent<HTMLDivElement>, row: Row) => {
+    if (event.target !== event.currentTarget || moveFrom(event)) return
+    switch (event.key) {
       case "Enter":
       case " ":
         event.preventDefault()
@@ -473,119 +465,132 @@ function ModelLevelPicker({
         return
       case "s":
       case "S":
-        if (event.metaKey || event.ctrlKey || event.altKey) return
+        if (page === "short" || event.metaKey || event.ctrlKey || event.altKey) return
         event.preventDefault()
         toggleStar(row)
         return
       case "/":
+        if (page === "short") return
         event.preventDefault()
         searchRef.current?.focus()
         return
     }
   }
 
-  const railEntries: { filter: Filter; label: string; icon: React.ReactNode; count: number; group?: ModelLevelPickerGroup }[] = [
+  // Typing on the short list looks through every model, not only these.
+  const searchFromShort = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (page !== "short" || event.defaultPrevented) return
+    if (event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return
+    if (event.key.length !== 1 || event.key === " ") return
+    if ((event.target as HTMLElement).closest('[data-slot="model-level-picker-foot"]')) return
+    event.preventDefault()
+    showCatalog()
+    setQuery(event.key === "/" ? "" : event.key)
+  }
+
+  const tabs: { tab: Tab; id: string; label: string; icon: React.ReactNode }[] = [
     ...(starsOffered
-      ? [{ filter: { kind: "starred" } as Filter, label: "Starred", icon: <Star className="size-3.5" fill="currentColor" />, count: starredRows.length }]
+      ? [
+          {
+            tab: { kind: "starred" } as Tab,
+            id: "starred",
+            label: "Starred",
+            icon: <Star aria-hidden="true" className="size-4" />,
+          },
+        ]
       : []),
-    { filter: { kind: "all" }, label: "All models", icon: <LayoutGrid className="size-3.5" />, count: allRows.length },
     ...groups.map((group) => ({
-      filter: { kind: "group", id: group.id } as Filter,
+      tab: { kind: "group", id: group.id } as Tab,
+      id: group.id,
       label: group.label,
       icon: <ModelLevelPickerMark group={group} />,
-      count: group.models.length,
-      group,
     })),
   ]
-  const sameFilter = (a: Filter, b: Filter) =>
-    a.kind === b.kind && (a.kind !== "group" || (b.kind === "group" && a.id === b.id))
+  const tabUp = tabKey(tabShown)
 
   // One Tab stop in the list: the model in use where it is shown, else the first.
-  const tabStop =
-    visible.find((row) => sameRef(value, row.group.id, row.model.id))?.key ?? visible[0]?.key
+  const tabStop = visible.find((row) => row.key === inUse?.key)?.key ?? visible[0]?.key
 
-  // One wheel gesture keeps to the direction its first event took. A
-  // sideways one steps the level of the row it began over; an up-and-down
-  // one is left to scroll the list. The latest render's rows and handler are
-  // read through a ref, since the listener is added once.
-  const gesture = React.useRef<{ axis?: "x" | "y"; row?: string; sum: number; last: number }>({
-    sum: 0,
-    last: -Infinity,
-  })
-  const swipeState = React.useRef({ visible, stepLevel })
-  swipeState.current = { visible, stepLevel }
-  const listSwipeRef = React.useCallback(
-    (list: HTMLDivElement | null) => {
-      listRef.current = list
-      if (!list || !swipeLevels) return
-      const onWheel = (event: WheelEvent) => {
-        if (event.ctrlKey) return // a pinch zooms
-        const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? list.clientWidth : 1
-        const dx = event.deltaX * scale
-        const dy = event.deltaY * scale
-        const state = gesture.current
-        if (event.timeStamp - state.last > GESTURE_GAP_MS) {
-          state.axis = undefined
-          state.row = undefined
-          state.sum = 0
-        }
-        state.last = event.timeStamp
-        if (dx === 0 && dy === 0) return
-        if (!state.axis) {
-          state.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y"
-          state.row = (event.target as Element | null)
-            ?.closest?.<HTMLElement>('[data-slot="model-level-picker-row"]')?.dataset.key
-        }
-        if (state.axis === "y") return
-        event.preventDefault()
-        const row = swipeState.current.visible.find((each) => each.key === state.row)
-        if (!row) return
-        // Fingers moving right light more bars: on a Mac that is a negative deltaX.
-        state.sum -= dx
-        // Every step this event crossed goes in one change: the host's level
-        // does not move until it renders, so separate steps would all start
-        // from the same one.
-        const steps = Math.trunc(state.sum / LEVEL_STEP)
-        state.sum -= steps * LEVEL_STEP
-        swipeState.current.stepLevel(row, steps)
-      }
-      list.addEventListener("wheel", onWheel, { passive: false })
-      return () => list.removeEventListener("wheel", onWheel)
-    },
-    [swipeLevels],
-  )
+  // Where the popover hangs from: the trigger, or the span from the trigger's
+  // start to its surface's end, as tall as that surface, so the popover clears
+  // the surface and ends within it.
+  const anchorRect = () => {
+    const trigger = triggerRef.current?.getBoundingClientRect() ?? new DOMRect()
+    const surface = alignTo?.current?.getBoundingClientRect()
+    if (!surface) return trigger
+    return new DOMRect(
+      trigger.left,
+      surface.top,
+      Math.max(trigger.width, surface.right - trigger.left),
+      surface.height,
+    )
+  }
+  const latestRect = React.useRef(anchorRect)
+  latestRect.current = anchorRect
+  const anchor = () => ({ getBoundingClientRect: () => latestRect.current() })
+  const anchorRef = React.useRef(anchor())
+  // Where it goes is settled for the whole opening, with the room the catalog
+  // needs, so All models never has to squeeze or move to the other side.
+  const [placed, setPlaced] = React.useState<{ spare: number; side: "top" | "bottom" }>()
+  const aligned = alignTo !== undefined
+  React.useLayoutEffect(() => {
+    if (!open) return
+    // A new anchor for each opening: the popover takes one only when it changes,
+    // and a trigger that mounted after the last one has taken its place.
+    anchorRef.current = anchor()
+    const rect = latestRect.current()
+    const view = triggerRef.current?.ownerDocument.defaultView
+    const above = rect.top
+    const below = (view?.innerHeight ?? 0) - rect.bottom
+    const [room, other] = side === "top" ? [above, below] : [below, above]
+    const rem = view
+      ? Number.parseFloat(view.getComputedStyle(view.document.documentElement).fontSize)
+      : 16
+    const turned = room < catalogRoomRem * (rem || 16) && other > room
+    setPlaced({
+      spare: aligned ? rect.width : Infinity,
+      side: turned ? (side === "top" ? "bottom" : "top") : side,
+    })
+  }, [open, side, aligned])
+  const spare = placed?.spare ?? Infinity
+
+  // Many providers are more than one line of tabs: the one that is up is brought into view.
+  React.useLayoutEffect(() => {
+    const strip = tabsRef.current
+    const up = strip?.querySelector<HTMLElement>('[aria-current="true"]')
+    if (!strip || !up) return
+    const past = up.offsetLeft + up.offsetWidth - strip.clientWidth - strip.scrollLeft
+    const before = strip.scrollLeft - up.offsetLeft
+    if (past > 0) strip.scrollLeft += past + 6
+    else if (before > 0) strip.scrollLeft -= before + 6
+  }, [open, page, tabUp])
 
   const renderRow = (row: Row) => {
-    const selected = sameRef(value, row.group.id, row.model.id)
+    const selected = row.key === inUse?.key
     const starredRow = isStarred(row)
-    const onStarredList = filter.kind === "starred" && !normalized
-    const lit = levelFor?.(row.model, row.group)
     return (
       <div
         key={row.key}
         role="option"
         tabIndex={row.key === tabStop ? 0 : -1}
+        aria-label={row.model.label}
         aria-selected={selected}
         aria-disabled={row.model.disabled || undefined}
-        aria-keyshortcuts={starsOffered ? "S" : undefined}
+        aria-keyshortcuts={page === "catalog" && starsOffered ? "S" : undefined}
         data-slot="model-level-picker-row"
         data-key={row.key}
         data-provider={row.group.id}
         data-model={row.model.id}
         data-selected={selected || undefined}
-        style={accentStyle(row.group)}
         onClick={() => choose(row)}
         onKeyDown={(event) => onRowKeyDown(event, row)}
-        className={cn(
-          "group/row flex h-[34px] min-w-0 cursor-pointer items-center gap-2 rounded-lg px-1.5 nessa-text-3 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground aria-disabled:pointer-events-none aria-disabled:opacity-45",
-          selected && "text-foreground",
-        )}
+        className="group/row flex h-8.5 min-w-0 shrink-0 cursor-default select-none items-center gap-2.5 rounded-lg pr-2 pl-2 nessa-text-3 text-popover-foreground outline-hidden hover:bg-accent focus-visible:bg-accent aria-disabled:pointer-events-none aria-disabled:opacity-45"
       >
-        <ModelLevelPickerMark group={row.group} selected={selected} />
+        <ModelLevelPickerMark group={row.group} />
         <span data-slot="model-level-picker-row-label" className="min-w-0 flex-1 truncate">
-          {row.model.label}
+          {rowName(row.model)}
         </span>
-        {starsOffered ? (
+        {page === "catalog" && starsOffered ? (
           <button
             type="button"
             tabIndex={-1}
@@ -595,53 +600,36 @@ function ModelLevelPicker({
             onClick={(event) => {
               event.stopPropagation()
               toggleStar(row)
-              keysToRow(event.currentTarget)
+              event.currentTarget
+                .closest<HTMLElement>('[data-slot="model-level-picker-row"]')
+                ?.focus({ preventScroll: true })
             }}
             className={cn(
-              "flex size-[22px] shrink-0 items-center justify-center rounded-md text-muted-foreground/60 opacity-0 outline-none transition-opacity [transition-duration:var(--nessa-motion-duration-fast)] hover:bg-background/40 hover:text-muted-foreground group-hover/row:opacity-100 group-focus-visible/row:opacity-100 motion-reduce:transition-none",
-              starredRow && "text-muted-foreground opacity-100",
-              // On Starred every star shows, so one just unstarred can be put back.
-              onStarredList && "opacity-100",
+              "-my-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none transition-opacity [transition-duration:var(--nessa-motion-duration-fast)] hover:text-foreground group-hover/row:opacity-100 group-focus-visible/row:opacity-100 motion-reduce:transition-none",
+              (starredRow || (tabShown.kind === "starred" && !normalized)) && "opacity-100",
             )}
           >
             <Star className="size-3.5" fill={starredRow ? "currentColor" : "none"} aria-hidden="true" />
           </button>
         ) : null}
-        <LevelBars row={row} lit={lit} onChoose={(level) => chooseLevel(row, level)} />
+        <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
+          {selected ? <Check className="size-4" /> : null}
+        </span>
       </div>
     )
   }
 
-  const rows = () => {
-    if (visible.length === 0) {
-      return (
-        <p data-slot="model-level-picker-empty" className="m-0 px-2 py-4 nessa-text-3 text-muted-foreground">
-          {normalized ? `${emptyMessage} “${query.trim()}”` : filter.kind === "starred" ? starredEmptyMessage : emptyMessage}
-        </p>
-      )
-    }
-    if (!grouped) return visible.map(renderRow)
-    return groups.map((group) => {
-      const inGroup = visible.filter((row) => row.group.id === group.id)
-      if (inGroup.length === 0) return null
-      return (
-        <div key={group.id} role="group" aria-label={group.label} className="grid gap-px">
-          <div
-            aria-hidden="true"
-            data-slot="model-level-picker-group-label"
-            className="px-2 pt-2 pb-1 nessa-text-1 font-medium uppercase tracking-[0.05em] text-muted-foreground/70"
-          >
-            {group.label}
-          </div>
-          {inGroup.map(renderRow)}
-        </div>
-      )
-    })
-  }
+  const levelWords = !selectedModel
+    ? ""
+    : levels.length === 0
+      ? "Not on this model"
+      : (selectedLevel?.label ?? unsetLevelLabel)
+  const fastOn = fast !== undefined && fast.available && fast.pressed
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
-      <DialogPrimitive.Trigger asChild>
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      {alignTo ? <Popover.Anchor virtualRef={anchorRef} /> : null}
+      <Popover.Trigger asChild>
         <button
           ref={composedTriggerRef}
           type="button"
@@ -650,7 +638,7 @@ function ModelLevelPicker({
           aria-label={
             triggerLabel ??
             (selectedModel
-              ? `Change model, currently ${selectedModel.label}${selectedLevel ? `, ${selectedLevel.label}` : ""}`
+              ? `Change model, currently ${[selectedModel.label, selectedLevel?.label, fastOn ? "Fast" : undefined].filter(Boolean).join(", ")}`
               : placeholder)
           }
           className={cn(
@@ -660,159 +648,227 @@ function ModelLevelPicker({
         >
           {selectedGroup ? <ModelLevelPickerMark group={selectedGroup} /> : null}
           <span data-slot="model-level-picker-trigger-label" className="min-w-0 truncate">
-            {selectedModel ? (selectedModel.shortLabel ?? selectedModel.label) : placeholder}
+            {selectedModel ? rowName(selectedModel) : placeholder}
           </span>
+          {fastOn ? (
+            <Zap
+              aria-hidden="true"
+              data-slot="model-level-picker-trigger-fast"
+              className="-ml-0.5 size-3.5 shrink-0"
+              fill="currentColor"
+            />
+          ) : null}
           {selectedLevel ? (
-            <span data-slot="model-level-picker-trigger-level" className="shrink-0 text-muted-foreground">
+            <span data-slot="model-level-picker-trigger-level" className="shrink-0 font-normal text-muted-foreground">
               {selectedLevel.label}
             </span>
           ) : null}
           <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
-      </DialogPrimitive.Trigger>
-      <DialogPrimitive.Portal container={container}>
-        <DialogPrimitive.Overlay
+      </Popover.Trigger>
+      <Popover.Portal container={container}>
+        <Popover.Content
           {...layerScope}
-          data-slot="model-level-picker-overlay"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-xs"
+          ref={contentRef}
+          data-slot="model-level-picker"
+          data-page={page}
+          aria-label={contentLabel}
+          side={placed?.side ?? side}
+          align={spare < pageWidth[page] ? "end" : align}
+          sideOffset={8}
+          collisionPadding={12}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            leftBy.current = undefined
+            focusReturn.capture(contentRef.current)
+            focusPage.current()
+          }}
+          // Escape with a search clears it first; the popover listens before the field does.
+          onEscapeKeyDown={(event) => {
+            if (!query) return
+            event.preventDefault()
+            setQuery("")
+            searchRef.current?.focus()
+          }}
+          onInteractOutside={() => {
+            leftBy.current = "press"
+          }}
+          // A press elsewhere has already put focus where it belongs.
+          onCloseAutoFocus={(event) => {
+            if (leftBy.current === undefined) focusReturn.release(event)
+          }}
+          onKeyDown={searchFromShort}
+          style={{ width: pageWidth[page] }}
+          className={cn(
+            "z-50 flex max-h-(--radix-popover-content-available-height) max-w-[calc(100vw-1.5rem)] origin-(--radix-popover-content-transform-origin) flex-col overflow-hidden rounded-2xl border border-hairline bg-popover font-sans text-popover-foreground shadow-xl outline-none data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+            contentClassName,
+          )}
         >
-          <DialogPrimitive.Content
-            ref={panelRef}
-            data-slot="model-level-picker"
-            aria-modal="true"
-            aria-describedby={undefined}
-            onOpenAutoFocus={(event) => {
-              focusReturn.capture(panelRef.current)
-              event.preventDefault()
-              searchRef.current?.focus()
-            }}
-            onCloseAutoFocus={(event) => focusReturn.release(event)}
-            // Escape with a search clears it first; the dialog listens before the field does.
-            onEscapeKeyDown={(event) => {
-              if (!query) return
-              event.preventDefault()
-              setQuery("")
-              searchRef.current?.focus()
-            }}
+          {page === "catalog" ? (
+            <div className="flex h-10.5 shrink-0 items-center gap-2 border-b border-hairline px-3.5 text-muted-foreground">
+              {opensShort ? (
+                <button
+                  type="button"
+                  data-slot="model-level-picker-back"
+                  aria-label="Back to starred models"
+                  onClick={() => {
+                    setQuery("")
+                    setPage("short")
+                  }}
+                  className="-m-1 flex size-6 shrink-0 items-center justify-center rounded-md outline-none hover:text-foreground focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  <ChevronLeft aria-hidden="true" className="size-4" />
+                </button>
+              ) : (
+                <Search aria-hidden="true" className="size-4 shrink-0" />
+              )}
+              <label data-slot="model-level-picker-search" className="flex h-full min-w-0 flex-1 items-center">
+                <input
+                  ref={searchRef}
+                  type="text"
+                  value={query}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="Search models"
+                  placeholder={searchPlaceholder ?? `Search ${allRows.length} models`}
+                  onChange={(event) => {
+                    setQuery(event.target.value)
+                    if (listRef.current) listRef.current.scrollTop = 0
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return
+                    if (event.key === "ArrowDown") {
+                      event.preventDefault()
+                      focusRow(normalized ? undefined : inUse?.key)
+                    } else if (event.key === "Enter" && normalized) {
+                      const first = visible.find((row) => !row.model.disabled)
+                      if (!first) return
+                      event.preventDefault()
+                      choose(first)
+                    }
+                  }}
+                  className="min-w-0 flex-1 bg-transparent nessa-text-3 text-foreground outline-none placeholder:text-muted-foreground/70"
+                />
+              </label>
+            </div>
+          ) : null}
+          <div
+            ref={listRef}
+            role="listbox"
+            aria-label="Models"
+            data-slot="model-level-picker-list"
             className={cn(
-              "flex h-[min(28rem,100%)] w-full max-w-[39rem] flex-col font-sans outline-none",
-              contentClassName,
+              "flex min-h-0 shrink flex-col overflow-y-auto p-1.5 [scrollbar-width:none]",
+              page === "catalog" ? "h-67" : "max-h-80 pb-0",
             )}
           >
-            <PortalContainerProvider container={layers.container}>
-              <div
-                data-slot="model-level-picker-surface"
-                className="grid min-h-0 flex-1 grid-rows-[auto_1fr] overflow-hidden rounded-xl border border-foreground/15 bg-popover text-popover-foreground shadow-2xl animate-nessa-enter"
+            {visible.map(renderRow)}
+            {visible.length === 0 ? (
+              <p
+                data-slot="model-level-picker-empty"
+                className="m-0 px-2.5 py-5 text-center nessa-text-3 text-muted-foreground"
               >
-                <DialogPrimitive.Title className="sr-only">{contentLabel}</DialogPrimitive.Title>
-                <div data-slot="model-level-picker-top" className="flex items-center gap-2 border-b border-foreground/8 p-2.5">
-                  <label
-                    data-slot="model-level-picker-search"
-                    className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border border-foreground/8 bg-background/50 px-2.5 text-muted-foreground"
+                {normalized
+                  ? `${emptyMessage} “${query.trim()}”`
+                  : tabShown.kind === "starred" && starsOffered
+                    ? starredEmptyMessage
+                    : noModelsMessage}
+              </p>
+            ) : null}
+          </div>
+          {page === "short" ? (
+            <div className="flex shrink-0 flex-col px-1.5 pb-1.5">
+              <button
+                type="button"
+                data-slot="model-level-picker-all"
+                onClick={showCatalog}
+                onKeyDown={moveFrom}
+                className="flex h-8.5 shrink-0 items-center gap-2.5 rounded-lg pr-2 pl-8.5 text-left nessa-text-3 text-muted-foreground outline-hidden hover:bg-accent focus-visible:bg-accent"
+              >
+                <span className="min-w-0 flex-1 truncate">All models</span>
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+              </button>
+            </div>
+          ) : null}
+          {page === "catalog" ? (
+            <div
+              ref={tabsRef}
+              role="group"
+              aria-label="Providers"
+              data-slot="model-level-picker-tabs"
+              className="relative flex shrink-0 gap-0.5 overflow-x-auto border-t border-hairline p-1.5 [scrollbar-width:none]"
+            >
+              {tabs.map((each) => {
+                const current = !normalized && tabKey(each.tab) === tabUp
+                return (
+                  <button
+                    key={tabKey(each.tab)}
+                    type="button"
+                    data-slot="model-level-picker-tab"
+                    data-tab={each.id}
+                    aria-label={each.label}
+                    aria-current={current ? "true" : undefined}
+                    title={each.label}
+                    onClick={() => {
+                      setQuery("")
+                      setTab(each.tab)
+                      if (listRef.current) listRef.current.scrollTop = 0
+                    }}
+                    className={cn(
+                      "flex h-7.5 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 nessa-text-2 font-medium text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      current && "bg-accent text-foreground",
+                    )}
                   >
-                    <Search aria-hidden="true" className="size-3.5 shrink-0" />
-                    <input
-                      ref={searchRef}
-                      type="text"
-                      value={query}
-                      autoComplete="off"
-                      spellCheck={false}
-                      aria-label="Search models"
-                      placeholder={searchPlaceholder ?? `Search ${allRows.length} models`}
-                      onChange={(event) => setQuery(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "ArrowDown") {
-                          event.preventDefault()
-                          focusRow(value ? rowKey(value.providerId, value.modelId) : undefined)
-                        } else if (event.key === "Enter") {
-                          const first = visible.find((row) => !row.model.disabled)
-                          if (first) {
-                            event.preventDefault()
-                            choose(first)
-                          }
-                        }
-                      }}
-                      className="min-w-0 flex-1 bg-transparent nessa-text-3 text-foreground outline-none placeholder:text-muted-foreground/70"
-                    />
-                  </label>
-                  {fast ? (
-                    <ModelFastMode
-                      pressed={fast.available && fast.pressed}
-                      onPressedChange={fast.onPressedChange}
-                      disabled={!fast.available}
-                      title={fast.available ? "Fast mode" : "This model has no Fast mode"}
-                      data-slot="model-level-picker-fast"
-                      className="rounded-lg border border-foreground/8"
-                    />
-                  ) : null}
-                </div>
-                <div className="grid min-h-0 grid-cols-[11rem_1fr] max-sm:grid-cols-[3.25rem_1fr]">
-                  <nav
-                    aria-label="Providers"
-                    data-slot="model-level-picker-rail"
-                    className="grid min-h-0 content-start gap-px overflow-y-auto border-r border-foreground/8 p-1.5 [scrollbar-width:thin]"
-                  >
-                    {railEntries.map((entry, index) => {
-                      const current = !normalized && sameFilter(entry.filter, filter)
-                      const inUse = entry.group !== undefined && entry.group.id === selectedGroup?.id
-                      return (
-                        <React.Fragment key={entry.filter.kind === "group" ? entry.filter.id : entry.filter.kind}>
-                          {entry.group && index > 0 && !railEntries[index - 1]?.group ? (
-                            <div aria-hidden="true" className="mx-1.5 my-1 h-px bg-foreground/8" />
-                          ) : null}
-                          <button
-                            type="button"
-                            data-slot="model-level-picker-rail-item"
-                            data-filter={entry.filter.kind === "group" ? entry.filter.id : entry.filter.kind}
-                            aria-current={current ? "true" : undefined}
-                            aria-label={inUse ? `${entry.label}, in use` : entry.label}
-                            title={entry.label}
-                            onClick={() => {
-                              setQuery("")
-                              showFilter(entry.filter)
-                              if (listRef.current) listRef.current.scrollTop = 0
-                            }}
-                            className={cn(
-                              "flex h-[30px] w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left nessa-text-3 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-sm:justify-center max-sm:px-0",
-                              current && "bg-accent text-foreground",
-                            )}
-                          >
-                            <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
-                              {entry.icon}
-                            </span>
-                            <span className="min-w-0 flex-1 truncate max-sm:hidden">{entry.label}</span>
-                            {inUse ? (
-                              <span
-                                data-slot="model-level-picker-in-use"
-                                aria-hidden="true"
-                                className="size-[5px] shrink-0 rounded-full bg-foreground max-sm:hidden"
-                              />
-                            ) : null}
-                            <span aria-hidden="true" className="shrink-0 font-mono nessa-text-1 text-muted-foreground/70 max-sm:hidden">
-                              {entry.count}
-                            </span>
-                          </button>
-                        </React.Fragment>
-                      )
-                    })}
-                  </nav>
-                  <div
-                    ref={listSwipeRef}
-                    role="listbox"
-                    aria-label="Models"
-                    data-slot="model-level-picker-list"
-                    className="grid min-h-0 min-w-0 content-start gap-px overflow-y-auto p-1.5 [scrollbar-width:thin]"
-                  >
-                    {rows()}
-                  </div>
-                </div>
+                    {each.icon}
+                    {current ? <span className="max-w-32 truncate">{each.label}</span> : null}
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
+          {thinks || fast ? (
+            <div
+              data-slot="model-level-picker-foot"
+              className="shrink-0 border-t border-hairline px-3.5 pt-2 pb-2.5"
+            >
+              <div className="flex h-6 items-center gap-1.5 nessa-text-3">
+                <span>Thinking</span>
+                <span data-slot="model-level-picker-level" className="text-muted-foreground">
+                  {levelWords}
+                </span>
+                {fast ? (
+                  <ModelFastMode
+                    pressed={fastOn}
+                    onPressedChange={fast.onPressedChange}
+                    disabled={!fast.available}
+                    title={fast.available ? "Fast mode" : "This model has no Fast mode"}
+                    icon={({ pressed }) => (
+                      <>
+                        <Zap aria-hidden="true" className="size-3.5" fill={pressed ? "currentColor" : "none"} />
+                        Fast
+                      </>
+                    )}
+                    className={cn(
+                      "-mr-1.5 ml-auto h-6 w-auto gap-1 pr-2.5 pl-2 nessa-text-2 font-medium hover:bg-accent hover:text-foreground",
+                      fastOn && "bg-accent text-foreground",
+                    )}
+                  />
+                ) : null}
               </div>
-            </PortalContainerProvider>
-            <div ref={layers.setContainer} data-slot="model-level-picker-layers" />
-          </DialogPrimitive.Content>
-        </DialogPrimitive.Overlay>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+              <LevelSlider
+                levels={levels}
+                value={selectedLevel?.value}
+                valueText={levelWords}
+                disabled={selectedModel?.disabled === true}
+                onChoose={(level) => {
+                  if (value) onValueChange?.({ ...value, level })
+                }}
+              />
+            </div>
+          ) : null}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }
 

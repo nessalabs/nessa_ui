@@ -2257,7 +2257,7 @@
       "name": "model-level-picker",
       "type": "registry:ui",
       "title": "Model Level Picker",
-      "description": "A modal chooser for a model and its thinking level together, with a provider rail, stars and Fast.",
+      "description": "A popover for a model and its thinking level together: the starred models first, the whole catalog behind them, and Fast.",
       "dependencies": [
         "lucide-react",
         "radix-ui"
