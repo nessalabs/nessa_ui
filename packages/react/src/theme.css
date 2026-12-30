@@ -193,6 +193,15 @@
      see docs/architecture/chart-series-ramp.md. */
   --nessa-market-gain: oklch(0.5 0.135 148);
   --nessa-market-loss: oklch(0.55 0.19 27);
+  /* Mini view tones: the one colour a small view an agent shows may carry, so
+     a timer is told from a pull request at a glance. Each is written as text
+     and drawn as a mark, plain on the card and on its own wash (26% while pressed), so each
+     holds 4.5:1 on both. They name colours, not meanings: a tone never says
+     good, bad or waiting, which have the market and attention tokens. */
+  --nessa-view-orange: oklch(0.47 0.115 52);
+  --nessa-view-green: oklch(0.45 0.115 148);
+  --nessa-view-blue: oklch(0.49 0.15 252);
+  --nessa-view-red: oklch(0.47 0.17 27);
   /* Attention — the one warm hue in a graphite kit: something waits on the
      person, such as a decision an agent asked, and the choice it suggests.
      Written as text (a live dot, a "Suggested" word), so it is held to 4.5:1
@@ -359,6 +368,10 @@
   --nessa-diff-dark-addition: oklch(0.6222 0.1661 146.22);
   --nessa-market-gain: oklch(0.8 0.19 150);
   --nessa-market-loss: oklch(0.7 0.19 25);
+  --nessa-view-orange: oklch(0.77 0.165 56);
+  --nessa-view-green: oklch(0.77 0.2 147);
+  --nessa-view-blue: oklch(0.76 0.12 240);
+  --nessa-view-red: oklch(0.74 0.16 22);
   --nessa-attention: oklch(0.82 0.13 78);
   --nessa-device-body-top: oklch(0.4 0.006 286);
   --nessa-device-body-bottom: oklch(0.21 0.004 286);

@@ -46,7 +46,7 @@ const meta = {
     },
     size: {
       control: "select",
-      options: ["sm", "default", "lg", "icon", "icon-sm", "30", "28", "26", "24", "22"],
+      options: ["sm", "default", "lg", "icon", "icon-sm", "icon-lg", "44", "36", "30", "28", "26", "24", "22"],
       description: "Controls the button's height and horizontal padding.",
     },
     shape: {

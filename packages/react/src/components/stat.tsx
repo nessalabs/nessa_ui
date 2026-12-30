@@ -28,7 +28,7 @@ const statVariants = {
       },
     },
   ),
-  value: cva("font-medium tabular-nums text-foreground", {
+  value: cva("font-medium tabular-nums text-(--nessa-stat-ink,var(--color-foreground))", {
     variants: {
       size: {
         sm: "",
@@ -55,7 +55,7 @@ const statVariants = {
       } satisfies Record<StatSize, string>,
     },
   }),
-  caption: cva("block min-w-0 truncate text-muted-foreground", {
+  caption: cva("block min-w-0 truncate text-(--nessa-stat-caption-ink,var(--color-muted-foreground))", {
     variants: {
       size: {
         sm: "nessa-text-2",
@@ -92,9 +92,11 @@ export interface StatProps
   /**
    * Which side of the figure the caption sits on, as in CSS `caption-side`:
    * `top` labels the figure before it is read ("Seats", then "42/60"),
-   * `bottom` qualifies it after ("+9.5", then "this week"). Defaults to `top`.
+   * `bottom` qualifies it after ("+9.5", then "this week"), and `start` sets
+   * it before the figure on one line, sharing its baseline ("Timer 19:42").
+   * Defaults to `top`.
    */
-  captionSide?: "top" | "bottom"
+  captionSide?: "top" | "bottom" | "start"
   /**
    * Supporting content below the figure and caption, such as a `Meter` or a
    * footnote.
@@ -111,6 +113,10 @@ export interface StatProps
  * stats aligns and a changing value does not jitter. The stat stretches to its
  * container; its caption truncates rather than wrapping, while the figure
  * never truncates, because a clipped number reads as a different one.
+ *
+ * A host colours the figure with `--nessa-stat-ink` and the caption with
+ * `--nessa-stat-caption-ink`, set on the stat or an ancestor; a toned
+ * `MiniView` sets both.
  */
 function Stat({
   className,
@@ -136,11 +142,13 @@ function Stat({
       className={cn(
         "flex min-w-0 flex-col gap-1 font-sans",
         size === "lg" && "gap-2",
+        captionSide === "start" &&
+          "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2.5 text-end [&>:nth-child(n+3)]:col-span-full",
         className,
       )}
       {...props}
     >
-      {captionSide === "top" ? captionNode : null}
+      {captionSide === "bottom" ? null : captionNode}
       <span data-slot="stat-figure" className={statVariants.figure({ size })}>
         <span data-slot="stat-value" className={statVariants.value({ size })}>
           {value}

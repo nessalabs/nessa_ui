@@ -62,6 +62,12 @@ const buttonVariants = cva(
         // A 28px square for toolbars, titlebars and rows, where 36px crowds
         // the line. Still clear of the 24px target-size floor.
         "icon-sm": "size-7",
+        // Touch heights, for a card a person taps rather than a toolbar: a
+        // small view an agent shows, a phone. Made for the pill.
+        "44": "h-11 px-4.5 nessa-text-5 font-semibold",
+        "36": "h-9 px-3.5 nessa-text-4 font-semibold",
+        // The round control beside a hero figure: pause, cancel.
+        "icon-lg": "size-13 [&_svg:not([class*='size-'])]:size-5.5",
         // Compact heights, named by their pixel height at the default scale.
         // 22px sits under the 24px target-size floor, so it relies on the
         // spacing exception: keep 1px clear above and below it (a row of
@@ -92,6 +98,8 @@ const buttonVariants = cva(
       { wrap: true, size: "default", className: "min-h-9" },
       { wrap: true, size: "sm", className: "min-h-8" },
       { wrap: true, size: "lg", className: "min-h-10" },
+      { wrap: true, size: "44", className: "min-h-11" },
+      { wrap: true, size: "36", className: "min-h-9" },
       { wrap: true, size: "30", className: "min-h-7.5" },
       { wrap: true, size: "28", className: "min-h-7" },
       { wrap: true, size: "26", className: "min-h-6.5" },
@@ -160,6 +168,8 @@ export interface ButtonProps
  * selected one says so with `aria-pressed`, an open menu trigger with
  * `data-state="open"` (Radix triggers set it themselves), and both hold the
  * hover fill. `inverse` and `danger` are actions, with no selected look.
+ * The same variants take the touch sizes `36`, `44` and `icon-lg` on a card
+ * a person taps, such as a `MiniView`.
  *
  * Two defaults are worth knowing, because both are places the native
  * behavior is a trap rather than a convenience:
@@ -222,7 +232,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         {...props}
         // What a container that sizes its actions, such as a dialog's footer,
         // finds them by, whatever element the button renders as.
-        data-text-button={size === "icon" || size === "icon-sm" ? undefined : ""}
+        data-text-button={size === "icon" || size === "icon-sm" || size === "icon-lg" ? undefined : ""}
         aria-label={props["aria-label"] ?? label}
         aria-keyshortcuts={props["aria-keyshortcuts"] ?? shortcut}
         className={cn(buttonVariants({ variant, size, shape, wrap, press, className }))}

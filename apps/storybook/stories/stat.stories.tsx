@@ -18,7 +18,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A figure with its caption. `value` is the figure, already formatted; `of` is the whole it is part of, drawn after it in a quieter ink and passed with its own separator (\"/14\"); `delta` is a slot beside the figure, usually a `Delta`; `caption` names the figure and sits above it or, with `captionSide=\"bottom\"`, below it, as CSS `caption-side` does. `children` go underneath — a `Meter`, a footnote. `size` is `sm` for dense rows, `md` for a dashboard tile, and `lg` for the hero figure a view leads with. Figures use tabular numerals. Stat writes no text of its own, and it stretches to its container: a long caption truncates, while the figure never does, because a clipped number reads as a different one.",
+          "A figure with its caption. `value` is the figure, already formatted; `of` is the whole it is part of, drawn after it in a quieter ink and passed with its own separator (\"/14\"); `delta` is a slot beside the figure, usually a `Delta`; `caption` names the figure and sits above it or, with `captionSide=\"bottom\"`, below it, as CSS `caption-side` does, or with `captionSide=\"start\"` before it on one line. `children` go underneath — a `Meter`, a footnote. `size` is `sm` for dense rows, `md` for a dashboard tile, and `lg` for the hero figure a view leads with. Figures use tabular numerals. Stat writes no text of its own, and it stretches to its container: a long caption truncates, while the figure never does, because a clipped number reads as a different one.",
       },
     },
   },
@@ -30,7 +30,7 @@ const meta = {
   },
   argTypes: {
     size: { control: "inline-radio", options: ["sm", "md", "lg"] },
-    captionSide: { control: "inline-radio", options: ["top", "bottom"] },
+    captionSide: { control: "inline-radio", options: ["top", "bottom", "start"] },
     delta: { control: false },
   },
 } satisfies Meta<typeof Stat>
@@ -276,4 +276,24 @@ export const Dark: Story = {
   ),
   render: () => <TilesExample />,
   play: async ({ canvasElement }) => expectInks(canvasElement),
+}
+
+export const CaptionAtTheStart: Story = {
+  parameters: storyDocumentation(
+    "`captionSide=\"start\"` sets the caption before a hero figure on one line, for a timer in a bar. `--nessa-stat-ink` and `--nessa-stat-caption-ink` colour the two. The play test proves the figure follows its caption on the same baseline, that both take the ink they are given, and that a narrow box shortens the caption and never the figure.",
+  ),
+  render: () => (
+    <div className="w-44 [--nessa-stat-caption-ink:var(--nessa-view-orange)] [--nessa-stat-ink:var(--nessa-view-orange)]">
+      <Stat data-testid="start" size="lg" captionSide="start" caption="Pasta water on the stove" value="19:42" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const { stat, value, caption } = statParts(canvasElement, "start")
+    await expect(caption.getBoundingClientRect().right).toBeLessThanOrEqual(value.getBoundingClientRect().left)
+    await expect(caption.scrollWidth).toBeGreaterThan(caption.clientWidth)
+    await expect(value.getBoundingClientRect().right).toBeLessThanOrEqual(stat.getBoundingClientRect().right + 1)
+    const orange = paintedToken("--nessa-view-orange")
+    await expect(paintedColor(getComputedStyle(value).color)).toEqual(orange)
+    await expect(paintedColor(getComputedStyle(caption).color)).toEqual(orange)
+  },
 }
