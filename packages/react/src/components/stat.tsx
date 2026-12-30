@@ -144,7 +144,7 @@ function Stat({
         "flex min-w-0 flex-col gap-1 font-sans",
         size === "lg" && "gap-2",
         captionSide === "start" &&
-          "flex-row flex-wrap items-baseline justify-end gap-x-2.5 gap-y-0 text-end *:data-[slot=stat-caption]:min-w-12 *:data-[slot=stat-caption]:flex-1 *:data-[slot=stat-caption]:basis-12 [&>:nth-child(n+3)]:mt-2 [&>:nth-child(n+3)]:basis-full",
+          "flex-row flex-wrap items-baseline justify-end gap-x-2.5 gap-y-0 text-end *:data-[slot=stat-caption]:min-w-12 *:data-[slot=stat-caption]:flex-1 *:data-[slot=stat-caption]:basis-12",
         className,
       )}
       {...props}
@@ -166,7 +166,13 @@ function Stat({
         ) : null}
       </span>
       {captionSide === "bottom" ? captionNode : null}
-      {children}
+      {/* On one line with its caption, the figure needs what follows, text
+          included, held in a row of its own. */}
+      {captionSide === "start" && children !== undefined && children !== null ? (
+        <div className="mt-2 min-w-0 basis-full text-start">{children}</div>
+      ) : (
+        children
+      )}
     </div>
   )
 }

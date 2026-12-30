@@ -18,7 +18,7 @@ export interface SliderProps
   min?: number
   /** Defaults to 100. */
   max?: number
-  /** Defaults to 1. */
+  /** More than 0. Defaults to 1, which also stands in for any other number, as the browser has it. */
   step?: number
   /** The value as assistive technology should say it: "18 percent". */
   valueText?: string
@@ -32,11 +32,10 @@ export interface SliderProps
 function sliderValue(value: number, min: number, max: number, step: number) {
   if (!(max > min) || !Number.isFinite(value)) return min
   const held = Math.min(max, Math.max(min, value))
-  if (!(step > 0)) return held
-  // The small allowance keeps 0.3 / 0.1 from losing its last step.
+  // The small allowance is for fractions: 0.3 / 0.1 falls just short of 3.
   const last = Math.floor((max - min) / step + 1e-9)
-  const at = Math.min(last, Math.round((held - min) / step))
-  return Number((min + at * step).toPrecision(12))
+  const at = Math.min(last, Math.round((held - min) / step + 1e-9))
+  return Number((min + at * step).toPrecision(15))
 }
 
 /** Where a value sits between the ends, 0–1; an empty range reads as its start. */
@@ -60,7 +59,7 @@ function Slider({
   onValueChange,
   min = 0,
   max = 100,
-  step = 1,
+  step: givenStep = 1,
   valueText,
   className,
   style,
@@ -73,6 +72,7 @@ function Slider({
     "aria-label": ariaLabel,
     "aria-labelledby": ariaLabelledby,
   })
+  const step = givenStep > 0 ? givenStep : 1
   const at = sliderValue(value, min, max, step)
   return (
     <span
@@ -99,7 +99,7 @@ function Slider({
         max={max}
         step={step}
         value={at}
-        aria-valuetext={valueText}
+        aria-valuetext={valueText ?? props["aria-valuetext"]}
         onChange={(event) => onValueChange(event.currentTarget.valueAsNumber)}
         className="peer absolute inset-0 z-10 m-0 size-full cursor-pointer appearance-none opacity-0 disabled:cursor-default [&::-moz-range-thumb]:size-7 [&::-webkit-slider-thumb]:size-7 [&::-webkit-slider-thumb]:appearance-none"
       />

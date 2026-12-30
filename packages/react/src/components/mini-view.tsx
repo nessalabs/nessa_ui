@@ -73,11 +73,10 @@ function MiniView({
         surface,
         surfaceShape[shape],
         toneInk[tone],
-        "[--nessa-slider-color:var(--nessa-view-ink)]",
         // Neutral clears them, so a view inside a toned host is not coloured.
         tone === "neutral"
-          ? "[--nessa-stat-caption-ink:initial] [--nessa-stat-ink:initial]"
-          : "[--nessa-stat-caption-ink:var(--nessa-view-ink)] [--nessa-stat-ink:var(--nessa-view-ink)]",
+          ? "[--nessa-slider-color:initial] [--nessa-stat-caption-ink:initial] [--nessa-stat-ink:initial]"
+          : "[--nessa-slider-color:var(--nessa-view-ink)] [--nessa-stat-caption-ink:var(--nessa-view-ink)] [--nessa-stat-ink:var(--nessa-view-ink)]",
         className,
       )}
     />

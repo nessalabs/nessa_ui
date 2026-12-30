@@ -157,13 +157,16 @@ export const Scaled: Story = {
 
 export const BetweenSteps: Story = {
   parameters: storyDocumentation(
-    "A value that is not on a step is drawn at the step the input holds. The play test proves the thumb sits where the input's own value is: 50 in steps of 20 is 60, 100 in steps of 30 is 90, and 0.3 in steps of 0.1 stays 0.3.",
+    "A value that is not on a step is drawn at the step the input holds. The play test proves the thumb sits where the input's own value is: 50 in steps of 20 is 60, 100 in steps of 30 is 90, 0.3 in steps of 0.1 stays 0.3, 0.15 in steps of 0.1 from 0.1 is 0.2, a step of 0 counts as 1, and a very large value keeps its last digit.",
   ),
   render: () => (
     <div className="flex flex-col">
       <HeldSlider data-expect="60" aria-label="Twenties" value={50} step={20} onValueChange={() => {}} />
       <HeldSlider data-expect="90" aria-label="Thirties" value={100} step={30} onValueChange={() => {}} />
       <HeldSlider data-expect="0.3" aria-label="Tenths" value={0.3} max={1} step={0.1} onValueChange={() => {}} />
+      <HeldSlider data-expect="0.2" aria-label="Offset tenths" value={0.15} min={0.1} max={0.5} step={0.1} onValueChange={() => {}} />
+      <HeldSlider data-expect="0" aria-label="No step" value={0.25} max={1} step={0} onValueChange={() => {}} />
+      <HeldSlider data-expect="1000000000001" aria-label="Large" value={1000000000001} min={1000000000000} max={1000000000010} onValueChange={() => {}} />
     </div>
   ),
   play: async ({ canvasElement }) => {
@@ -172,7 +175,7 @@ export const BetweenSteps: Story = {
       await expect(input.value).toBe(input.dataset.expect)
       const line = slider.getBoundingClientRect()
       const thumb = slider.querySelector("[data-slot=slider-thumb]")!
-      const share = input.valueAsNumber / Number(input.max)
+      const share = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min))
       const expected = line.left + thumb.clientWidth / 2 + share * (line.width - thumb.getBoundingClientRect().width)
       await expect(Math.abs(centre(thumb) - expected)).toBeLessThan(2)
     }
