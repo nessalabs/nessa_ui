@@ -21,7 +21,7 @@ const toneInk = {
 } satisfies Record<MiniViewTone, string>
 
 const miniViewVariants = cva(
-  "box-border flex min-w-0 bg-card font-sans text-card-foreground ring-1 ring-hairline ring-inset",
+  "box-border flex min-w-0 bg-card font-sans text-card-foreground ring-1 ring-hairline ring-inset forced-colors:outline-1 forced-colors:outline-solid forced-colors:-outline-offset-1",
   {
     variants: {
       shape: {
@@ -54,7 +54,8 @@ export interface MiniViewProps extends React.ComponentProps<"section"> {
  * the kit, and give it at most one tone.
  *
  * Once what it shows is over, replace it with a `MiniViewNote`: a finished
- * view is a small card, not the full one with its controls greyed.
+ * view is a small card, not the full one with its controls greyed. If focus
+ * was in the view, the host moves it to the note's action.
  */
 function MiniView({
   label,
@@ -74,8 +75,10 @@ function MiniView({
         miniViewVariants({ shape }),
         toneInk[tone],
         "[--nessa-slider-color:var(--nessa-view-ink)]",
-        tone !== "neutral" &&
-          "[--nessa-stat-caption-ink:var(--nessa-view-ink)] [--nessa-stat-ink:var(--nessa-view-ink)]",
+        // Neutral clears them, so a view inside a toned host is not coloured.
+        tone === "neutral"
+          ? "[--nessa-stat-caption-ink:initial] [--nessa-stat-ink:initial]"
+          : "[--nessa-stat-caption-ink:var(--nessa-view-ink)] [--nessa-stat-ink:var(--nessa-view-ink)]",
         className,
       )}
     />
@@ -122,6 +125,7 @@ export interface MiniViewActionProps
   size?: "default" | "small" | "round"
   /** Colours a `soft` action. Defaults to `neutral`. */
   tone?: MiniViewTone
+  ref?: React.Ref<HTMLButtonElement>
 }
 
 const actionVariant = {
@@ -148,6 +152,7 @@ function MiniViewAction({
       shape="pill"
       press="scale"
       className={cn(
+        "forced-colors:border forced-colors:border-solid",
         emphasis === "soft" &&
           tone !== "neutral" && [
             toneInk[tone],
@@ -192,7 +197,7 @@ function MiniViewNote({
       {...props}
       data-slot="mini-view-note"
       className={cn(
-        "box-border flex min-w-0 items-center gap-3 rounded-3xl bg-card py-3 ps-3 pe-3.5 font-sans text-card-foreground ring-1 ring-hairline ring-inset",
+        "box-border flex min-w-0 items-center gap-3 rounded-3xl bg-card py-3 ps-3 pe-3.5 font-sans text-card-foreground ring-1 ring-hairline ring-inset forced-colors:outline-1 forced-colors:outline-solid forced-colors:-outline-offset-1",
         className,
       )}
     >

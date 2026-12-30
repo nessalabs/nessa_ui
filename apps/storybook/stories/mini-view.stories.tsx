@@ -49,9 +49,18 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-function TimerView() {
+function TimerView({ time = "19:42", label = "Timer" }: { time?: string; label?: string }) {
   const [state, setState] = React.useState<"running" | "paused" | "gone">("running")
-  if (state === "gone")
+  const pause = React.useRef<HTMLButtonElement>(null)
+  const undo = React.useRef<HTMLButtonElement>(null)
+  const gone = state === "gone"
+  const wasGone = React.useRef(gone)
+  React.useLayoutEffect(() => {
+    if (wasGone.current === gone) return
+    wasGone.current = gone
+    ;(gone ? undo : pause).current?.focus()
+  }, [gone])
+  if (gone)
     return (
       <MiniViewNote
         leading={
@@ -60,9 +69,9 @@ function TimerView() {
           </MiniViewTile>
         }
         title="Timer cancelled"
-        detail="19:42 left"
+        detail={`${time} left`}
         action={
-          <MiniViewAction size="small" onClick={() => setState("running")}>
+          <MiniViewAction ref={undo} size="small" onClick={() => setState("running")}>
             Undo
           </MiniViewAction>
         }
@@ -70,8 +79,9 @@ function TimerView() {
     )
   const running = state === "running"
   return (
-    <MiniView label="Timer" shape="bar" tone="orange">
+    <MiniView label={label} shape="bar" tone="orange">
       <MiniViewAction
+        ref={pause}
         size="round"
         tone="orange"
         label={running ? "Pause" : "Resume"}
@@ -82,14 +92,14 @@ function TimerView() {
       <MiniViewAction size="round" label="Cancel the timer" onClick={() => setState("gone")}>
         <X />
       </MiniViewAction>
-      <Stat className="flex-1" size="lg" captionSide="start" caption="Timer" value="19:42" />
+      <Stat className="flex-1" size="lg" captionSide="start" caption="Timer" value={time} />
     </MiniView>
   )
 }
 
 export const Playground: Story = {
   parameters: storyDocumentation(
-    "A timer in a bar. Pause turns into Resume, and Cancel leaves a small card with Undo. The play test proves the view is named, the figure takes the tone, both controls are 52px and named, and that cancelling leaves the note and Undo brings the view back.",
+    "A timer in a bar. Pause turns into Resume, and Cancel leaves a small card with Undo. The play test proves the view is named, the figure takes the tone, both controls are 52px and named, that cancelling leaves the note and Undo brings the view back, and that focus follows to the action that is there.",
   ),
   render: () => <TimerView />,
   play: async ({ canvasElement }) => {
@@ -104,8 +114,30 @@ export const Playground: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Cancel the timer" }))
     await expect(canvas.queryByRole("region")).toBeNull()
     await expect(canvas.getByText("Timer cancelled")).toBeVisible()
+    await expect(canvas.getByRole("button", { name: "Undo" })).toHaveFocus()
     await userEvent.click(canvas.getByRole("button", { name: "Undo" }))
     await expect(canvas.getByRole("region", { name: "Timer" })).toBeVisible()
+    await expect(canvas.getByRole("button", { name: "Pause" })).toHaveFocus()
+  },
+}
+
+export const Hours: Story = {
+  parameters: storyDocumentation(
+    "A timer of many hours. The play test proves the caption is whole and the figure stays inside the bar, under the caption where one line cannot hold both. A bar is for 320px and up.",
+  ),
+  render: () => (
+    <div className="flex flex-col gap-3">
+      <TimerView label="Bread timer" time="1:19:42" />
+      <TimerView label="Stock timer" time="12:19:42" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    for (const view of within(canvasElement).getAllByRole("region")) {
+      const figure = view.querySelector<HTMLElement>("[data-slot=stat-value]")!
+      const caption = view.querySelector<HTMLElement>("[data-slot=stat-caption]")!
+      await expect(caption.scrollWidth).toBeLessThanOrEqual(caption.clientWidth)
+      await expect(figure.getBoundingClientRect().right).toBeLessThan(view.getBoundingClientRect().right)
+    }
   },
 }
 

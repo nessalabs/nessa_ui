@@ -28,7 +28,7 @@ const statVariants = {
       },
     },
   ),
-  value: cva("font-medium tabular-nums text-(--nessa-stat-ink,var(--color-foreground))", {
+  value: cva("font-medium tabular-nums text-(--nessa-stat-ink,var(--foreground))", {
     variants: {
       size: {
         sm: "",
@@ -55,7 +55,7 @@ const statVariants = {
       } satisfies Record<StatSize, string>,
     },
   }),
-  caption: cva("block min-w-0 truncate text-(--nessa-stat-caption-ink,var(--color-muted-foreground))", {
+  caption: cva("block min-w-0 truncate text-(--nessa-stat-caption-ink,var(--muted-foreground))", {
     variants: {
       size: {
         sm: "nessa-text-2",
@@ -93,7 +93,8 @@ export interface StatProps
    * Which side of the figure the caption sits on, as in CSS `caption-side`:
    * `top` labels the figure before it is read ("Seats", then "42/60"),
    * `bottom` qualifies it after ("+9.5", then "this week"), and `start` sets
-   * it before the figure on one line, sharing its baseline ("Timer 19:42").
+   * it before the figure on one line, sharing its baseline ("Timer 19:42"); where the
+   * line cannot hold both, the figure drops under it.
    * Defaults to `top`.
    */
   captionSide?: "top" | "bottom" | "start"
@@ -143,7 +144,7 @@ function Stat({
         "flex min-w-0 flex-col gap-1 font-sans",
         size === "lg" && "gap-2",
         captionSide === "start" &&
-          "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2.5 text-end [&>:nth-child(n+3)]:col-span-full",
+          "flex-row flex-wrap items-baseline justify-end gap-x-2.5 gap-y-0 text-end *:data-[slot=stat-caption]:min-w-12 *:data-[slot=stat-caption]:flex-1 *:data-[slot=stat-caption]:basis-12 [&>:nth-child(n+3)]:basis-full",
         className,
       )}
       {...props}

@@ -48,6 +48,7 @@ function Slider({
   step = 1,
   valueText,
   className,
+  style,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledby,
   ...props
@@ -65,6 +66,7 @@ function Slider({
       )}
       style={
         {
+          ...style,
           "--nessa-slider-at": sliderFraction(value, min, max),
         } as React.CSSProperties
       }
@@ -89,13 +91,13 @@ function Slider({
       >
         <span
           data-slot="slider-fill"
-          className="absolute inset-y-0 start-0 w-[calc(0.875rem+var(--nessa-slider-at)*(100%-1.75rem))] bg-(--nessa-slider-color,var(--color-foreground)) forced-colors:bg-(--nessa-text-selection)"
+          className="absolute inset-y-0 start-0 w-[calc(var(--spacing)*3.5+var(--nessa-slider-at)*(100%-var(--spacing)*7))] bg-(--nessa-slider-color,var(--foreground)) forced-colors:bg-(--nessa-text-selection)"
         />
       </span>
       <span
         aria-hidden="true"
         data-slot="slider-thumb"
-        className="absolute start-[calc(var(--nessa-slider-at)*(100%-1.75rem))] size-7 rounded-full border border-border bg-foreground shadow-md peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
+        className="absolute start-[calc(var(--nessa-slider-at)*(100%-var(--spacing)*7))] size-7 rounded-full border border-border bg-foreground shadow-md peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
       />
     </span>
   )

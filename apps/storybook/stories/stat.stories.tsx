@@ -278,19 +278,56 @@ export const Dark: Story = {
   play: async ({ canvasElement }) => expectInks(canvasElement),
 }
 
-export const CaptionAtTheStart: Story = {
+/** Where the text of a part sits, read from an empty inline box added to it and taken away. */
+function baseline(part: HTMLElement) {
+  const probe = document.createElement("span")
+  probe.style.display = "inline-block"
+  part.prepend(probe)
+  const at = probe.getBoundingClientRect().bottom
+  probe.remove()
+  return at
+}
+
+
+export const DarkInsideLight: Story = {
   parameters: storyDocumentation(
-    "`captionSide=\"start\"` sets the caption before a hero figure on one line, for a timer in a bar. `--nessa-stat-ink` and `--nessa-stat-caption-ink` colour the two. The play test proves the figure follows its caption on the same baseline, that both take the ink they are given, and that a narrow box shortens the caption and never the figure.",
+    "A dark scope inside a light page. The play test proves the figure and its caption take the inks of the scope they are in, not the page's.",
   ),
   render: () => (
-    <div className="w-44 [--nessa-stat-caption-ink:var(--nessa-view-orange)] [--nessa-stat-ink:var(--nessa-view-orange)]">
+    <div className="dark rounded-xl bg-background p-4" data-nessa-mode="dark" data-testid="scope">
+      <Stat data-testid="scoped" size="lg" caption="Each pays" value="$43.84" />
+      <span data-testid="foreground" className="text-foreground">Beside it</span>
+      <span data-testid="muted" className="text-muted-foreground">and muted</span>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const { value, caption } = statParts(canvasElement, "scoped")
+    const color = (id: string) => getComputedStyle(within(canvasElement).getByTestId(id)).color
+    await expect(getComputedStyle(value).color).toBe(color("foreground"))
+    await expect(getComputedStyle(caption).color).toBe(color("muted"))
+  },
+}
+
+export const CaptionAtTheStart: Story = {
+  parameters: storyDocumentation(
+    "`captionSide=\"start\"` sets the caption before a hero figure on one line, for a timer in a bar. `--nessa-stat-ink` and `--nessa-stat-caption-ink` colour the two. The play test proves the figure follows its caption on the same baseline, that both take the ink they are given, that a narrow box shortens the caption and never the figure, and that a narrower one drops the figure under the caption.",
+  ),
+  render: () => (
+    <div className="w-56 [--nessa-stat-caption-ink:var(--nessa-view-orange)] [--nessa-stat-ink:var(--nessa-view-orange)]">
       <Stat data-testid="start" size="lg" captionSide="start" caption="Pasta water on the stove" value="19:42" />
+      <div className="w-40">
+        <Stat data-testid="under" size="lg" captionSide="start" caption="Timer" value="19:42" />
+      </div>
     </div>
   ),
   play: async ({ canvasElement }) => {
     const { stat, value, caption } = statParts(canvasElement, "start")
     await expect(caption.getBoundingClientRect().right).toBeLessThanOrEqual(value.getBoundingClientRect().left)
     await expect(caption.scrollWidth).toBeGreaterThan(caption.clientWidth)
+    await expect(Math.abs(baseline(value) - baseline(caption))).toBeLessThan(1)
+    const under = statParts(canvasElement, "under")
+    await expect(under.caption.scrollWidth).toBeLessThanOrEqual(under.caption.clientWidth)
+    await expect(baseline(under.value)).toBeGreaterThan(baseline(under.caption) + 10)
     await expect(value.getBoundingClientRect().right).toBeLessThanOrEqual(stat.getBoundingClientRect().right + 1)
     const orange = paintedToken("--nessa-view-orange")
     await expect(paintedColor(getComputedStyle(value).color)).toEqual(orange)

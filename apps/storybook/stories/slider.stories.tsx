@@ -123,3 +123,26 @@ export const Disabled: Story = {
     await expect(args.onValueChange).not.toHaveBeenCalled()
   },
 }
+
+export const Scaled: Story = {
+  parameters: storyDocumentation(
+    "The slider under the smallest and largest scale presets. The play test proves the thumb still ends exactly at the ends of the line, and the fill under the thumb's centre.",
+  ),
+  args: { value: 30 },
+  render: (args) => (
+    <div className="flex flex-col">
+      {(["90", "125"] as const).map((scale) => (
+        <div key={scale} data-nessa-scale={scale} data-testid={scale}>
+          <HeldSlider {...args} />
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    for (const scale of ["90", "125"]) {
+      const { slider, thumb, fill } = parts(within(canvasElement).getByTestId(scale))
+      await expect(Math.abs(thumb.getBoundingClientRect().right - slider.getBoundingClientRect().right)).toBeLessThan(1)
+      await expect(Math.abs(fill.getBoundingClientRect().right - centre(thumb))).toBeLessThan(1)
+    }
+  },
+}

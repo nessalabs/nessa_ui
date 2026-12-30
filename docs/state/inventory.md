@@ -45,6 +45,7 @@ These are reusable library APIs, not evidence that a single application wires ev
 | `components/folder-tile`                   | [inputs](services/interface/inputs.md)       | [Declaration](../../packages/react/src/components/folder-tile.tsx)                   |
 | `components/plugin-tile`                   | [inputs](services/interface/inputs.md)       | [Declaration](../../packages/react/src/components/plugin-tile.tsx)                   |
 | `components/choices`                       | [inputs](services/interface/inputs.md)       | [Declaration](../../packages/react/src/components/choices.tsx)                       |
+| `components/slider`                        | [inputs](services/interface/inputs.md)       | [Declaration](../../packages/react/src/components/slider.tsx)                        |
 | `components/checkbox-list`                 | [inputs](services/interface/inputs.md)       | [Declaration](../../packages/react/src/components/checkbox-list.tsx)                 |
 | `components/device-figure`                 | [identity](services/content/identity.md)     | [Declaration](../../packages/react/src/components/device-figure.tsx)                 |
 | `components/key-fingerprint`               | [identity](services/content/identity.md)     | [Declaration](../../packages/react/src/components/key-fingerprint.tsx)               |
@@ -98,6 +99,7 @@ These are reusable library APIs, not evidence that a single application wires ev
 | `components/chat-composer-editor`          | [composer](services/chat/composer.md)        | [Declaration](../../packages/react/src/components/chat-composer-editor.tsx)          |
 | `components/chat-bubbles`                  | [messages](services/chat/messages.md)        | [Declaration](../../packages/react/src/components/chat-bubbles.tsx)                  |
 | `components/undo-card`                     | [history](services/chat/history.md)          | [Declaration](../../packages/react/src/components/undo-card.tsx)                     |
+| `components/mini-view`                     | [history](services/chat/history.md)          | [Declaration](../../packages/react/src/components/mini-view.tsx)                     |
 | `components/chat-tabs`                     | [history](services/chat/history.md)          | [Declaration](../../packages/react/src/components/chat-tabs.tsx)                     |
 | `components/chat-overlay`                  | [overlay](services/chat/overlays.md)         | [Declaration](../../packages/react/src/components/chat-overlay.tsx)                  |
 | `components/chat-annotations`              | [overlay](services/chat/overlays.md)         | [Declaration](../../packages/react/src/components/chat-annotations.tsx)              |
