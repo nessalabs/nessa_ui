@@ -152,14 +152,17 @@ function Table({
         current.left === next.left && current.right === next.right ? current : next,
       )
     }
+    const refreshDirection = () => {
+      if (!edgeFade) return
+      isRtl = getComputedStyle(element).direction === "rtl"
+      updateFade()
+    }
     const measure = () => {
       setOverflows(
         element.scrollWidth > element.clientWidth + 1 ||
           element.scrollHeight > element.clientHeight + 1,
       )
-      if (!edgeFade) return
-      isRtl = getComputedStyle(element).direction === "rtl"
-      updateFade()
+      refreshDirection()
     }
     // Measured once first, so the initial layout is handled before any
     // report arrives. Rows arriving, a cell's text wrapping and a web font
@@ -168,12 +171,26 @@ function Table({
     measure()
     // Scrolling changes only which side is hidden, so only a fading table
     // follows it.
-    if (edgeFade) element.addEventListener("scroll", updateFade, { passive: true })
+    let ancestorDirectionObserver: MutationObserver | null = null
+    if (edgeFade) {
+      element.addEventListener("scroll", updateFade, { passive: true })
+      const view = element.ownerDocument.defaultView
+      if (view?.MutationObserver) {
+        ancestorDirectionObserver = new view.MutationObserver(refreshDirection)
+        for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+          ancestorDirectionObserver.observe(ancestor, {
+            attributes: true,
+            attributeFilter: ["dir", "style", "class"],
+          })
+        }
+      }
+    }
     const stopObserving = observeSize(element, measure, {
       boxes: (container) => [container.firstElementChild],
     })
     return () => {
       element.removeEventListener("scroll", updateFade)
+      ancestorDirectionObserver?.disconnect()
       stopObserving()
     }
   }, [edgeFade])
