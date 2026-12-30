@@ -30,3 +30,15 @@ Set `virtualize=false` when browser Find or complete DOM/accessibility traversal
 Table makes its scroll container focusable only when it actually overflows, including a host-imposed height cap. Supply a container label for that region. Sticky headers need appropriate scroll padding so focused controls are not hidden beneath them. Edge fades indicate hidden columns, including physical left/right under RTL. TableToolbar and TablePagination offer controls; sorting, filtering and fetching belong to the host.
 
 VirtualList's optional debug trace is bounded and removed on unmount. The shared size observer responds to size/content/font changes; pure math/unit checks are not proof of every browser's scrolling or focus behavior.
+
+## Requirements
+
+- **VLIST-001**: `VirtualList` only calls `flushSync` during scroll events when the rendered window `[start, end)` changes, avoiding per-pixel synchronous commits while still committing synchronously before paint whenever rows enter or leave the window.
+  Required scenarios: sub-row-scroll-no-commit, window-change-sync-commit, resize-and-shrink-resync-top
+- **TABLE-001**: `Table` caches computed text direction (`rtl` vs `ltr`) on layout/size observation instead of calling `getComputedStyle(element)` on every horizontal scroll event, while preserving physical left/right edge-fade detection in both LTR and RTL.
+  Required scenarios: ltr-scroll-fade, rtl-scroll-fade, direction-change-via-observer
+
+## Adversarial review
+
+- In `VirtualList`, skipping `setTop` on same-window scrolls means React's `top` state can lag behind `element.scrollTop` by up to one row height; `ResizeObserver` and the `maximum`-clamping effect must read `element.scrollTop` so viewport or item-count changes never compute from a stale `top`.
+- In `Table`, scrolling does not change `direction` or overflow state, but `observeSize` fires on layout/attribute/font changes and refreshes cached `isRtl` before updating fades.

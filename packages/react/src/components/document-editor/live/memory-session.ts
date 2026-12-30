@@ -120,21 +120,32 @@ export class MemorySession implements DocSession {
 
 /** Someone else in a room who writes without a screen. */
 export class MemoryWriter {
-  readonly doc = new Y.Doc()
-  private readonly text = this.doc.getText(markdownRoot)
+  doc = new Y.Doc()
+  private text = this.doc.getText(markdownRoot)
   private readonly connection: DocConnection
 
   constructor(readonly session: MemorySession) {
+    const attach = () => {
+      this.doc.on("update", (update: Uint8Array, origin: unknown) => {
+        if (origin !== "room") this.connection.change(update)
+      })
+    }
+    attach()
     this.connection = session.open({
       have: () => Y.encodeStateVector(this.doc),
-      joined: ({ writer, update }) => {
+      joined: ({ writer, update, startOver }) => {
+        if (startOver) {
+          this.doc.destroy()
+          this.doc = new Y.Doc()
+          this.text = this.doc.getText(markdownRoot)
+          attach()
+        }
         this.doc.clientID = writer
         Y.applyUpdate(this.doc, update, "room")
       },
       changed: update => Y.applyUpdate(this.doc, update, "room"),
       people: () => {}, access: () => {}, status: () => {}, ended: () => {},
     })
-    this.doc.on("update", (update: Uint8Array, origin: unknown) => { if (origin !== "room") this.connection.change(update) })
   }
 
   get markdown() {

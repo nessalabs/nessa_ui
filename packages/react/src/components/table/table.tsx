@@ -91,6 +91,23 @@ const edgeFadeClassName = {
   "false-false": undefined,
 } as const
 
+/** Computes physical left/right overflow fade visibility from cached text direction. */
+export function computeTableEdgeFade(
+  scrollWidth: number,
+  clientWidth: number,
+  scrollLeft: number,
+  isRtl: boolean,
+): { left: boolean; right: boolean } {
+  // Physical sides, as the fade draws them. Right to left, scrollLeft
+  // runs from 0 at the right edge down to minus the overflow.
+  const overflow = scrollWidth - clientWidth
+  const fromLeft = isRtl ? overflow + scrollLeft : scrollLeft
+  return {
+    left: fromLeft > 1,
+    right: overflow - fromLeft > 1,
+  }
+}
+
 /**
  * The table element inside a scroll container. Establishes the table's
  * compact type scale; renders standalone as a plain table, or inside a
@@ -122,24 +139,30 @@ function Table({
     // Both axes: a host that caps the height with `containerClassName`
     // scrolls vertically even when every column fits, and that region needs
     // the same keyboard reachability.
+    let isRtl = false
+    const updateFade = () => {
+      if (!edgeFade) return
+      const next = computeTableEdgeFade(
+        element.scrollWidth,
+        element.clientWidth,
+        element.scrollLeft,
+        isRtl,
+      )
+      setHidden((current) =>
+        current.left === next.left && current.right === next.right ? current : next,
+      )
+    }
+    const refreshDirection = () => {
+      if (!edgeFade) return
+      isRtl = getComputedStyle(element).direction === "rtl"
+      updateFade()
+    }
     const measure = () => {
       setOverflows(
         element.scrollWidth > element.clientWidth + 1 ||
           element.scrollHeight > element.clientHeight + 1,
       )
-      if (!edgeFade) return
-      // Physical sides, as the fade draws them. Right to left, scrollLeft
-      // runs from 0 at the right edge down to minus the overflow.
-      const overflow = element.scrollWidth - element.clientWidth
-      const fromLeft =
-        getComputedStyle(element).direction === "rtl"
-          ? overflow + element.scrollLeft
-          : element.scrollLeft
-      const left = fromLeft > 1
-      const right = overflow - fromLeft > 1
-      setHidden((current) =>
-        current.left === left && current.right === right ? current : { left, right },
-      )
+      refreshDirection()
     }
     // Measured once first, so the initial layout is handled before any
     // report arrives. Rows arriving, a cell's text wrapping and a web font
@@ -148,12 +171,26 @@ function Table({
     measure()
     // Scrolling changes only which side is hidden, so only a fading table
     // follows it.
-    if (edgeFade) element.addEventListener("scroll", measure, { passive: true })
+    let ancestorDirectionObserver: MutationObserver | null = null
+    if (edgeFade) {
+      element.addEventListener("scroll", updateFade, { passive: true })
+      const view = element.ownerDocument.defaultView
+      if (view?.MutationObserver) {
+        ancestorDirectionObserver = new view.MutationObserver(refreshDirection)
+        for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+          ancestorDirectionObserver.observe(ancestor, {
+            attributes: true,
+            attributeFilter: ["dir", "style", "class"],
+          })
+        }
+      }
+    }
     const stopObserving = observeSize(element, measure, {
       boxes: (container) => [container.firstElementChild],
     })
     return () => {
-      element.removeEventListener("scroll", measure)
+      element.removeEventListener("scroll", updateFade)
+      ancestorDirectionObserver?.disconnect()
       stopObserving()
     }
   }, [edgeFade])
