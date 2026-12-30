@@ -471,6 +471,7 @@ function HeldTextExample() {
     <Button onClick={() => setText((now) => `${now} dictated`)}>Dictate</Button>
     <Button onClick={() => setText("/code-")}>Half a word</Button>
     <Button onClick={() => editor.current?.select(text.indexOf("|"), text.indexOf("|") + 1)}>Find the bar</Button>
+    <Button onClick={() => { const at = editor.current?.caret() ?? 0; setText((now) => `${now.slice(0, at)}^${now.slice(at)}`) }}>Mark the caret</Button>
     <pre data-testid="held-text" className="whitespace-pre-wrap">{text}</pre>
     <pre data-testid="sent-text" className="whitespace-pre-wrap">{sent.join("|")}</pre>
   </div>
@@ -507,6 +508,9 @@ export const HeldText: Story = {
     await userEvent.keyboard("-")
     await waitFor(() => expect(held()).toBe("again\n@src/a.ts now\n\nb-c"))
     await expect(editor).toHaveFocus()
+    await userEvent.click(canvas.getByRole("button", { name: "Mark the caret" }))
+    await waitFor(() => expect(held()).toBe("again\n@src/a.ts now\n\nb-^c"))
+    editor.focus()
 
     // Another draft starts over: undo cannot bring the one before it into this one.
     const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "Meta" : "Control"
