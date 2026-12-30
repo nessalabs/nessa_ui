@@ -25,6 +25,7 @@ const PACKAGES: ReadonlyArray<{ directory: string; required: readonly string[] }
       "dist/index.js.map",
       "dist/index.d.ts",
       "dist/styles.css",
+      "dist/document-editor.css",
       "dist/theme.css",
       "dist/app.css",
       "README.md",

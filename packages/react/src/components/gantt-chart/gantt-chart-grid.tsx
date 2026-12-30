@@ -18,6 +18,7 @@ import {
   BAR_INSET,
   CONFIRM_CARD_CLEARANCE_PX,
   HEADER_HEIGHT,
+  MILESTONE_LABEL_OFFSET,
   MILESTONE_SIZE,
   MOVE_THRESHOLD_PX,
   PRIMARY_TIER_HEIGHT,
@@ -502,7 +503,7 @@ function TaskBar({
           aria-hidden="true"
           data-slot="gantt-chart-milestone-name"
           className="pointer-events-none absolute top-0 flex h-full max-w-48 items-center truncate nessa-text-2 font-medium text-foreground"
-          style={{ left: left + MILESTONE_SIZE }}
+          style={{ left: left + MILESTONE_LABEL_OFFSET }}
         >
           {task.name}
         </span>
@@ -1430,11 +1431,17 @@ function GanttChartGrid({ className, ref: forwardedRef, ...props }: GanttChartGr
     }
   }, [moveSession, dayWidth, range.start, range.end, requestMove])
 
-  const primaryCells =
-    scale === "month"
-      ? yearCells(range, locale)
-      : monthCells(range, locale, true)
-  const secondaryCells = fineCells(range, scale, locale, weekStartsOn)
+  const primaryCells = React.useMemo(
+    () =>
+      scale === "month"
+        ? yearCells(range, locale)
+        : monthCells(range, locale, true),
+    [scale, range, locale],
+  )
+  const secondaryCells = React.useMemo(
+    () => fineCells(range, scale, locale, weekStartsOn),
+    [range, scale, locale, weekStartsOn],
+  )
 
   const todayOffset = differenceInCalendarDays(now, range.start)
   const todayVisible = todayOffset >= 0 && todayOffset < totalDays

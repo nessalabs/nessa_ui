@@ -147,26 +147,71 @@ const joined = (nodes: readonly Descendant[]) => nodes.reduce<Descendant[]>((all
   return all
 }, [])
 
+/** Slices a sequence of text leaves to the character range [from, to), preserving each leaf's marks. O(n). */
+function sliceLeaves(leaves: readonly TText[], from: number, to: number): TText[] {
+  const result: TText[] = []
+  let pos = 0
+  for (const leaf of leaves) {
+    const end = pos + leaf.text.length
+    const lo = Math.max(pos, from)
+    const hi = Math.min(end, to)
+    if (lo < hi) result.push({ ...leaf, text: leaf.text.slice(lo - pos, hi - pos) })
+    pos = end
+  }
+  return result
+}
+
 /** Takes words that were typed at the edge of a bare address out of it, since such a link shows nothing but its address. O(n). */
 export function freed(nodes: readonly Descendant[], before: readonly Descendant[]): Descendant[] {
-  const known = new Set(before)
-  const bare = new Set<unknown>()
-  const visit = (node: Descendant) => {
+  const known = new Set<Descendant>(before)
+  const beforeLinks: TElement[] = []
+  const afterLinks: TElement[] = []
+  const collectLinks = (node: Descendant, out: TElement[]) => {
     if (TextApi.isText(node)) return
-    if (node.type === "a" && wordsOf([node]) === node.url) bare.add(node.url)
-    else (node.children as Descendant[]).forEach(visit)
+    if (node.type === "a") out.push(node as TElement)
+    else (node.children as Descendant[]).forEach(child => collectLinks(child, out))
   }
-  before.forEach(visit)
+  before.forEach(node => collectLinks(node, beforeLinks))
+  if (!beforeLinks.some(link => wordsOf([link]) === link.url)) return [...nodes]
+  nodes.forEach(node => collectLinks(node, afterLinks))
+
+  const beforeRefSet = new Set<Descendant>(beforeLinks)
+  const afterRefSet = new Set<Descendant>(afterLinks)
+  // Pair only links whose object identity changed, per URL in document order,
+  // so an untouched or edited described link to the same URL as a bare link is never freed.
+  const unmatchedBeforeByUrl = new Map<unknown, boolean[]>()
+  for (const link of beforeLinks) {
+    if (afterRefSet.has(link)) continue
+    const list = unmatchedBeforeByUrl.get(link.url) ?? []
+    list.push(wordsOf([link]) === link.url)
+    unmatchedBeforeByUrl.set(link.url, list)
+  }
+  const bareTargets = new Set<Descendant>()
+  const seenAfterByUrl = new Map<unknown, number>()
+  for (const link of afterLinks) {
+    if (beforeRefSet.has(link)) continue
+    const index = seenAfterByUrl.get(link.url) ?? 0
+    seenAfterByUrl.set(link.url, index + 1)
+    if (unmatchedBeforeByUrl.get(link.url)?.[index]) bareTargets.add(link)
+  }
+  if (!bareTargets.size) return [...nodes]
+
   const free = (node: Descendant): Descendant | Descendant[] => {
-    if (TextApi.isText(node) || known.has(node)) return node
-    if (node.type !== "a" || !bare.has(node.url)) return { ...node, children: joined((node.children as Descendant[]).flatMap(free)) } as TElement
+    if (TextApi.isText(node) || known.has(node) || beforeRefSet.has(node)) return node
+    if (node.type !== "a" || !bareTargets.has(node)) return { ...node, children: joined((node.children as Descendant[]).flatMap(free)) } as TElement
+    const children = node.children as Descendant[]
+    if (!children.every(TextApi.isText)) return node
     const words = wordsOf([node])
-    const at = words.indexOf(String(node.url))
-    if (at < 0 || words === node.url) return node
-    const { text, ...marks } = (node.children as TText[])[0]
-    return [{ ...marks, text: words.slice(0, at) }, { ...node, children: [{ ...marks, text: String(node.url) }] }, { ...marks, text: words.slice(at + String(node.url).length) }]
+    const url = String(node.url)
+    const at = words.indexOf(url)
+    if (!url || at < 0 || words === url) return node
+    const leaves = children as TText[]
+    const lead = sliceLeaves(leaves, 0, at)
+    const inside = sliceLeaves(leaves, at, at + url.length)
+    const trail = sliceLeaves(leaves, at + url.length, words.length)
+    return [...lead, { ...node, children: inside }, ...trail]
   }
-  return bare.size ? nodes.flatMap(free) : [...nodes]
+  return nodes.flatMap(free)
 }
 
 const orderedLine = /^([ \t>]*)(\d+)([.)])(?=[ \t]|$)/

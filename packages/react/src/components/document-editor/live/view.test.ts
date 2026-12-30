@@ -498,3 +498,60 @@ test("LIVE-EDIT-008 a caret stays between its words while others write elsewhere
     }
   }
 })
+
+test("LIVE-EDIT-008 code block carets distinguish end of one line from start of the next", () => {
+  const fenced = "```js\nfoo\n\nbar\n```\n"
+  const { view } = open(fenced)
+  const endOfFoo = view.placeOf({ path: [0, 0, 0], offset: 3 })
+  const emptyLine = view.placeOf({ path: [0, 1, 0], offset: 0 })
+  const startOfBar = view.placeOf({ path: [0, 2, 0], offset: 0 })
+  assert.ok(endOfFoo < emptyLine, `expected endOfFoo (${endOfFoo}) < emptyLine (${emptyLine})`)
+  assert.ok(emptyLine < startOfBar, `expected emptyLine (${emptyLine}) < startOfBar (${startOfBar})`)
+  assert.deepEqual(view.pointAt(endOfFoo), { path: [0, 0, 0], offset: 3 })
+  assert.deepEqual(view.pointAt(emptyLine), { path: [0, 1, 0], offset: 0 })
+  assert.deepEqual(view.pointAt(startOfBar), { path: [0, 2, 0], offset: 0 })
+
+  const indented = "    alpha\n    beta\n"
+  const { view: indentedView } = open(indented)
+  const endAlpha = indentedView.placeOf({ path: [0, 0, 0], offset: 5 })
+  const startBeta = indentedView.placeOf({ path: [0, 1, 0], offset: 0 })
+  assert.ok(endAlpha < startBeta, `expected endAlpha (${endAlpha}) < startBeta (${startBeta})`)
+  assert.deepEqual(indentedView.pointAt(endAlpha), { path: [0, 0, 0], offset: 5 })
+  assert.deepEqual(indentedView.pointAt(startBeta), { path: [0, 1, 0], offset: 0 })
+})
+
+test("LIVE-EDIT-008 link definition carets map to exact offsets instead of line start", () => {
+  const text = "[r]: https://a.b\n"
+  const { view } = open(text)
+  for (const offset of [0, 4, 8, 16]) {
+    const place = view.placeOf({ path: [0, 0], offset })
+    assert.equal(place, offset)
+    assert.deepEqual(view.pointAt(place), { path: [0, 0], offset })
+  }
+})
+
+test("LIVE-EDIT-006 editing a paragraph with a bare URL and a described link to the same URL leaves the described link intact", () => {
+  const text = "https://a.b and [visit https://a.b now](https://a.b)\n"
+  const { editor, view } = open(text)
+  // Edit inside the described link label — must not strip words out of it.
+  const [leaf, path] = [...editor.api.nodes({ at: [], match: node => String((node as { text?: unknown }).text).includes("visit https://a.b now") })].at(-1)!
+  const offset = (leaf as { text: string }).text.length
+  editor.tf.select({ path, offset })
+  editor.tf.insertText("!")
+  view.take()
+  assert.equal(view.text, "https://a.b and [visit https://a.b now!](https://a.b)\n")
+  assert.deepEqual(view.problems(), [])
+})
+
+test("LIVE-EDIT-006 typing at the edge of a link whose URL label is partly bold keeps the bold mark", () => {
+  const text = "[https://**a.b**](https://a.b)\n"
+  const { editor, view } = open(text)
+  const [leaf, path] = [...editor.api.nodes({ at: [], match: node => String((node as { text?: unknown }).text) === "https://" })].at(-1)!
+  assert.ok(leaf)
+  editor.tf.select({ path, offset: 0 })
+  editor.tf.insertText("see ")
+  view.take()
+  assert.equal(view.text, "see [https://**a.b**](https://a.b)\n")
+  assert.deepEqual(view.problems(), [])
+})
+

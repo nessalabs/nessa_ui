@@ -142,8 +142,17 @@ function rowText(cells: readonly TerminalCell[]): string {
   return text.replace(/\s+$/, "")
 }
 
+/** Number of grid columns the cursor spans at its current cell (2 on a wide glyph, 1 otherwise). */
+function cursorColumnSpan(
+  lines: readonly (readonly TerminalCell[])[],
+  cursor: Pick<TerminalCursor, "row" | "col">,
+): 1 | 2 {
+  return lines[cursor.row]?.[cursor.col]?.[1] === 2 ? 2 : 1
+}
+
 export {
   adaptLines,
+  cursorColumnSpan,
   defaultModes,
   rowRuns,
   rowText,

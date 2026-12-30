@@ -56,6 +56,7 @@
       "import": "./dist/file-preview-video.js"
     },
     "./styles.css": "./dist/styles.css",
+    "./document-editor.css": "./dist/document-editor.css",
     "./theme.css": "./dist/theme.css",
     "./app.css": "./dist/app.css"
   },
@@ -65,7 +66,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "pnpm clean && tsup && node scripts/ensure-use-client.mjs && tailwindcss -i ./src/theme.css -o ./dist/theme.css --minify && tailwindcss -i ./src/styles.css -o ./dist/styles.css --minify && tailwindcss -i ./src/app.css -o ./dist/app.css --minify",
+    "build": "pnpm clean && tsup && node scripts/ensure-use-client.mjs && tailwindcss -i ./src/theme.css -o ./dist/theme.css --minify && tailwindcss -i ./src/styles.css -o ./dist/styles.css --minify && tailwindcss -i ./src/document-editor.css -o ./dist/document-editor.css --minify && tailwindcss -i ./src/app.css -o ./dist/app.css --minify",
     "clean": "rimraf dist",
     "prepack": "pnpm build",
     "typecheck": "tsc --noEmit",

@@ -14,8 +14,10 @@ import {
   SCALE_DAY_WIDTH,
   TASK_LIST_MAX_WIDTH,
   TASK_LIST_MIN_WIDTH,
+  fineCells,
   flattenTasks,
   ganttChartDefaultLabels,
+  snapScrollLeft,
   useGanttChart,
   type GanttChartContextValue,
   type GanttChartLabels,
@@ -620,11 +622,11 @@ function GanttChart({
     onShowCriticalPathChange?.(show)
   }
 
-  // Float is a whole-plan derivation, so it is computed once per task list
-  // rather than per row; the highlight only decides whether to show it.
+  // Float is a whole-plan derivation, so it is computed only when shown
+  // rather than on every initial render where critical-path highlighting is off.
   const criticalTaskIds = React.useMemo(
-    () => ganttChartCriticalTaskIds(tasks),
-    [tasks],
+    () => (showCriticalPath ? ganttChartCriticalTaskIds(tasks) : new Set<string>()),
+    [showCriticalPath, tasks],
   )
 
   const violationBySuccessor = React.useMemo(() => {
@@ -786,9 +788,11 @@ function GanttChart({
       const offset =
         differenceInCalendarDays(date, range.start) * dayWidth
       const visibleTimeline = scroller.clientWidth - taskListWidth
-      scroller.scrollLeft = Math.max(offset - visibleTimeline / 3, 0)
+      const raw = Math.max(offset - visibleTimeline / 3, 0)
+      const cells = fineCells(range, scale, locale, weekStartsOn)
+      scroller.scrollLeft = snapScrollLeft(raw, cells, dayWidth)
     },
-    [range.start, dayWidth, taskListWidth],
+    [range, dayWidth, taskListWidth, scale, locale, weekStartsOn],
   )
 
   const pageTimeline = React.useCallback(

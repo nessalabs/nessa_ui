@@ -26,3 +26,10 @@ GanttChart can own an initial task array locally or consume a controlled one. Mo
 The chart supports timeline scale, selected task, collapsed summaries, task-list width, localized labels, shortcuts and a current-date marker. A fixed `now` makes the marker deterministic; otherwise it tracks the real clock. Dependency helpers detect cycles and violations and compute critical tasks. Their executed unit tests check scheduling rules, not a calendar server or timezone integration in a consuming app.
 
 EventCalendar exposes scheduled entries and event gestures; it does not book meetings or send invitations. TimelineHeader is reusable horizontal scale chrome, not a scheduler. TaskList lets people toggle todo/done; active/failed represent agent-owned facts and render read-only. A task becoming visually done does not prove a remote action completed.
+
+## Rules and their checks
+
+| Rule | What holds |
+| --- | --- |
+| GANTT-001 | Milestone labels start past outgoing finish-edge connector elbows (`MILESTONE_LABEL_OFFSET`), and `scrollToDate` snaps to fine-cell boundaries so header labels do not clip at the sticky Task column boundary. |
+

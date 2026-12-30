@@ -121,7 +121,7 @@ Markdown has no spelling for some things that a person has only just started:
 
 - **Agents** that edit the Markdown see it. Find-and-replace of "Note:text" finds nothing in `**Note:**&#8203;text`, as it finds nothing in `**Note:** text` either, and the host's answer says so.
 - **DocumentEditor**, the editor for one person, keeps it as a character without width and writes it back as `&#x200B;`. The live editor reads that as the same spelling.
-- **Copying** from either editor leaves it out of the text and the HTML that other apps get. Between letters of a script without spaces, such as Khmer or Thai, it stays, because there it tells where a line may break.
+- **Copying** from either editor leaves it out of the text and the HTML that other apps get. Inside code and between letters of a script without spaces, such as Khmer or Thai (including across inline formatting tags), it stays, because a person put it there.
 
 A new item in a numbered list gets the next number. The numbers of the other items stay as they are written, even when two are then the same, because a list counts by itself and someone else may be typing in those lines.
 
