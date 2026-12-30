@@ -3,7 +3,7 @@ id: "ui-inputs"
 title: "Inputs and selection"
 kind: "contract"
 status: "implemented"
-summary: "Choose the smallest control that matches the question. Input and SearchField collect text; Checkbox, Switch, Choices and CheckboxList express selection. The host owns the selected data and any action caused by it."
+summary: "Choose the smallest control that matches the question. Input and SearchField collect text; Checkbox, Switch, Choices and CheckboxList express selection; Slider sets one number on a line. The host owns the selected data and any action caused by it."
 parent: "ui-interface"
 sources:
   [
@@ -13,6 +13,7 @@ sources:
     "packages/react/src/components/model-capabilities.ts",
     "packages/react/src/components/model-capability-controls.tsx",
     "packages/react/src/components/checkbox.tsx",
+    "packages/react/src/components/slider.tsx",
     "packages/react/src/components/tabs.tsx",
     "packages/react/src/components/kbd.tsx",
     "packages/react/src/components/folder-tile.tsx",
@@ -24,7 +25,7 @@ diagramLinks: {}
 
 # Collect input and selection
 
-Choose the smallest control that matches the question. Input and SearchField collect text; Checkbox, Switch, Choices and CheckboxList express selection. The host owns the selected data and any action caused by it.
+Choose the smallest control that matches the question. Input and SearchField collect text; Checkbox, Switch, Choices and CheckboxList express selection; Slider sets one number on a line. The host owns the selected data and any action caused by it.
 
 SearchableListbox and SectionedListbox separate focus from selection and let hosts render item content. ModelPicker consumes a host-supplied provider/model catalog. ModelCapabilities and ModelCapabilityControls describe and choose supplied options such as thinking level or fast mode; they do not query a provider or guarantee that it accepts the requested setting. Read transport capabilities before enabling a control in an agent integration.
 

@@ -639,6 +639,18 @@ export {
   type ChatReactionPickerProps,
   type ChatTypingIndicatorProps,
 } from "./components/chat-bubbles"
+export {
+  MiniView,
+  MiniViewAction,
+  MiniViewNote,
+  MiniViewTile,
+  type MiniViewActionProps,
+  type MiniViewNoteProps,
+  type MiniViewProps,
+  type MiniViewTileProps,
+  type MiniViewTone,
+} from "./components/mini-view"
+export { Slider, type SliderProps } from "./components/slider"
 export { UndoCard, type UndoCardProps } from "./components/undo-card"
 export {
   AccessRequest,

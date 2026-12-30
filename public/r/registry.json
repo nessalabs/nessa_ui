@@ -152,6 +152,10 @@
           "nessa-diff-deletion": "oklch(0.55 0.19 27)",
           "nessa-market-gain": "oklch(0.5 0.135 148)",
           "nessa-market-loss": "oklch(0.55 0.19 27)",
+          "nessa-view-orange": "oklch(0.47 0.115 52)",
+          "nessa-view-green": "oklch(0.45 0.115 148)",
+          "nessa-view-blue": "oklch(0.46 0.13 252)",
+          "nessa-view-red": "oklch(0.47 0.17 27)",
           "nessa-attention": "oklch(0.51 0.11 70)",
           "nessa-device-body-top": "oklch(0.97 0.002 286)",
           "nessa-device-body-bottom": "oklch(0.83 0.004 286)",
@@ -260,6 +264,10 @@
           "nessa-diff-deletion": "oklch(0.7 0.19 25)",
           "nessa-market-gain": "oklch(0.8 0.19 150)",
           "nessa-market-loss": "oklch(0.7 0.19 25)",
+          "nessa-view-orange": "oklch(0.77 0.15 56)",
+          "nessa-view-green": "oklch(0.77 0.2 147)",
+          "nessa-view-blue": "oklch(0.76 0.12 240)",
+          "nessa-view-red": "oklch(0.74 0.14 22)",
           "nessa-attention": "oklch(0.82 0.13 78)",
           "nessa-device-body-top": "oklch(0.4 0.006 286)",
           "nessa-device-body-bottom": "oklch(0.21 0.004 286)",
@@ -503,6 +511,10 @@
           "--nessa-diff-dark-addition": "oklch(0.6222 0.1661 146.22)",
           "--nessa-market-gain": "oklch(0.8 0.19 150)",
           "--nessa-market-loss": "oklch(0.7 0.19 25)",
+          "--nessa-view-orange": "oklch(0.77 0.15 56)",
+          "--nessa-view-green": "oklch(0.77 0.2 147)",
+          "--nessa-view-blue": "oklch(0.76 0.12 240)",
+          "--nessa-view-red": "oklch(0.74 0.14 22)",
           "--nessa-attention": "oklch(0.82 0.13 78)",
           "--nessa-device-body-top": "oklch(0.4 0.006 286)",
           "--nessa-device-body-bottom": "oklch(0.21 0.004 286)",
@@ -2342,6 +2354,42 @@
           "path": "packages/react/src/components/undo-card.tsx",
           "type": "registry:ui",
           "target": "components/ui/undo-card.tsx"
+        }
+      ]
+    },
+    {
+      "name": "mini-view",
+      "type": "registry:ui",
+      "title": "Mini View",
+      "description": "A small view an agent shows in a conversation, such as a timer or a bill to split: a rounded card or one-line bar with at most one tone, its touch-sized actions, an icon tile, and the small note card it becomes once finished.",
+      "registryDependencies": [
+        "nessalabs/nessa_ui/nessa-base",
+        "nessalabs/nessa_ui/utils",
+        "nessalabs/nessa_ui/button"
+      ],
+      "files": [
+        {
+          "path": "packages/react/src/components/mini-view.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/mini-view.tsx"
+        }
+      ]
+    },
+    {
+      "name": "slider",
+      "type": "registry:ui",
+      "title": "Slider",
+      "description": "One value on a line, moved by dragging, tapping, or the arrow keys: a native range input drawn in Nessa tokens, with a 44px target and right-to-left support.",
+      "registryDependencies": [
+        "nessalabs/nessa_ui/nessa-base",
+        "nessalabs/nessa_ui/utils",
+        "nessalabs/nessa_ui/control-label"
+      ],
+      "files": [
+        {
+          "path": "packages/react/src/components/slider.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/slider.tsx"
         }
       ]
     },

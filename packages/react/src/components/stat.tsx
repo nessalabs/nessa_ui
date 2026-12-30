@@ -16,7 +16,7 @@ export type StatSize = "sm" | "md" | "lg"
  * beside it.
  */
 const statVariants = {
-  figure: cva(
+  figure: /* @__PURE__ */ cva(
     "flex min-w-0 flex-wrap items-baseline gap-x-2 whitespace-nowrap",
     {
       variants: {
@@ -28,7 +28,7 @@ const statVariants = {
       },
     },
   ),
-  value: cva("font-medium tabular-nums text-foreground", {
+  value: /* @__PURE__ */ cva("font-medium tabular-nums text-(--nessa-stat-ink,var(--foreground))", {
     variants: {
       size: {
         sm: "",
@@ -37,7 +37,7 @@ const statVariants = {
       } satisfies Record<StatSize, string>,
     },
   }),
-  of: cva("font-normal text-muted-foreground", {
+  of: /* @__PURE__ */ cva("font-normal text-muted-foreground", {
     variants: {
       size: {
         sm: "",
@@ -46,7 +46,7 @@ const statVariants = {
       } satisfies Record<StatSize, string>,
     },
   }),
-  delta: cva("font-medium tabular-nums", {
+  delta: /* @__PURE__ */ cva("font-medium tabular-nums", {
     variants: {
       size: {
         sm: "nessa-text-2",
@@ -55,7 +55,7 @@ const statVariants = {
       } satisfies Record<StatSize, string>,
     },
   }),
-  caption: cva("block min-w-0 truncate text-muted-foreground", {
+  caption: /* @__PURE__ */ cva("block min-w-0 truncate text-(--nessa-stat-caption-ink,var(--muted-foreground))", {
     variants: {
       size: {
         sm: "nessa-text-2",
@@ -92,9 +92,12 @@ export interface StatProps
   /**
    * Which side of the figure the caption sits on, as in CSS `caption-side`:
    * `top` labels the figure before it is read ("Seats", then "42/60"),
-   * `bottom` qualifies it after ("+9.5", then "this week"). Defaults to `top`.
+   * `bottom` qualifies it after ("+9.5", then "this week"), and `start` sets
+   * it before the figure on one line, sharing its baseline ("Timer 19:42"); where the
+   * line cannot hold both, the figure drops under it.
+   * Defaults to `top`.
    */
-  captionSide?: "top" | "bottom"
+  captionSide?: "top" | "bottom" | "start"
   /**
    * Supporting content below the figure and caption, such as a `Meter` or a
    * footnote.
@@ -111,6 +114,10 @@ export interface StatProps
  * stats aligns and a changing value does not jitter. The stat stretches to its
  * container; its caption truncates rather than wrapping, while the figure
  * never truncates, because a clipped number reads as a different one.
+ *
+ * A host colours the figure with `--nessa-stat-ink` and the caption with
+ * `--nessa-stat-caption-ink`, set on the stat or an ancestor; a toned
+ * `MiniView` sets both.
  */
 function Stat({
   className,
@@ -136,11 +143,13 @@ function Stat({
       className={cn(
         "flex min-w-0 flex-col gap-1 font-sans",
         size === "lg" && "gap-2",
+        captionSide === "start" &&
+          "flex-row flex-wrap items-baseline justify-end gap-x-2.5 gap-y-0 text-end *:data-[slot=stat-caption]:min-w-12 *:data-[slot=stat-caption]:flex-1 *:data-[slot=stat-caption]:basis-12",
         className,
       )}
       {...props}
     >
-      {captionSide === "top" ? captionNode : null}
+      {captionSide === "bottom" ? null : captionNode}
       <span data-slot="stat-figure" className={statVariants.figure({ size })}>
         <span data-slot="stat-value" className={statVariants.value({ size })}>
           {value}
@@ -157,7 +166,13 @@ function Stat({
         ) : null}
       </span>
       {captionSide === "bottom" ? captionNode : null}
-      {children}
+      {/* On one line with its caption, the figure needs what follows, text
+          included, held in a row of its own. */}
+      {captionSide === "start" && children !== undefined && children !== null ? (
+        <div className="mt-2 min-w-0 basis-full text-start">{children}</div>
+      ) : (
+        children
+      )}
     </div>
   )
 }
