@@ -220,7 +220,7 @@ const documentList = ListPlugin.configure({
 /** Lists what the editor can show, for one Markdown syntax. */
 const pluginsWith = (remarkPlugins: typeof documentRemarkPlugins) => [
   CodeBlockPlugin.withComponent(DocumentCode), CodeLinePlugin,
-  ParagraphPlugin.withComponent(DocumentParagraph), IndentPlugin, documentList, LinkPlugin.configure({ options: { isUrl: url => parseEditableLinkUrl(url) !== undefined } }).withComponent(DocumentLink),
+  ParagraphPlugin.withComponent(DocumentParagraph), IndentPlugin, documentList, LinkPlugin.configure({ options: { isUrl: isAllowedLinkUrl } }).withComponent(DocumentLink),
   H1Plugin.withComponent(DocumentTitle), H2Plugin, H3Plugin, H4Plugin, H5Plugin, H6Plugin, BlockquotePlugin, BoldPlugin, ItalicPlugin, StrikethroughPlugin, CodePlugin.withComponent(DocumentInlineCode),
   createPlatePlugin({ key: "img", node: { isElement: true, isVoid: true, component: DocumentImage } }),
   toPlatePlugin(MarkdownPlugin).configure({ options: { remarkPlugins } }),
@@ -705,6 +705,14 @@ export function parseEditableLinkUrl(raw: string): string | undefined {
   } catch {
     return undefined
   }
+}
+
+/** Accepts http, https, mailto, tel, and safe relative or fragment URLs for Plate link deserialization. */
+export function isAllowedLinkUrl(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed) return false
+  if (parseEditableLinkUrl(trimmed) !== undefined) return true
+  return /^(?:\/(?!\/)|\.?\.\/|#)/.test(trimmed)
 }
 
 /** Converts selected prose blocks to the target style and strips list attributes from list items. */

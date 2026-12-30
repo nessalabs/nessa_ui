@@ -317,7 +317,8 @@ function DocumentTable(props: PlateElementProps) {
           const table = tableRef.current?.getBoundingClientRect()
           const area = wrapper.current?.getBoundingClientRect()
           const limit = state.axis === "row" ? node.children.length : columns
-          if (table && area && state.source >= 0 && state.source < limit && state.destination >= 0 && state.destination < limit &&
+          const current = state.axis === "row" ? activeRowIndex(hover) : activeCellIndex(hover)
+          if (table && area && current === state.source && state.source >= 0 && state.source < limit && state.destination >= 0 && state.destination < limit &&
               event.clientX >= area.left - 20 && event.clientX <= area.right + 20 &&
               event.clientY >= table.top - 24 && event.clientY <= table.bottom + 24) moveAxis(editor, node, state)
           setDrag(undefined)

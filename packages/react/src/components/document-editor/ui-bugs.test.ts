@@ -4,7 +4,7 @@ import { upsertLink } from "@platejs/link"
 import { createSlateEditor } from "platejs"
 import type { PlateEditor } from "platejs/react"
 import * as Y from "yjs"
-import { applyTextStyle, bindToolbarPanelDismiss, listedPlugins, parseEditableLinkUrl } from "../document-editor"
+import { applyTextStyle, bindToolbarPanelDismiss, isAllowedLinkUrl, listedPlugins, parseEditableLinkUrl } from "../document-editor"
 import { LiveBinding } from "../live-document-editor"
 import { liveStart, liveStep } from "./live/live-state"
 import { livePlugins } from "./live/syntax"
@@ -315,4 +315,12 @@ test("listedPlugins LinkPlugin accepts tel: and mailto: URLs via upsertLink", ()
     (child) => child.type === "a",
   )
   assert.equal(mailNode?.url, "mailto:team@example.com")
+
+  assert.equal(isAllowedLinkUrl("/docs"), true)
+  assert.equal(isAllowedLinkUrl("#section"), true)
+  assert.equal(isAllowedLinkUrl("./guide"), true)
+  assert.equal(isAllowedLinkUrl("../parent"), true)
+  assert.equal(isAllowedLinkUrl("tel:+15551234567"), true)
+  assert.equal(isAllowedLinkUrl("//evil.example/x"), false)
+  assert.equal(isAllowedLinkUrl("javascript:alert(1)"), false)
 })
