@@ -21,6 +21,20 @@ type Drag = { axis: Axis; source: number; destination: number; line: number; lab
 /** Tests whether a Slate location belongs to a node path. */
 const samePath = (path: number[], ancestor: number[]) => ancestor.every((part, index) => path[index] === part)
 
+/** Returns the zero-based column index of a connected table cell, or undefined once it has been removed from the DOM. */
+export function activeCellIndex(cell: Pick<HTMLTableCellElement, "isConnected" | "cellIndex"> | undefined): number | undefined {
+  return cell && cell.isConnected && cell.cellIndex >= 0 ? cell.cellIndex : undefined
+}
+
+/** Returns the zero-based row index of a connected table cell's row, or undefined once it has been removed from the DOM. */
+export function activeRowIndex(
+  cell: { readonly isConnected: boolean; readonly parentElement: (HTMLElement | { readonly rowIndex?: number }) | null } | undefined,
+): number | undefined {
+  const parent = cell?.isConnected ? cell.parentElement : null
+  const rowIndex = parent && "rowIndex" in parent ? parent.rowIndex : undefined
+  return typeof rowIndex === "number" && rowIndex >= 0 ? rowIndex : undefined
+}
+
 /** Returns the cell rectangle in this table, falling back to the invoked cell. */
 function bounds(editor: PlateEditor, path: number[], cell: HTMLTableCellElement): Grid {
   const row = (cell.parentElement as HTMLTableRowElement).rowIndex
@@ -188,7 +202,7 @@ function DocumentTable(props: PlateElementProps) {
   const [preview, setPreview] = React.useState<number[]>()
   const dragRef = React.useRef<Drag>(undefined)
   const dragOrigin = React.useRef<{ x: number; y: number }>(undefined)
-  const resize = React.useRef<{ start: number; widths: number[]; latest: number[] }>(undefined)
+  const resize = React.useRef<{ start: number; column: number; widths: number[]; latest: number[] }>(undefined)
   useTableSelectionDom(tableRef)
   const rows = React.Children.toArray(props.children)
   const dragging = drag !== undefined
@@ -302,14 +316,16 @@ function DocumentTable(props: PlateElementProps) {
         if (drag && state) {
           const table = tableRef.current?.getBoundingClientRect()
           const area = wrapper.current?.getBoundingClientRect()
-          if (table && area && event.clientX >= area.left - 20 && event.clientX <= area.right + 20 &&
+          const limit = state.axis === "row" ? node.children.length : columns
+          if (table && area && state.source >= 0 && state.source < limit && state.destination >= 0 && state.destination < limit &&
+              event.clientX >= area.left - 20 && event.clientX <= area.right + 20 &&
               event.clientY >= table.top - 24 && event.clientY <= table.bottom + 24) moveAxis(editor, node, state)
           setDrag(undefined)
           setHover(undefined)
-        } else if (hover) open(hover, event.clientX, event.clientY)
+        } else if (hover?.isConnected) open(hover, event.clientX, event.clientY)
       }}
       onLostPointerCapture={() => { dragRef.current = undefined; setDrag(undefined) }}
-      onClick={event => { if (event.detail === 0 && hover) {
+      onClick={event => { if (event.detail === 0 && hover?.isConnected) {
         const rect = event.currentTarget.getBoundingClientRect()
         open(hover, rect.left, rect.bottom)
       } }}
@@ -373,38 +389,49 @@ function DocumentTable(props: PlateElementProps) {
         <tbody>{hasHeader ? rows.slice(1) : rows}</tbody>
       </PlateElement>
     </div>
-    {showHandles && <div contentEditable={false} className="nessa-document-table-controls">
-      {axisHandle("row", (hover!.parentElement as HTMLTableRowElement).rowIndex, { left: -24, top: cellRect.top - wrapperRect.top + cellRect.height / 2 - 12 })}
-      {axisHandle("column", hover!.cellIndex, { top: 0, left: Math.min(wrapperRect.width - 24, cellRect.left - wrapperRect.left + cellRect.width / 2 - 12) })}
+    {showHandles && hover && activeRowIndex(hover) !== undefined && activeCellIndex(hover) !== undefined && <div contentEditable={false} className="nessa-document-table-controls">
+      {axisHandle("row", activeRowIndex(hover)!, { left: -24, top: cellRect.top - wrapperRect.top + cellRect.height / 2 - 12 })}
+      {axisHandle("column", activeCellIndex(hover)!, { top: 0, left: Math.min(wrapperRect.width - 24, cellRect.left - wrapperRect.left + cellRect.width / 2 - 12) })}
       <button type="button" className="nessa-document-table-resize" aria-label="Resize column" style={{ left: Math.min(wrapperRect.width - 8, cellRect.right - wrapperRect.left - 4), top: cellRect.top - wrapperRect.top, height: cellRect.height }}
         onKeyDown={event => {
           const path = editor.api.findPath(node)
           const table = tableRef.current
-          if (!path || !table || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return
+          const column = activeCellIndex(hover)
+          if (!path || !table || column === undefined || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return
+          const measured = Array.from(table.rows[0]?.cells ?? [], cell => cell.getBoundingClientRect().width)
+          if (column >= measured.length) return
           event.preventDefault()
-          const measured = Array.from(table.rows[0].cells, cell => cell.getBoundingClientRect().width)
           const page = roomFor(scroller.current, tableRef.current)
-          const next = resized(measured, hover!.cellIndex, event.key === "ArrowLeft" ? -12 : 12, page)
+          const next = resized(measured, column, event.key === "ArrowLeft" ? -12 : 12, page)
           editor.tf.withNewBatch(() => editor.tf.setNodes({ colSizes: saved(next, page) }, { at: path }))
         }}
         onPointerDown={event => {
-          if (event.button !== 0 || !tableRef.current) return
+          const column = activeCellIndex(hover)
+          if (event.button !== 0 || !tableRef.current || column === undefined) return
+          const measured = Array.from(tableRef.current.rows[0]?.cells ?? [], cell => cell.getBoundingClientRect().width)
+          if (column >= measured.length) return
           event.preventDefault()
-          const measured = Array.from(tableRef.current.rows[0].cells, cell => cell.getBoundingClientRect().width)
-          resize.current = { start: event.clientX, widths: measured, latest: measured }
+          resize.current = { start: event.clientX, column, widths: measured, latest: measured }
           event.currentTarget.setPointerCapture(event.pointerId)
         }}
         onPointerMove={event => {
           const state = resize.current
           if (!state) return
-          const next = resized(state.widths, hover!.cellIndex, event.clientX - state.start, roomFor(scroller.current, tableRef.current))
+          const currentColumns = tableRef.current?.rows[0]?.cells.length
+          if (!hover?.isConnected || currentColumns !== state.widths.length || state.column >= state.widths.length) {
+            resize.current = undefined
+            setPreview(undefined)
+            return
+          }
+          const next = resized(state.widths, state.column, event.clientX - state.start, roomFor(scroller.current, tableRef.current))
           state.latest = next
           setPreview(next)
         }}
         onPointerUp={() => {
           const state = resize.current
           const path = editor.api.findPath(node)
-          if (state && state.latest !== state.widths && path) {
+          const currentColumns = tableRef.current?.rows[0]?.cells.length
+          if (state && state.latest !== state.widths && path && currentColumns === state.widths.length) {
             const latest = saved(state.latest, roomFor(scroller.current, tableRef.current))
             editor.tf.withNewBatch(() => editor.tf.setNodes({ colSizes: latest }, { at: path }))
           }
@@ -414,10 +441,10 @@ function DocumentTable(props: PlateElementProps) {
         onLostPointerCapture={() => { resize.current = undefined; setPreview(undefined) }}
       />
       {!drag && !preview && !menu && <>
-        {hover!.parentElement === tableRef.current?.rows[rows.length - 1] && <button type="button" className="nessa-document-table-add" style={{ bottom: 0, left: "50%" }} aria-label="Add row"
-          onClick={() => { changeAxis(editor, node, "row", "after", { firstRow: rows.length - 1, lastRow: rows.length - 1, firstColumn: 0, lastColumn: 0 }); setHover(undefined) }}><Plus size={14} /></button>}
-        {hover!.cellIndex === columns - 1 && cellRect.right <= wrapperRect.right + 1 && <button type="button" className="nessa-document-table-add" style={{ right: 0, top: "50%" }} aria-label="Add column"
-          onClick={() => { changeAxis(editor, node, "column", "after", { firstRow: 0, lastRow: 0, firstColumn: columns - 1, lastColumn: columns - 1 }); setHover(undefined) }}><Plus size={14} /></button>}
+        {hover.parentElement === tableRef.current?.rows[rows.length - 1] && <button type="button" className="nessa-document-table-add" style={{ bottom: 0, left: "50%" }} aria-label="Add row"
+          onClick={() => { if (!hover.isConnected) return; changeAxis(editor, node, "row", "after", { firstRow: rows.length - 1, lastRow: rows.length - 1, firstColumn: 0, lastColumn: 0 }); setHover(undefined) }}><Plus size={14} /></button>}
+        {activeCellIndex(hover) === columns - 1 && cellRect.right <= wrapperRect.right + 1 && <button type="button" className="nessa-document-table-add" style={{ right: 0, top: "50%" }} aria-label="Add column"
+          onClick={() => { if (!hover.isConnected) return; changeAxis(editor, node, "column", "after", { firstRow: 0, lastRow: 0, firstColumn: columns - 1, lastColumn: columns - 1 }); setHover(undefined) }}><Plus size={14} /></button>}
       </>}
     </div>}
     <div ref={probe} contentEditable={false} aria-hidden className="nessa-document-table-origin" />

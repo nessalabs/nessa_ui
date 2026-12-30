@@ -8,7 +8,7 @@ import {
 import { CodeBlockPlugin, CodeLinePlugin } from "@platejs/code-block/react"
 import { IndentPlugin } from "@platejs/indent/react"
 import { LinkPlugin, useLink } from "@platejs/link/react"
-import { upsertLink } from "@platejs/link"
+import { unwrapLink, upsertLink } from "@platejs/link"
 import { ListPlugin, useTodoListElement, useTodoListElementState } from "@platejs/list/react"
 import { BulletedListRules, OrderedListRules, TaskListRules, getListAbove, indentList, outdentList, toggleList } from "@platejs/list"
 import { MarkdownPlugin, deserializeMd, markdownToAstProcessor, serializeMd } from "@platejs/markdown"
@@ -342,8 +342,11 @@ export function DocumentSurface({
   const [link, setLink] = React.useState<{ url: string; editing: boolean }>()
   const [rows, setRows] = React.useState(3)
   const [columns, setColumns] = React.useState(3)
+  const [rowInput, setRowInput] = React.useState("3")
+  const [colInput, setColInput] = React.useState("3")
   const [customSize, setCustomSize] = React.useState(false)
   const [toolbarVisible, setToolbarVisible] = React.useState(true)
+  const toolbarRef = React.useRef<HTMLDivElement>(null)
   const toolbarTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined)
   const files = React.useRef<HTMLInputElement>(null)
   const urlField = React.useRef<HTMLInputElement>(null)
@@ -433,6 +436,18 @@ export function DocumentSurface({
   React.useEffect(() => {
     return () => clearTimeout(toolbarTimer.current)
   }, [])
+  React.useEffect(() => {
+    if (readOnly) setPanel(undefined)
+  }, [readOnly])
+  React.useEffect(() => {
+    if (!panel || link) return
+    const owner = toolbarRef.current?.ownerDocument
+    if (!owner) return
+    return bindToolbarPanelDismiss(owner, () => toolbarRef.current, () => {
+      setPanel(undefined)
+      editor.tf.focus()
+    }, () => setPanel(undefined))
+  }, [editor, link, panel])
 
   /** Shows the dock and restarts its idle timer. */
   function revealToolbar() {
@@ -497,6 +512,7 @@ export function DocumentSurface({
   const chosenLink = (): NodeEntry | undefined => editor.selection ? editor.api.nodes({ at: editor.selection, match: { type: "a" } }).next().value : undefined
   /** Opens the link dialog with the URL of a link intersecting the current selection. */
   function openLink() {
+    setPanel(undefined)
     const node = chosenLink()?.[0]
     setLink({ url: node && "url" in node && typeof node.url === "string" ? node.url : "", editing: !!node })
   }
@@ -505,6 +521,15 @@ export function DocumentSurface({
     const chosen = chosenLink()
     editor.tf.select((chosen && editor.api.range(chosen[1])) ?? editor.selection ?? editor.api.end([]))
     upsertLink(editor, { url })
+    setLink(undefined)
+  }
+  /** Removes the link intersecting the current selection while keeping its text. */
+  function removeLink() {
+    const chosen = chosenLink()
+    if (chosen) {
+      editor.tf.select(editor.api.range(chosen[1]))
+      unwrapLink(editor)
+    }
     setLink(undefined)
   }
 
@@ -526,7 +551,10 @@ export function DocumentSurface({
       }}
       onAuxClickCapture={event => { if (onOpenLink && editorLink(event.target)) event.preventDefault() }}
       onBlur={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) flushMarkdown()
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setPanel(undefined)
+          flushMarkdown()
+        }
       }}
       onPointerMove={event => {
         if (!readOnly && event.currentTarget.getBoundingClientRect().bottom - event.clientY < 90) revealToolbar()
@@ -568,7 +596,7 @@ export function DocumentSurface({
       {overlay}
       <div role="status" className={pasteNotice ? "mx-auto max-w-fit rounded-md bg-muted px-3 py-2 nessa-text-2" : "sr-only"}>{pasteNotice}</div>
       {!readOnly && <div className="nessa-document-dock">
-        <div className="nessa-document-toolbar" role="group" aria-label="Document formatting"
+        <div ref={toolbarRef} className="nessa-document-toolbar" role="group" aria-label="Document formatting"
           data-idle={!toolbarVisible && !panel || undefined}
           onFocus={revealToolbar} onPointerEnter={revealToolbar}
           onMouseDown={event => { if ((event.target as HTMLElement).closest("button")) event.preventDefault() }}
@@ -582,13 +610,13 @@ export function DocumentSurface({
           <DocumentToolButton label="Bulleted list" onClick={() => apply(() => toggleList(editor, { listStyleType: "disc" }))}><List /></DocumentToolButton>
           <DocumentToolButton label="Checklist" onClick={() => apply(() => toggleList(editor, { listStyleType: "todo" }))}><ListChecks /></DocumentToolButton>
           <DocumentToolButton label="Table" aria-expanded={panel === "table"} onClick={() => setPanel(panel === "table" ? undefined : "table")}><Table2 /></DocumentToolButton>
-          {!binding && <DocumentToolButton label="Image" onClick={() => files.current?.click()}><ImagePlus /></DocumentToolButton>}
+          {!binding && <DocumentToolButton label="Image" onClick={() => { setPanel(undefined); files.current?.click() }}><ImagePlus /></DocumentToolButton>}
           {toolbarEnd ? <><span className="nessa-document-tool-gap" aria-hidden="true" />{toolbarEnd}</> : null}
           <input hidden ref={files} type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp"
             onChange={event => { void insertImages(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = "" }} />
           {panel === "text" && <div className="nessa-document-popover" role="group" aria-label="Text formatting">
             {(["p", "h2", "h3", "blockquote"] as const).map((type, index) => <Button key={type} type="button" size="sm" variant="ghost"
-              onClick={() => apply(() => editor.tf.setNodes({ type }, { match: { type: ["p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote"] } }))}>
+              onClick={() => apply(() => applyTextStyle(editor, type))}>
               {["Paragraph", "Heading", "Subheading", "Quote"][index]}
             </Button>)}
             <span className="nessa-document-popover-rule" aria-hidden="true" />
@@ -596,10 +624,23 @@ export function DocumentSurface({
             <Button type="button" size="sm" variant="ghost" onClick={() => apply(() => editor.tf.toggleMark("strikethrough"))}><Strikethrough /> Strikethrough</Button>
           </div>}
           {panel === "table" && <div className="nessa-document-popover" role="group" aria-label="Insert table">
-            <Button type="button" variant="ghost" size="sm" onClick={() => setCustomSize(!customSize)} aria-expanded={customSize}>{rows} × {columns} · Custom size</Button>
-            {customSize ? <form className="grid gap-2 p-2" onSubmit={event => { event.preventDefault(); insertTable(rows, columns) }}>
-              <label>Rows <Input type="number" min={1} max={100} value={rows} onChange={event => setRows(Number(event.target.value))} required /></label>
-              <label>Columns <Input type="number" min={1} max={100} value={columns} onChange={event => setColumns(Number(event.target.value))} required /></label>
+            <Button type="button" variant="ghost" size="sm" onClick={() => {
+              if (!customSize) { setRowInput(String(rows)); setColInput(String(columns)) }
+              setCustomSize(!customSize)
+            }} aria-expanded={customSize}>{rows} × {columns} · Custom size</Button>
+            {customSize ? <form className="grid gap-2 p-2" onSubmit={event => { event.preventDefault(); insertTable(Number(rowInput), Number(colInput)) }}>
+              <label>Rows <Input type="number" min={1} max={100} value={rowInput} onChange={event => {
+                const value = event.target.value
+                setRowInput(value)
+                const parsed = Number(value)
+                if (value !== "" && Number.isInteger(parsed) && parsed >= 1 && parsed <= 100) setRows(parsed)
+              }} required /></label>
+              <label>Columns <Input type="number" min={1} max={100} value={colInput} onChange={event => {
+                const value = event.target.value
+                setColInput(value)
+                const parsed = Number(value)
+                if (value !== "" && Number.isInteger(parsed) && parsed >= 1 && parsed <= 100) setColumns(parsed)
+              }} required /></label>
               <Button type="submit" size="sm">Insert table</Button>
             </form> : <div className="nessa-document-table-picker">
               {Array.from({ length: 36 }, (_, index) => {
@@ -607,8 +648,8 @@ export function DocumentSurface({
                 const column = index % 6 + 1
                 return <button key={index} type="button" aria-label={`Insert ${row} rows by ${column} columns`}
                   data-selected={row <= rows && column <= columns || undefined}
-                  onFocus={() => { setRows(row); setColumns(column) }}
-                  onPointerEnter={() => { setRows(row); setColumns(column) }} onClick={() => insertTable(row, column)} />
+                  onFocus={() => { setRows(row); setColumns(column); setRowInput(String(row)); setColInput(String(column)) }}
+                  onPointerEnter={() => { setRows(row); setColumns(column); setRowInput(String(row)); setColInput(String(column)) }} onClick={() => insertTable(row, column)} />
               })}
             </div>}
           </div>}
@@ -619,16 +660,24 @@ export function DocumentSurface({
         <form className="grid gap-3" onSubmit={event => {
           event.preventDefault()
           if (!link) return
-          try {
-            const url = new URL(link.url)
-            if (url.protocol !== "https:" && url.protocol !== "http:") return
-            saveLink(url.href)
-          } catch { urlField.current?.reportValidity() }
+          const parsed = parseEditableLinkUrl(link.url)
+          if (!parsed) {
+            urlField.current?.setCustomValidity("Enter an http, https, mailto, or tel URL.")
+            urlField.current?.reportValidity()
+            return
+          }
+          saveLink(parsed)
         }}>
           <label htmlFor={instance + "-url"}>URL</label>
-          <Input id={instance + "-url"} ref={urlField} type="url" required pattern="https?://.+" placeholder="https://example.com"
-            value={link?.url ?? ""} onChange={event => { if (link) setLink({ ...link, url: event.target.value }) }} />
-          <Button type="submit">{link?.editing ? "Save link" : "Insert link"}</Button>
+          <Input id={instance + "-url"} ref={urlField} type="url" required placeholder="https://example.com"
+            value={link?.url ?? ""} onChange={event => {
+              event.currentTarget.setCustomValidity("")
+              if (link) setLink({ ...link, url: event.target.value })
+            }} />
+          <div className="flex items-center justify-end gap-2">
+            {link?.editing && <Button type="button" variant="ghost" onClick={removeLink}>Remove link</Button>}
+            <Button type="submit">{link?.editing ? "Save link" : "Insert link"}</Button>
+          </div>
         </form>
       </Dialog>}
     </section>
@@ -636,6 +685,54 @@ export function DocumentSurface({
 }
 
 export type { DocumentTableAction, SourceSpan }
+
+/** Parses a link URL accepted by the document editor: http, https, mailto, or tel. */
+export function parseEditableLinkUrl(raw: string): string | undefined {
+  const trimmed = raw.trim()
+  if (!trimmed) return undefined
+  try {
+    const url = new URL(trimmed)
+    if (url.protocol === "http:" || url.protocol === "https:") return url.hostname ? url.href : undefined
+    if (url.protocol === "mailto:" || url.protocol === "tel:") return url.pathname.trim() ? url.href : undefined
+    return undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Converts selected prose blocks to the target style and strips list attributes from list items. */
+export function applyTextStyle(editor: PlateEditor, type: "p" | "h2" | "h3" | "blockquote") {
+  const match = { type: ["p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote"] }
+  editor.tf.withoutNormalizing(() => {
+    editor.tf.unsetNodes(["listStyleType", "indent", "checked", "listStart"], { match })
+    editor.tf.setNodes({ type }, { match })
+  })
+}
+
+/** Binds capture-phase outside-click and Escape dismissal for an open formatting toolbar popover. */
+export function bindToolbarPanelDismiss(
+  owner: Pick<Document, "addEventListener" | "removeEventListener">,
+  toolbar: () => Pick<HTMLElement, "contains"> | null,
+  onEscape: () => void,
+  onOutside: () => void,
+): () => void {
+  const onPointerDown = (event: Event) => {
+    if (!toolbar()?.contains(event.target as Node)) onOutside()
+  }
+  const onKeyDown = (event: Event) => {
+    const keyEvent = event as KeyboardEvent
+    if (keyEvent.key !== "Escape" || keyEvent.isComposing) return
+    keyEvent.preventDefault()
+    keyEvent.stopPropagation()
+    onEscape()
+  }
+  owner.addEventListener("pointerdown", onPointerDown, true)
+  owner.addEventListener("keydown", onKeyDown, true)
+  return () => {
+    owner.removeEventListener("pointerdown", onPointerDown, true)
+    owner.removeEventListener("keydown", onKeyDown, true)
+  }
+}
 
 /** Returns the loaded Markdown byte for byte while the document still serializes as it did on load. */
 function currentMarkdown(editor: PlateEditor, loaded: { markdown: string; serialized: string }) {
