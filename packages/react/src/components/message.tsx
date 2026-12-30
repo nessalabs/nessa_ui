@@ -229,11 +229,29 @@ export function segmentGraphemes(text: string): string[] {
   return Array.from(text)
 }
 
-/** Segments only the unrevealed suffix starting at `base` and returns its graphemes and cumulative character end offsets. */
+const isSafeAscii = (code: number) => (code >= 0x20 && code <= 0x7e) || code === 0x0a
+
+/** Segments the unrevealed suffix starting at `base` with enough preceding context to preserve UAX #29 grapheme boundaries. */
 export function segmentStreamSuffix(text: string, base: number): { graphemes: string[]; cumulative: number[] } {
-  const graphemes = base < text.length ? segmentGraphemes(text.slice(base)) : []
-  let total = base
-  const cumulative = graphemes.map((grapheme) => (total += grapheme.length))
+  if (base >= text.length) return { graphemes: [], cumulative: [] }
+  let contextStart = Math.max(0, base)
+  while (
+    contextStart > 0 &&
+    !(isSafeAscii(text.charCodeAt(contextStart - 1)) && isSafeAscii(text.charCodeAt(contextStart)))
+  ) {
+    contextStart -= 1
+  }
+  const all = segmentGraphemes(text.slice(contextStart))
+  const graphemes: string[] = []
+  const cumulative: number[] = []
+  let total = contextStart
+  for (const grapheme of all) {
+    total += grapheme.length
+    if (total > base) {
+      graphemes.push(grapheme)
+      cumulative.push(total)
+    }
+  }
   return { graphemes, cumulative }
 }
 

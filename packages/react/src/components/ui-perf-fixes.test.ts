@@ -36,6 +36,20 @@ test("MSG-STREAM-001 caches Intl.Segmenter and segments only the unrevealed suff
 
     // Already-revealed text segments nothing.
     assert.deepEqual(segmentStreamSuffix(text, text.length), { graphemes: [], cumulative: [] })
+
+    // Extending a split regional indicator preserves full flag grapheme boundaries (🇺 -> 🇺🇸🇨🇦).
+    const flags = "🇺🇸🇨🇦"
+    const splitBase = "🇺".length
+    assert.deepEqual(segmentStreamSuffix(flags, splitBase), {
+      graphemes: ["🇺🇸", "🇨🇦"],
+      cumulative: [4, 8],
+    })
+    const prefixedFlags = "Hi 🇺🇸🇨🇦"
+    const prefixedBase = "Hi 🇺".length
+    assert.deepEqual(segmentStreamSuffix(prefixedFlags, prefixedBase), {
+      graphemes: ["🇺🇸", "🇨🇦"],
+      cumulative: [7, 11],
+    })
   } finally {
     Object.defineProperty(Intl, "Segmenter", { value: originalSegmenter, configurable: true, writable: true })
   }
