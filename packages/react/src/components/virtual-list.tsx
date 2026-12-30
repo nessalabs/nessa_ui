@@ -87,7 +87,7 @@ export function VirtualList<T>({ items, getKey, children, rowHeight = 40, height
     observer.observe(element)
     return () => observer.disconnect()
   }, [Component])
-  React.useLayoutEffect(() => { setTop(ref.current?.scrollTop ?? 0) }, [Component, virtualize])
+  React.useLayoutEffect(() => { setTop(ref.current?.scrollTop ?? 0) }, [Component, virtualize, overscan, rowHeight, height, items.length])
   const maximum = Math.max(0, items.length * rowHeight - viewport)
   React.useEffect(() => {
     if (ref.current && ref.current.scrollTop > maximum) ref.current.scrollTop = maximum
