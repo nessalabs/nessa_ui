@@ -719,7 +719,7 @@ export function isAllowedLinkUrl(raw: string): boolean {
 export function applyTextStyle(editor: PlateEditor, type: "p" | "h2" | "h3" | "blockquote") {
   const match = { type: ["p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote"] }
   editor.tf.withoutNormalizing(() => {
-    editor.tf.unsetNodes(["listStyleType", "indent", "checked", "listStart"], { match })
+    editor.tf.unsetNodes(["listStyleType", "indent", "checked", "listStart", "listRestart", "listRestartPolite"], { match })
     editor.tf.setNodes({ type }, { match })
   })
 }

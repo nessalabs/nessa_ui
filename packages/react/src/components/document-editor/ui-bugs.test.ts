@@ -36,6 +36,8 @@ test("applyTextStyle strips list attributes when converting a list item to headi
         indent: 2,
         checked: true,
         listStart: 3,
+        listRestart: 5,
+        listRestartPolite: 7,
         children: [{ text: "Item" }],
       },
     ],
@@ -50,6 +52,8 @@ test("applyTextStyle strips list attributes when converting a list item to headi
   assert.equal(block.indent, undefined)
   assert.equal(block.checked, undefined)
   assert.equal(block.listStart, undefined)
+  assert.equal(block.listRestart, undefined)
+  assert.equal(block.listRestartPolite, undefined)
 })
 
 test("activeCellIndex and activeRowIndex guard against disconnected or invalid table cells", () => {
