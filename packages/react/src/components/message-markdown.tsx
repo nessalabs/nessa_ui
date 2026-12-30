@@ -192,7 +192,13 @@ function MarkdownPre({ node, children, ...rest }: PreProps) {
   const fenced = extractFencedCode(children)
   if (fenced === null) return <pre {...rest}>{children}</pre>
   if (fenced.isMath) return (
-    <React.Suspense fallback={<pre className="my-3">{fenced.code}</pre>}>
+    <React.Suspense
+      fallback={
+        <pre className="my-3 min-h-12 overflow-x-auto py-2 text-center font-mono text-muted-foreground">
+          {fenced.code}
+        </pre>
+      }
+    >
       <MathBlock tex={fenced.code} className="my-3" />
     </React.Suspense>
   )
@@ -211,7 +217,13 @@ function MarkdownPre({ node, children, ...rest }: PreProps) {
         : null
     const fenceOpen = replyStreaming && raw !== null && isFenceOpen(raw)
     return (
-      <React.Suspense fallback={<pre className="my-3">{fenced.code}</pre>}>
+      <React.Suspense
+        fallback={
+          <pre className="my-3 min-h-40 overflow-hidden rounded-lg border border-hairline bg-card/50 p-4 font-mono text-muted-foreground">
+            {fenced.code}
+          </pre>
+        }
+      >
         <MermaidDiagram chart={fenced.code} streaming={fenceOpen} className="my-3" />
       </React.Suspense>
     )

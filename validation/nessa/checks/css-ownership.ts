@@ -61,7 +61,7 @@ export const cssOwnershipCheck = defineCheck({
   ...checkMetadata["css-ownership"],
   async run(context) {
     const findings = []
-    const files = ["packages/react/src/theme.css", "packages/react/src/styles.css", "packages/react/src/app.css"] as const
+    const files = ["packages/react/src/theme.css", "packages/react/src/styles.css", "packages/react/src/app.css", "packages/react/src/document-editor.css"] as const
     const roots = await Promise.all(files.map((filePath) => context.parseCss(filePath)))
 
     for (const [index, root] of roots.entries()) {
@@ -109,7 +109,7 @@ export const cssOwnershipCheck = defineCheck({
     if (!hasSourceBodyBaseline) findings.push(context.fail("app.css must own a real body rule applying the background/foreground baseline.", { contractId: "CSS-003" }))
 
     const pkg = await context.readJson<{ exports?: Record<string, unknown>; sideEffects?: string[] }>("packages/react/package.json")
-    for (const exportName of ["./theme.css", "./styles.css", "./app.css"]) {
+    for (const exportName of ["./theme.css", "./styles.css", "./document-editor.css", "./app.css"]) {
       if (!pkg.exports?.[exportName]) findings.push(context.fail(`Package export ${exportName} is missing.`, { contractId: exportName === "./theme.css" ? "CSS-001" : exportName === "./app.css" ? "CSS-003" : "CSS-002" }))
     }
     if (!pkg.sideEffects?.includes("**/*.css")) findings.push(context.fail("Package CSS must be declared as side effects.", { contractId: "CSS-002" }))

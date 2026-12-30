@@ -36,6 +36,14 @@ import "@nessalabs/ui/app.css"
 
 Token-only consumers can import `@nessalabs/ui/theme.css`.
 
+Consumers mounting `DocumentEditor` or `LiveDocumentEditor` also import the
+dedicated editor stylesheet (kept separate from `styles.css` so apps that do
+not mount the document editor do not pay its CSS at startup):
+
+```tsx
+import "@nessalabs/ui/document-editor.css"
+```
+
 Override semantic tokens after the Nessa import to theme every component:
 
 ```css

@@ -620,11 +620,11 @@ function GanttChart({
     onShowCriticalPathChange?.(show)
   }
 
-  // Float is a whole-plan derivation, so it is computed once per task list
-  // rather than per row; the highlight only decides whether to show it.
+  // Float is a whole-plan derivation, so it is computed only when shown
+  // rather than on every initial render where critical-path highlighting is off.
   const criticalTaskIds = React.useMemo(
-    () => ganttChartCriticalTaskIds(tasks),
-    [tasks],
+    () => (showCriticalPath ? ganttChartCriticalTaskIds(tasks) : new Set<string>()),
+    [showCriticalPath, tasks],
   )
 
   const violationBySuccessor = React.useMemo(() => {
@@ -786,9 +786,12 @@ function GanttChart({
       const offset =
         differenceInCalendarDays(date, range.start) * dayWidth
       const visibleTimeline = scroller.clientWidth - taskListWidth
-      scroller.scrollLeft = Math.max(offset - visibleTimeline / 3, 0)
+      const raw = Math.max(offset - visibleTimeline / 3, 0)
+      const snapDays = scale === "week" ? WEEK_LENGTH : 1
+      const step = snapDays * dayWidth
+      scroller.scrollLeft = step > 0 ? Math.floor(raw / step) * step : raw
     },
-    [range.start, dayWidth, taskListWidth],
+    [range.start, dayWidth, taskListWidth, scale],
   )
 
   const pageTimeline = React.useCallback(

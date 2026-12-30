@@ -107,6 +107,7 @@ export function packageDeclarationIssues(pkg: PackageJson): string[] {
     "./document-session-memory": { types: "./dist/document-session-memory.d.ts", import: "./dist/document-session-memory.js" },
     ...previewEntries,
     "./styles.css": "./dist/styles.css",
+    "./document-editor.css": "./dist/document-editor.css",
     "./theme.css": "./dist/theme.css",
     "./app.css": "./dist/app.css",
   }
@@ -347,6 +348,7 @@ export const packageArtifactsBuiltCheck = defineCheck({
       "packages/react/dist/index.d.ts",
       "packages/react/dist/theme.css",
       "packages/react/dist/styles.css",
+      "packages/react/dist/document-editor.css",
       "packages/react/dist/app.css",
       ...Object.values(previewEntries).flatMap(entry =>
         [entry.types, entry.import].map(file => `packages/react/${file.slice(2)}`),

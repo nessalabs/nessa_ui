@@ -381,7 +381,11 @@ function renderer() {
     // Neutral keeps hues faithful; ACES pushes saturated blues toward violet.
     instance.toneMapping = THREE.NeutralToneMapping
     instance.outputColorSpace = THREE.SRGBColorSpace
-    const environment = new THREE.PMREMGenerator(instance).fromScene(new RoomEnvironment(), 0.04).texture
+    const pmrem = new THREE.PMREMGenerator(instance)
+    const room = new RoomEnvironment()
+    const environment = pmrem.fromScene(room, 0.04).texture
+    pmrem.dispose()
+    room.dispose()
     const context = { renderer: instance, environment }
     // A lost context is gone for good here: the next figure builds a new one.
     instance.domElement.addEventListener("webglcontextlost", () => {

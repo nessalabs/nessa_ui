@@ -254,9 +254,26 @@ export const ganttChartDefaultLabels: GanttChartLabels = Object.freeze({
   criticalPath: "Critical path",
 })
 
+const dateFormatCache = new Map<string, Intl.DateTimeFormat>()
+
+function cachedDateFormat(
+  locale: string | undefined,
+  key: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const cacheKey = `${locale ?? ""}|${key}`
+  let format = dateFormatCache.get(cacheKey)
+  if (!format) {
+    if (dateFormatCache.size >= 64) dateFormatCache.clear()
+    format = new Intl.DateTimeFormat(locale, options)
+    dateFormatCache.set(cacheKey, format)
+  }
+  return format
+}
+
 /** Formats an announced date; always month-first so it stays unambiguous. */
 export function formatDayLabel(locale: string | undefined, day: Date) {
-  return new Intl.DateTimeFormat(locale, {
+  return cachedDateFormat(locale, "day-label", {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -301,6 +318,8 @@ export const PRIMARY_TIER_HEIGHT = 20
 export const BAR_INSET = 7
 /** Side length of a milestone diamond. */
 export const MILESTONE_SIZE = 14
+/** Horizontal offset from a milestone's center to its label, clearing outgoing finish-edge connector elbows. */
+export const MILESTONE_LABEL_OFFSET = 22
 /** Pointer travel, in pixels, that turns a bar press into a move. */
 export const MOVE_THRESHOLD_PX = 4
 /** Width reserved for the built-in confirmation card's clamp. */
@@ -385,8 +404,9 @@ export function monthCells(
   locale: string | undefined,
   withYear: boolean,
 ): HeaderCell[] {
-  const format = new Intl.DateTimeFormat(
+  const format = cachedDateFormat(
     locale,
+    withYear ? "month-year" : "month",
     withYear ? { month: "short", year: "numeric" } : { month: "short" },
   )
   const cells: HeaderCell[] = []
@@ -411,7 +431,7 @@ export function yearCells(
   range: GanttChartRange,
   locale: string | undefined,
 ): HeaderCell[] {
-  const format = new Intl.DateTimeFormat(locale, { year: "numeric" })
+  const format = cachedDateFormat(locale, "year", { year: "numeric" })
   const cells: HeaderCell[] = []
   let cursor = new Date(range.start.getFullYear(), 0, 1)
   while (cursor < range.end) {
@@ -438,7 +458,7 @@ export function fineCells(
 ): HeaderCell[] {
   const totalDays = differenceInCalendarDays(range.end, range.start)
   if (scale === "day") {
-    const format = new Intl.DateTimeFormat(locale, { day: "numeric" })
+    const format = cachedDateFormat(locale, "day-numeric", { day: "numeric" })
     return Array.from({ length: totalDays }, (_, index) => {
       const day = addDays(range.start, index)
       return {
@@ -450,7 +470,7 @@ export function fineCells(
     })
   }
   if (scale === "week") {
-    const format = new Intl.DateTimeFormat(locale, { day: "numeric" })
+    const format = cachedDateFormat(locale, "day-numeric", { day: "numeric" })
     const cells: HeaderCell[] = []
     let cursor = startOfWeek(range.start, weekStartsOn)
     while (cursor < range.end) {

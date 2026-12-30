@@ -50,6 +50,40 @@ export interface AgentFigureProps extends Omit<React.ComponentProps<"span">, "ch
 }
 
 /**
+ * Runs concurrent figure builds one per animation frame so mounting a row of
+ * AgentCard/AgentFigure elements does not stack every WebGL scene build and
+ * shader compile into one multi-second main-thread task.
+ */
+const pendingBuilds: Array<() => void> = []
+let buildFrame = 0
+
+function scheduleFigureBuild(task: () => void): () => void {
+  pendingBuilds.push(task)
+  if (!buildFrame && typeof requestAnimationFrame === "function") {
+    const flush = () => {
+      buildFrame = 0
+      const next = pendingBuilds.shift()
+      next?.()
+      if (pendingBuilds.length > 0) {
+        buildFrame = requestAnimationFrame(flush)
+      }
+    }
+    buildFrame = requestAnimationFrame(flush)
+  } else if (typeof requestAnimationFrame !== "function") {
+    const next = pendingBuilds.shift()
+    next?.()
+  }
+  return () => {
+    const index = pendingBuilds.indexOf(task)
+    if (index >= 0) pendingBuilds.splice(index, 1)
+    if (pendingBuilds.length === 0 && buildFrame && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(buildFrame)
+      buildFrame = 0
+    }
+  }
+}
+
+/**
  * An agent's mark as a small 3D object under studio light, for a moment that
  * shows the agents themselves, such as choosing one during setup. It is
  * decoration: the agent's name belongs beside it, so it is hidden from
@@ -73,16 +107,21 @@ function AgentFigure({ agent, lively = false, className, ref, ...props }: AgentF
 
   React.useEffect(() => {
     let live = true
+    let cancelScheduled: (() => void) | null = null
     setFigure(null)
     root.current?.removeAttribute("data-ready")
     import("./agent-figure-scenes").then(
       ({ createFigure }) => {
-        if (live) setFigure(createFigure(agent))
+        if (!live) return
+        cancelScheduled = scheduleFigureBuild(() => {
+          if (live) setFigure(createFigure(agent))
+        })
       },
       () => {},
     )
     return () => {
       live = false
+      cancelScheduled?.()
     }
   }, [agent, generation])
 

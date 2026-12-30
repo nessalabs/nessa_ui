@@ -39,8 +39,9 @@ export async function withLiveDocument(entry: string, run: (page: LivePage) => P
       define: { "process.env.NODE_ENV": '"production"' },
     })
     execFileSync("pnpm", ["exec", "tailwindcss", "-i", "./src/styles.css", "-o", path.join(folder, "page.css"), "--minify"], { cwd: react, stdio: "ignore" })
+    execFileSync("pnpm", ["exec", "tailwindcss", "-i", "./src/document-editor.css", "-o", path.join(folder, "editor.css"), "--minify"], { cwd: react, stdio: "ignore" })
     const script = readFileSync(path.join(folder, "page.js"), "utf8").replaceAll("</script", "<\\/script")
-    writeFileSync(path.join(folder, "index.html"), `<!doctype html><link rel="stylesheet" href="page.css"><body data-nessa-root><div id="root"></div><script type="module">${script}</script>`)
+    writeFileSync(path.join(folder, "index.html"), `<!doctype html><link rel="stylesheet" href="page.css"><link rel="stylesheet" href="editor.css"><body data-nessa-root><div id="root"></div><script type="module">${script}</script>`)
     const page = await browser.newPage({ viewport: { width: 900, height: 800 } })
     await page.goto(pathToFileURL(path.join(folder, "index.html")).href)
     await run(page)

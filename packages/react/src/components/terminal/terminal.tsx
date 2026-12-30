@@ -644,7 +644,7 @@ function Terminal({
             style={{
               left: cursor.col * cell.width,
               top: cursor.row * cell.height,
-              width: cell.width,
+              width: (shownLines[cursor.row]?.[cursor.col]?.[1] === 2 ? 2 : 1) * cell.width,
               height: cell.height,
             }}
           />

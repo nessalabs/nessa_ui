@@ -30,7 +30,7 @@ function shownBlocks(editor: SlateEditor, nodes: readonly Descendant[], path: nu
     if (TextApi.isText(node)) return
     const at = [...path, index]
     const element = node as TElement
-    if (element.type === "code_block" || element.children.every(child => TextApi.isText(child) || editor.api.isInline(child as TElement)))
+    if (element.children.every(child => TextApi.isText(child) || editor.api.isInline(child as TElement)))
       result.push(leavesOf(element.children as Descendant[], at))
     else result.push(...shownBlocks(editor, element.children as Descendant[], at))
   })
@@ -44,12 +44,49 @@ function leavesOf(nodes: readonly Descendant[], path: number[]): Leaf[] {
 }
 
 const withText = new Set(["paragraph", "heading", "tableCell", "code", "html", "thematicBreak", "definition"])
+const openingFence = /^ {0,3}(?:`{3,}|~{3,})/
+
+/** Splits a parsed Markdown code block into one synthetic node per code line with its exact source offsets. */
+function codeLineBlocks(node: MarkdownNode, source: string): MarkdownNode[] {
+  const from = node.position?.start.offset ?? 0
+  const to = node.position?.end.offset ?? from
+  const rawLines = (node.value ?? "").split(/\r\n?|\n/)
+  let cursor = from
+  const firstBreak = source.slice(from, to).search(/\r\n?|\n/)
+  const firstLine = firstBreak < 0 ? source.slice(from, to) : source.slice(from, from + firstBreak)
+  if (openingFence.test(firstLine)) {
+    cursor = firstBreak < 0 ? to : from + firstBreak + (source[from + firstBreak] === "\r" && source[from + firstBreak + 1] === "\n" ? 2 : 1)
+  }
+  return rawLines.map(line => {
+    if (cursor >= to) {
+      return { type: "code", value: line, position: { start: { offset: to }, end: { offset: to } } }
+    }
+    const rest = source.slice(cursor, to)
+    const nl = rest.search(/\r\n?|\n/)
+    const physEnd = nl < 0 ? to : cursor + nl
+    const physLine = source.slice(cursor, physEnd)
+    const lineStart = line.length > 0 && physLine.endsWith(line)
+      ? physEnd - line.length
+      : line.length === 0 && openingFence.test(physLine)
+        ? cursor
+        : physEnd
+    const lineEnd = line.length > 0 && physLine.endsWith(line) ? physEnd : lineStart
+    cursor = nl < 0 ? to : physEnd + (source[physEnd] === "\r" && source[physEnd + 1] === "\n" ? 2 : 1)
+    return { type: "code", value: line, position: { start: { offset: lineStart }, end: { offset: lineEnd } } }
+  })
+}
 
 /** Lists the innermost blocks of parsed Markdown, in order. */
-function writtenBlocks(node: MarkdownNode): MarkdownNode[] {
+function writtenBlocks(node: MarkdownNode, source: string): MarkdownNode[] {
+  if (node.type === "code") return codeLineBlocks(node, source)
+  if (node.type === "definition") {
+    const from = node.position?.start.offset ?? 0
+    const to = node.position?.end.offset ?? from
+    return [{ type: "html", value: source.slice(from, to), position: node.position }]
+  }
   if (withText.has(node.type)) return [node]
   if ((node.type === "listItem" || node.type === "blockquote") && !node.children?.length) return [node]
-  const inner = node.children?.flatMap(writtenBlocks) ?? []
+  const inner = node.children?.flatMap(child => writtenBlocks(child, source)) ?? []
   const first = node.children?.[0]?.type
   return node.type === "listItem" && first !== "paragraph" && first !== "html" ? [{ ...node, children: [] }, ...inner] : inner
 }
@@ -68,7 +105,7 @@ function emptyPlace(node: MarkdownNode, source: string) {
 export function caretMap(editor: SlateEditor, nodes: readonly Descendant[], text: string, start: number, end: number): CaretMap {
   const from = startOfLine(text, start)
   const source = text.slice(from, endOfLine(text, end))
-  const written = writtenBlocks(readMarkdown(editor, source))
+  const written = writtenBlocks(readMarkdown(editor, source), source)
   const shown = shownBlocks(editor, nodes)
   const paired = written.length === shown.length
   const blocks: TextBlock[] = paired

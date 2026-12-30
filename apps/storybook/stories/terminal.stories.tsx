@@ -12,19 +12,49 @@ type Cell = [string, number, number]
  * with a line of output. It speaks the same messages the real runtime
  * does, so the story exercises the component exactly as a host would.
  */
+const isWideChar = (char: string) => {
+  const code = char.codePointAt(0) ?? 0
+  return (
+    (code >= 0x1100 && code <= 0x115f) ||
+    (code >= 0x2e80 && code <= 0xa4cf) ||
+    (code >= 0xac00 && code <= 0xd7a3) ||
+    (code >= 0xf900 && code <= 0xfaff) ||
+    (code >= 0xfe10 && code <= 0xfe6f) ||
+    (code >= 0xff00 && code <= 0xff60) ||
+    (code >= 0xffe0 && code <= 0xffe6) ||
+    (code >= 0x20000 && code <= 0x3fffd)
+  )
+}
+
+function displayColumns(text: string): number {
+  let cols = 0
+  for (const char of text) cols += isWideChar(char) ? 2 : 1
+  return cols
+}
+
 function useFakeShell(lines: string[], mouse: "none" | "press" = "none") {
   const listeners = React.useRef(new Set<(message: TerminalMessage) => void>())
   const state = React.useRef({ size: { cols: 80, rows: 12 } as TerminalSize, screen: lines, typed: "" })
   const emit = (message: TerminalMessage) => listeners.current.forEach((listener) => listener(message))
-  const row = (text: string, style = 0): Cell[] =>
-    Array.from({ length: state.current.size.cols }, (_, index) => [text[index] ?? "", 1, style])
+  const row = (text: string, style = 0): Cell[] => {
+    const cells: Cell[] = []
+    for (const char of text) {
+      const width = isWideChar(char) ? 2 : 1
+      if (cells.length + width > state.current.size.cols) break
+      cells.push([char, width, style])
+      if (width === 2) cells.push(["", 0, style])
+    }
+    while (cells.length < state.current.size.cols) cells.push(["", 1, style])
+    return cells
+  }
   const paint = () => {
     const { screen, typed, size } = state.current
-    const all = [...screen, `~/nessa $ ${typed}`]
+    const promptLine = `~/nessa $ ${typed}`
+    const all = [...screen, promptLine]
     const shown = all.slice(-size.rows)
     emit({
       type: "frame",
-      cursor: { col: `~/nessa $ ${typed}`.length, row: shown.length - 1, visible: true },
+      cursor: { col: displayColumns(promptLine), row: shown.length - 1, visible: true },
       rows: Array.from({ length: size.rows }, (_, y) => ({
         y,
         cells: row(shown[y] ?? "", (shown[y] ?? "").startsWith("~/nessa") ? 0 : 1),

@@ -117,3 +117,53 @@ test("TABLE-001 computes physical left/right edge fades for LTR and RTL from cac
   assert.deepEqual(computeTableEdgeFade(1000, 400, -200, true), { left: true, right: true })
   assert.deepEqual(computeTableEdgeFade(1000, 400, -600, true), { left: false, right: true })
 })
+
+test("GANTT-001 milestone label offset clears outgoing finish-edge dependency connector elbow", async () => {
+  const { MILESTONE_LABEL_OFFSET, MILESTONE_SIZE } = await import("./gantt-chart/gantt-chart-context")
+  const { dependencyPath } = await import("./gantt-chart/gantt-chart-grid")
+  const milestoneX = 200
+  const fromX = milestoneX + MILESTONE_SIZE / 2
+  const d = dependencyPath({
+    fromX,
+    fromY: 18,
+    toX: milestoneX,
+    toY: 90,
+    exitDir: 1,
+    enterDir: 1,
+    rowHeight: 36,
+  })
+  // First horizontal segment moves from fromX to outX before turning vertically.
+  const match = /^M\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+H\s+(-?\d+(?:\.\d+)?)/.exec(d)
+  assert.ok(match, `unexpected path: ${d}`)
+  const outX = Number(match[3])
+  const labelLeft = milestoneX + MILESTONE_LABEL_OFFSET
+  assert.ok(outX < labelLeft, `expected connector elbow (${outX}) < milestone label start (${labelLeft})`)
+})
+
+test("TERMINAL-001 wide CJK cells produce 2-column runs with exact total column width", async () => {
+  const { rowRuns } = await import("./terminal/terminal-protocol")
+  const cells = [
+    ["~", 1, 0], ["/", 1, 0], ["$", 1, 0], [" ", 1, 0],
+    ["日", 2, 0], ["", 0, 0],
+    ["本", 2, 0], ["", 0, 0],
+  ] as const
+  const runs = rowRuns(cells)
+  assert.deepEqual(runs, [
+    { style: 0, text: "~/$ ", cells: 4 },
+    { style: 0, text: "日", cells: 2 },
+    { style: 0, text: "本", cells: 2 },
+  ])
+  const totalCols = runs.reduce((sum, run) => sum + run.cells, 0)
+  assert.equal(totalCols, 8)
+})
+
+test("CSS-002 document-editor styles live in dedicated document-editor.css rather than styles.css", async () => {
+  const { readFileSync } = await import("node:fs")
+  const stylesCss = readFileSync(new URL("../styles.css", import.meta.url), "utf8")
+  const editorCss = readFileSync(new URL("../document-editor.css", import.meta.url), "utf8")
+  assert.equal(stylesCss.includes(".nessa-document-editor"), false)
+  assert.equal(stylesCss.includes(".nessa-live-caret"), false)
+  assert.equal(editorCss.includes(".nessa-document-editor"), true)
+  assert.equal(editorCss.includes(".nessa-live-caret"), true)
+})
+

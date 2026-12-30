@@ -110,7 +110,19 @@ function randomStory(seed: number): Told {
 /** Words that start no list, heading or code by themselves. */
 const plain = /^=[^#`>*_~[\]\-.\d]+$/
 
-async function tell(page: LivePage, [text, caret, pressed, markdown]: Told): Promise<string | undefined> {
+export type StoryOutcome =
+  | { readonly status: "passed" }
+  | { readonly status: "unfocused"; readonly detail: string }
+  | { readonly status: "failed"; readonly problem: string }
+
+/** Classifies editor focus loss: written stories must fail; random stories are counted apart. */
+export function classifyFocusLoss(isRandom: boolean, at: string): StoryOutcome {
+  return isRandom
+    ? { status: "unfocused", detail: `the editor lost focus ${at}` }
+    : { status: "failed", problem: `the editor lost focus ${at}` }
+}
+
+async function tell(page: LivePage, [text, caret, pressed, markdown]: Told, isRandom: boolean): Promise<StoryOutcome> {
   const look = () => page.evaluate("window.__look()") as Promise<Look>
   await page.evaluate(`window.__open(${JSON.stringify(text)})`)
   await page.waitForSelector("#theirs [contenteditable=true]")
@@ -134,31 +146,48 @@ async function tell(page: LivePage, [text, caret, pressed, markdown]: Told): Pro
       now = await look()
     }
     const at = `after ${pressed.slice(0, index + 1).join(" ")}\n  markdown ${JSON.stringify(now.markdown)}`
-    if (!now.same) return `the text differs ${at}`
-    if (now.mine.join("\n") !== now.theirs.join("\n")) return `the windows differ ${at}\n  mine   ${JSON.stringify(now.mine)}\n  theirs ${JSON.stringify(now.theirs)}`
-    if (/&#x(?!20;)[\da-f]+;/i.test(now.markdown)) return `a letter is a number ${at}`
+    if (!now.same) return { status: "failed", problem: `the text differs ${at}` }
+    if (now.mine.join("\n") !== now.theirs.join("\n")) return { status: "failed", problem: `the windows differ ${at}\n  mine   ${JSON.stringify(now.mine)}\n  theirs ${JSON.stringify(now.theirs)}` }
+    if (/&#x(?!20;)[\da-f]+;/i.test(now.markdown)) return { status: "failed", problem: `a letter is a number ${at}` }
     const typed = key.slice(1)
     if (plain.test(key) && !before.selected && before.caret >= 0 && (now.text !== before.text.slice(0, before.caret) + typed + before.text.slice(before.caret) || now.caret !== before.caret + typed.length))
-      return `the words went elsewhere ${at}\n  had ${JSON.stringify(before.text)} ${before.caret}\n  now ${JSON.stringify(now.text)} ${now.caret}`
-    if (!now.focused) return markdown === undefined ? undefined : `the editor lost focus ${at}`
+      return { status: "failed", problem: `the words went elsewhere ${at}\n  had ${JSON.stringify(before.text)} ${before.caret}\n  now ${JSON.stringify(now.text)} ${now.caret}` }
+    if (!now.focused) return classifyFocusLoss(isRandom, at)
     if (process.env.TRACE) process.stdout.write(`${key}  ${JSON.stringify(now)}\n`)
     before = now
   }
-  if (markdown !== undefined && before.markdown !== markdown) return `the text is ${JSON.stringify(before.markdown)}\n  and should be ${JSON.stringify(markdown)}`
+  if (markdown !== undefined && before.markdown !== markdown) return { status: "failed", problem: `the text is ${JSON.stringify(before.markdown)}\n  and should be ${JSON.stringify(markdown)}` }
+  return { status: "passed" }
 }
 
-await withLiveDocument("live-document-typing-page.tsx", async page => {
-  const errors: string[] = []
-  page.on("pageerror", error => errors.push(error.message))
-  const first = Number(process.env.SEED ?? 1)
-  const told = [...stories, ...Array.from({ length: Number(process.env.STORIES ?? 60) }, (_, index) => randomStory(first + index))]
-  let failed = 0
-  for (const [index, story] of told.entries()) {
-    const problem = await tell(page, story).catch((error: Error) => error.message) ?? errors.splice(0).join("\n")
-    if (!problem) continue
-    failed++
-    process.stdout.write(`${index < stories.length ? `story ${index + 1}` : `seed ${first + index - stories.length}`} in ${JSON.stringify(story[0])} at ${story[1]}: ${problem}\n`)
-  }
-  process.stdout.write(`${told.length - failed} of ${told.length} stories went well\n`)
-  if (failed) process.exitCode = 1
-})
+if (import.meta.url === `file://${process.argv[1]}`) {
+  await withLiveDocument("live-document-typing-page.tsx", async page => {
+    const errors: string[] = []
+    page.on("pageerror", error => errors.push(error.message))
+    const first = Number(process.env.SEED ?? 1)
+    const told = [...stories, ...Array.from({ length: Number(process.env.STORIES ?? 60) }, (_, index) => randomStory(first + index))]
+    let failed = 0
+    let unfocused = 0
+    for (const [index, story] of told.entries()) {
+      const isRandom = index >= stories.length
+      const outcome = await tell(page, story, isRandom).catch((error: Error): StoryOutcome => ({ status: "failed", problem: error.message }))
+      const pageError = errors.splice(0).join("\n")
+      if (pageError) {
+        failed++
+        process.stdout.write(`${!isRandom ? `story ${index + 1}` : `seed ${first + index - stories.length}`} in ${JSON.stringify(story[0])} at ${story[1]}: ${pageError}\n`)
+        continue
+      }
+      if (outcome.status === "unfocused") {
+        unfocused++
+        continue
+      }
+      if (outcome.status === "failed") {
+        failed++
+        process.stdout.write(`${!isRandom ? `story ${index + 1}` : `seed ${first + index - stories.length}`} in ${JSON.stringify(story[0])} at ${story[1]}: ${outcome.problem}\n`)
+      }
+    }
+    const passed = told.length - failed - unfocused
+    process.stdout.write(`${passed} of ${told.length} stories went well${unfocused ? ` (${unfocused} random lost focus)` : ""}\n`)
+    if (failed) process.exitCode = 1
+  })
+}

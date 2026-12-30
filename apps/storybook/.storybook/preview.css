@@ -1,4 +1,5 @@
 @import "../../../packages/react/src/app.css";
+@import "../../../packages/react/src/document-editor.css";
 @source "../stories";
 
 /* Storybook owns the Docs chrome; Nessa owns the component preview surface. */

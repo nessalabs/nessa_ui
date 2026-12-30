@@ -24,3 +24,35 @@ test("what is copied for other apps is clean, and the editor's own format is who
   editor.tf.setFragmentData(data, "copy")
   assert.deepEqual([...kept.values()], ["Note:text", "Note:text", "Note:\u200Btext"])
 })
+
+test("copied text keeps zero-width spaces in code and between formatted Khmer or Thai words", () => {
+  assert.equal(copiedText("<code>a\u200Bb</code>"), "<code>a\u200Bb</code>")
+  assert.equal(copiedText("<pre><code>x\u200By</code></pre>"), "<pre><code>x\u200By</code></pre>")
+  assert.equal(copiedText("<b>ភាសា</b>\u200Bខ្មែរ"), "<b>ភាសា</b>\u200Bខ្មែរ")
+  assert.equal(copiedText("<b>ភាសា\u200B</b><i>ខ្មែរ</i>"), "<b>ភាសា\u200B</b><i>ខ្មែរ</i>")
+  assert.equal(copiedText("<strong>ภาษา</strong>\u200B<em>ไทย</em>"), "<strong>ภาษา</strong>\u200B<em>ไทย</em>")
+  // Block boundaries do not bridge unspaced scripts across paragraphs.
+  assert.equal(copiedText("<p>ភាសា</p><p>\u200Bខ្មែរ</p>"), "<p>ភាសា</p><p>ខ្មែរ</p>")
+})
+
+test("copyCleanly preserves zero-width spaces from inline code and code blocks in text/plain", () => {
+  const kept = new Map<string, string>()
+  const data = { getData: (type: string) => kept.get(type) ?? "", setData: (type: string, text: string) => { kept.set(type, text) } } as DataTransfer
+  const fragment = createSlatePlugin({ key: "fragment" }).overrideEditor(() => ({
+    transforms: {
+      setFragmentData(to: DataTransfer) {
+        to.setData("text/plain", "Note:\u200Btext a\u200Bb")
+        to.setData("text/html", "<b>Note:</b>\u200Btext <code>a\u200Bb</code>")
+      },
+    },
+  }))
+  const editor = createSlateEditor({
+    value: [{ type: "p", children: [{ text: "Note:\u200Btext " }, { text: "a\u200Bb", code: true }] }],
+    plugins: [fragment, createSlatePlugin({ key: "copy" }).overrideEditor(copyCleanly)],
+  })
+  editor.tf.select({ anchor: { path: [0, 0], offset: 0 }, focus: { path: [0, 1], offset: 3 } })
+  editor.tf.setFragmentData(data, "copy")
+  assert.equal(kept.get("text/plain"), "Note:text a\u200Bb")
+  assert.equal(kept.get("text/html"), "<b>Note:</b>text <code>a\u200Bb</code>")
+})
+
