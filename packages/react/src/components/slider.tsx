@@ -10,7 +10,7 @@ export interface SliderProps
     React.ComponentProps<"input">,
     "type" | "value" | "defaultValue" | "onChange" | "children" | "size"
   > {
-  /** The value. Held to `min` and `max`. */
+  /** The value. Drawn and submitted at the nearest step between the ends. */
   value: number
   /** Called with each value the person moves to. */
   onValueChange: (value: number) => void
@@ -22,6 +22,21 @@ export interface SliderProps
   step?: number
   /** The value as assistive technology should say it: "18 percent". */
   valueText?: string
+}
+
+/**
+ * The value the native input would hold: the nearest step from `min`, a tie
+ * going up, and never past `max`. The drawing and the input both take it, so
+ * what is seen is what is said and submitted.
+ */
+function sliderValue(value: number, min: number, max: number, step: number) {
+  if (!(max > min) || !Number.isFinite(value)) return min
+  const held = Math.min(max, Math.max(min, value))
+  if (!(step > 0)) return held
+  // The small allowance keeps 0.3 / 0.1 from losing its last step.
+  const last = Math.floor((max - min) / step + 1e-9)
+  const at = Math.min(last, Math.round((held - min) / step))
+  return Number((min + at * step).toPrecision(12))
 }
 
 /** Where a value sits between the ends, 0–1; an empty range reads as its start. */
@@ -49,6 +64,7 @@ function Slider({
   valueText,
   className,
   style,
+  dir,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledby,
   ...props
@@ -57,9 +73,11 @@ function Slider({
     "aria-label": ariaLabel,
     "aria-labelledby": ariaLabelledby,
   })
+  const at = sliderValue(value, min, max, step)
   return (
     <span
       data-slot="slider"
+      dir={dir}
       className={cn(
         "relative flex h-11 w-full min-w-24 items-center font-sans has-[:disabled]:opacity-50",
         className,
@@ -67,7 +85,7 @@ function Slider({
       style={
         {
           ...style,
-          "--nessa-slider-at": sliderFraction(value, min, max),
+          "--nessa-slider-at": sliderFraction(at, min, max),
         } as React.CSSProperties
       }
     >
@@ -80,7 +98,7 @@ function Slider({
         min={min}
         max={max}
         step={step}
-        value={value}
+        value={at}
         aria-valuetext={valueText}
         onChange={(event) => onValueChange(event.currentTarget.valueAsNumber)}
         className="peer absolute inset-0 z-10 m-0 size-full cursor-pointer appearance-none opacity-0 disabled:cursor-default [&::-moz-range-thumb]:size-7 [&::-webkit-slider-thumb]:size-7 [&::-webkit-slider-thumb]:appearance-none"

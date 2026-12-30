@@ -94,19 +94,27 @@ export const Playground: Story = {
 
 export const RightToLeft: Story = {
   parameters: storyDocumentation(
-    "In a right-to-left scope the line fills from the right. The play test proves the thumb and the fill start from that side.",
+    "In a right-to-left scope, or with its own `dir`, the line fills from the right. The play test proves the thumb and the fill start from that side, and that the input under them runs the same way.",
   ),
   args: { value: 6 },
   render: (args) => (
-    <div dir="rtl">
-      <HeldSlider {...args} />
+    <div>
+      <div dir="rtl" data-testid="scope">
+        <HeldSlider {...args} />
+      </div>
+      <div data-testid="own">
+        <HeldSlider {...args} dir="rtl" />
+      </div>
     </div>
   ),
   play: async ({ canvasElement }) => {
-    const { slider, thumb, fill } = parts(canvasElement)
-    const line = slider.getBoundingClientRect()
-    await expect(centre(thumb)).toBeGreaterThan(line.left + line.width / 2)
-    await expect(Math.abs(fill.getBoundingClientRect().right - line.right)).toBeLessThan(1)
+    for (const id of ["scope", "own"]) {
+      const { slider, thumb, fill } = parts(within(canvasElement).getByTestId(id))
+      const line = slider.getBoundingClientRect()
+      await expect(centre(thumb)).toBeGreaterThan(line.left + line.width / 2)
+      await expect(Math.abs(fill.getBoundingClientRect().right - line.right)).toBeLessThan(1)
+      await expect(getComputedStyle(slider.querySelector("input")!).direction).toBe("rtl")
+    }
   },
 }
 
@@ -143,6 +151,30 @@ export const Scaled: Story = {
       const { slider, thumb, fill } = parts(within(canvasElement).getByTestId(scale))
       await expect(Math.abs(thumb.getBoundingClientRect().right - slider.getBoundingClientRect().right)).toBeLessThan(1)
       await expect(Math.abs(fill.getBoundingClientRect().right - centre(thumb))).toBeLessThan(1)
+    }
+  },
+}
+
+export const BetweenSteps: Story = {
+  parameters: storyDocumentation(
+    "A value that is not on a step is drawn at the step the input holds. The play test proves the thumb sits where the input's own value is: 50 in steps of 20 is 60, 100 in steps of 30 is 90, and 0.3 in steps of 0.1 stays 0.3.",
+  ),
+  render: () => (
+    <div className="flex flex-col">
+      <HeldSlider data-expect="60" aria-label="Twenties" value={50} step={20} onValueChange={() => {}} />
+      <HeldSlider data-expect="90" aria-label="Thirties" value={100} step={30} onValueChange={() => {}} />
+      <HeldSlider data-expect="0.3" aria-label="Tenths" value={0.3} max={1} step={0.1} onValueChange={() => {}} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    for (const slider of canvasElement.querySelectorAll<HTMLElement>("[data-slot=slider]")) {
+      const input = slider.querySelector("input")!
+      await expect(input.value).toBe(input.dataset.expect)
+      const line = slider.getBoundingClientRect()
+      const thumb = slider.querySelector("[data-slot=slider-thumb]")!
+      const share = input.valueAsNumber / Number(input.max)
+      const expected = line.left + thumb.clientWidth / 2 + share * (line.width - thumb.getBoundingClientRect().width)
+      await expect(Math.abs(centre(thumb) - expected)).toBeLessThan(2)
     }
   },
 }
