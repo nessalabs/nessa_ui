@@ -140,8 +140,30 @@ test("GANTT-001 milestone label offset clears outgoing finish-edge dependency co
   assert.ok(outX < labelLeft, `expected connector elbow (${outX}) < milestone label start (${labelLeft})`)
 })
 
-test("TERMINAL-001 wide CJK cells produce 2-column runs with exact total column width", async () => {
-  const { rowRuns } = await import("./terminal/terminal-protocol")
+test("GANTT-001 snapScrollLeft snaps to fineCells boundaries across day, mid-week week, and month scales", async () => {
+  const { fineCells, snapScrollLeft } = await import("./gantt-chart/gantt-chart-context")
+  // Mid-week start: Wednesday 2026-07-29 with weekStartsOn = 1 (Monday).
+  const midWeekRange = { start: new Date(2026, 6, 29), end: new Date(2026, 8, 10) }
+  const weekCells = fineCells(midWeekRange, "week", "en-US", 1)
+  // First full Monday cell starts at offsetDays = 5 (2026-08-03), not 7.
+  assert.equal(weekCells[1]?.offsetDays, 5)
+  assert.equal(snapScrollLeft(5 * 12 + 30, weekCells, 12), 5 * 12)
+  assert.equal(snapScrollLeft(30, weekCells, 12), 0)
+
+  // Day scale snaps to whole day boundaries.
+  const dayCells = fineCells(midWeekRange, "day", "en-US", 1)
+  assert.equal(snapScrollLeft(3 * 36 + 17, dayCells, 36), 3 * 36)
+
+  // Month scale snaps to month start offsets (not arbitrary 1-day steps).
+  const monthRange = { start: new Date(2026, 6, 15), end: new Date(2026, 10, 1) }
+  const months = fineCells(monthRange, "month", "en-US", 1)
+  // Jul 15..Aug 1 is 17 days; Aug 1..Sep 1 is 31 days (offset 48).
+  assert.equal(months[1]?.offsetDays, 17)
+  assert.equal(snapScrollLeft(25 * 4, months, 4), 17 * 4)
+})
+
+test("TERMINAL-001 wide CJK cells produce 2-column runs and cursorColumnSpan returns 2 on width-2 cells", async () => {
+  const { cursorColumnSpan, rowRuns } = await import("./terminal/terminal-protocol")
   const cells = [
     ["~", 1, 0], ["/", 1, 0], ["$", 1, 0], [" ", 1, 0],
     ["日", 2, 0], ["", 0, 0],
@@ -153,8 +175,64 @@ test("TERMINAL-001 wide CJK cells produce 2-column runs with exact total column 
     { style: 0, text: "日", cells: 2 },
     { style: 0, text: "本", cells: 2 },
   ])
-  const totalCols = runs.reduce((sum, run) => sum + run.cells, 0)
-  assert.equal(totalCols, 8)
+  assert.equal(runs.reduce((sum, run) => sum + run.cells, 0), 8)
+  assert.equal(cursorColumnSpan([cells], { row: 0, col: 0 }), 1)
+  assert.equal(cursorColumnSpan([cells], { row: 0, col: 4 }), 2)
+  assert.equal(cursorColumnSpan([cells], { row: 0, col: 6 }), 2)
+  assert.equal(cursorColumnSpan([cells], { row: 0, col: 8 }), 1)
+})
+
+test("LIVE-EDIT-006 freed() never emits an empty-children link element for an empty URL", async () => {
+  const { freed } = await import("./document-editor/live/rewrite")
+  const before = [{ type: "p", children: [{ type: "a", url: "", children: [{ text: "" }] }] }]
+  const after = [{ type: "p", children: [{ type: "a", url: "", children: [{ text: "typed" }] }] }]
+  const result = freed(after, before) as Array<{ children: Array<{ type?: string; children?: unknown[] }> }>
+  const link = result[0]?.children.find(child => child.type === "a")
+  assert.ok(link)
+  assert.deepEqual(link.children, [{ text: "typed" }])
+})
+
+test("AgentFigure scheduleFigureBuild runs FIFO one per frame, cancels on unmount, and recovers after a throw", async () => {
+  const { scheduleFigureBuild } = await import("./agent-figure/agent-figure")
+  const prevRaf = globalThis.requestAnimationFrame
+  const prevCaf = globalThis.cancelAnimationFrame
+  const frames = new Map<number, FrameRequestCallback>()
+  let nextId = 1
+  globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+    const id = nextId++
+    frames.set(id, cb)
+    return id
+  }) as typeof requestAnimationFrame
+  globalThis.cancelAnimationFrame = ((id: number) => {
+    frames.delete(id)
+  }) as typeof cancelAnimationFrame
+  try {
+    const ran: string[] = []
+    scheduleFigureBuild(() => {
+      ran.push("first-throws")
+      throw new Error("webgl init failed")
+    })
+    const cancelSecond = scheduleFigureBuild(() => ran.push("second-cancelled"))
+    scheduleFigureBuild(() => ran.push("third-recovers"))
+    cancelSecond()
+
+    // Frame 1: first task throws, yet queue must re-schedule for third task.
+    const [firstId, firstCb] = [...frames.entries()][0]!
+    frames.delete(firstId)
+    assert.throws(() => firstCb(16), /webgl init failed/)
+    assert.deepEqual(ran, ["first-throws"])
+    assert.equal(frames.size, 1, "remaining queued task must stay scheduled after a throw")
+
+    // Frame 2: third task runs, cancelled second task never ran.
+    const [secondId, secondCb] = [...frames.entries()][0]!
+    frames.delete(secondId)
+    secondCb(32)
+    assert.deepEqual(ran, ["first-throws", "third-recovers"])
+    assert.equal(frames.size, 0)
+  } finally {
+    globalThis.requestAnimationFrame = prevRaf
+    globalThis.cancelAnimationFrame = prevCaf
+  }
 })
 
 test("CSS-002 document-editor styles live in dedicated document-editor.css rather than styles.css", async () => {
@@ -166,4 +244,5 @@ test("CSS-002 document-editor styles live in dedicated document-editor.css rathe
   assert.equal(editorCss.includes(".nessa-document-editor"), true)
   assert.equal(editorCss.includes(".nessa-live-caret"), true)
 })
+
 

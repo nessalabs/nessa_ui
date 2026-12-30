@@ -56,3 +56,9 @@ test("copyCleanly preserves zero-width spaces from inline code and code blocks i
   assert.equal(kept.get("text/html"), "<b>Note:</b>text <code>a\u200Bb</code>")
 })
 
+test("plain-text mode ignores literal <code> tags and strips stray U+200B outside code flags", () => {
+  assert.equal(copiedText("Use <code> here. Note:\u200Btext", { html: false }), "Use <code> here. Note:text")
+  assert.equal(copiedText("a\u200Bb and Note:\u200Btext", { html: false, preserveCodeFlags: [true, false] }), "a\u200Bb and Note:text")
+})
+
+

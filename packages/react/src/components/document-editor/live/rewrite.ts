@@ -204,7 +204,7 @@ export function freed(nodes: readonly Descendant[], before: readonly Descendant[
     const words = wordsOf([node])
     const url = String(node.url)
     const at = words.indexOf(url)
-    if (at < 0 || words === url) return node
+    if (!url || at < 0 || words === url) return node
     const leaves = children as TText[]
     const lead = sliceLeaves(leaves, 0, at)
     const inside = sliceLeaves(leaves, at, at + url.length)

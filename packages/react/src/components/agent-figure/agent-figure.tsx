@@ -57,15 +57,18 @@ export interface AgentFigureProps extends Omit<React.ComponentProps<"span">, "ch
 const pendingBuilds: Array<() => void> = []
 let buildFrame = 0
 
-function scheduleFigureBuild(task: () => void): () => void {
+export function scheduleFigureBuild(task: () => void): () => void {
   pendingBuilds.push(task)
   if (!buildFrame && typeof requestAnimationFrame === "function") {
     const flush = () => {
       buildFrame = 0
       const next = pendingBuilds.shift()
-      next?.()
-      if (pendingBuilds.length > 0) {
-        buildFrame = requestAnimationFrame(flush)
+      try {
+        next?.()
+      } finally {
+        if (pendingBuilds.length > 0) {
+          buildFrame = requestAnimationFrame(flush)
+        }
       }
     }
     buildFrame = requestAnimationFrame(flush)

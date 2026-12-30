@@ -14,8 +14,10 @@ import {
   SCALE_DAY_WIDTH,
   TASK_LIST_MAX_WIDTH,
   TASK_LIST_MIN_WIDTH,
+  fineCells,
   flattenTasks,
   ganttChartDefaultLabels,
+  snapScrollLeft,
   useGanttChart,
   type GanttChartContextValue,
   type GanttChartLabels,
@@ -787,11 +789,10 @@ function GanttChart({
         differenceInCalendarDays(date, range.start) * dayWidth
       const visibleTimeline = scroller.clientWidth - taskListWidth
       const raw = Math.max(offset - visibleTimeline / 3, 0)
-      const snapDays = scale === "week" ? WEEK_LENGTH : 1
-      const step = snapDays * dayWidth
-      scroller.scrollLeft = step > 0 ? Math.floor(raw / step) * step : raw
+      const cells = fineCells(range, scale, locale, weekStartsOn)
+      scroller.scrollLeft = snapScrollLeft(raw, cells, dayWidth)
     },
-    [range.start, dayWidth, taskListWidth, scale],
+    [range, dayWidth, taskListWidth, scale, locale, weekStartsOn],
   )
 
   const pageTimeline = React.useCallback(

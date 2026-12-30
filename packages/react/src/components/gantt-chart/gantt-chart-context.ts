@@ -490,6 +490,22 @@ export function fineCells(
   return monthCells(range, locale, false)
 }
 
+/** Snaps a horizontal scroll offset down to the nearest fine-cell boundary so date headers never clip at the sticky Task column. */
+export function snapScrollLeft(
+  raw: number,
+  cells: readonly HeaderCell[],
+  dayWidth: number,
+): number {
+  if (raw <= 0 || dayWidth <= 0 || cells.length === 0) return Math.max(0, raw)
+  let snapped = 0
+  for (const cell of cells) {
+    const start = cell.offsetDays * dayWidth
+    if (start <= raw) snapped = start
+    else break
+  }
+  return snapped
+}
+
 export interface GanttChartContextValue {
   tasks: GanttChartTask[]
   rows: GanttRow[]

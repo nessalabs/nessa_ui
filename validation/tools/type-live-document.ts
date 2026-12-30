@@ -9,6 +9,8 @@
  * Run it with `pnpm type:live-document`. STORIES sets how many random ones, and SEED the first of them.
  */
 
+import path from "node:path"
+import { pathToFileURL } from "node:url"
 import { withLiveDocument, type LivePage } from "./live-document-browser.js"
 
 interface Look { mine: string[]; theirs: string[]; text: string; caret: number; selected: boolean; focused: boolean; markdown: string; same: boolean }
@@ -160,7 +162,7 @@ async function tell(page: LivePage, [text, caret, pressed, markdown]: Told, isRa
   return { status: "passed" }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (Boolean(process.argv[1]) && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   await withLiveDocument("live-document-typing-page.tsx", async page => {
     const errors: string[] = []
     page.on("pageerror", error => errors.push(error.message))

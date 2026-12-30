@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils"
 import { keyBytes, mouseBytes, pasteBytes, type MouseInput } from "./terminal-keys"
 import {
   adaptLines,
+  cursorColumnSpan,
   defaultModes,
   rowRuns,
   type Rgb,
@@ -644,7 +645,7 @@ function Terminal({
             style={{
               left: cursor.col * cell.width,
               top: cursor.row * cell.height,
-              width: (shownLines[cursor.row]?.[cursor.col]?.[1] === 2 ? 2 : 1) * cell.width,
+              width: cursorColumnSpan(shownLines, cursor) * cell.width,
               height: cell.height,
             }}
           />
