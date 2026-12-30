@@ -25,6 +25,8 @@ test("LIVE-EDIT-018 a person keeps their color while others come and go", () => 
   }
   const crowded = colored(people(12), [])
   assert.deepEqual(colorsOf(colored(people(12), crowded)), colorsOf(crowded))
+  const stillCrowded = colored(people(12).filter(person => person.id !== "person-2"), crowded)
+  for (const { id, color } of stillCrowded) assert.equal(color, colorsOf(crowded)[id])
   const collidingColor = crowded.find((person, index) => crowded.some((other, otherIndex) => otherIndex !== index && other.color === person.color))!.color
   const colliding = crowded.filter(person => person.color === collidingColor).slice(0, 2)
   const afterLeaving = colored(colliding, crowded)

@@ -12,25 +12,21 @@ export function colored(people: readonly DocPerson[], before: readonly LivePerso
   const had = new Map(before.map(person => [person.id, person.color]))
   const given = new Map<string, number>()
   const taken = new Set<number>()
-  const sortedIds = people.map(person => person.id).sort()
+  const sortedIds = [...new Set(people.map(person => person.id))].sort()
+  const deduplicate = sortedIds.length <= colors
   for (const id of sortedIds) {
     const prior = had.get(id)
-    if (prior !== undefined && !taken.has(prior)) {
+    if (prior !== undefined && (!deduplicate || !taken.has(prior))) {
       given.set(id, prior)
       taken.add(prior)
     }
   }
   for (const id of sortedIds) {
     if (given.has(id)) continue
-    let color: number
-    if (taken.size >= colors && had.has(id)) {
-      color = had.get(id)!
-    } else {
-      let hash = 0x811c9dc5
-      for (let index = 0; index < id.length; index++) hash = Math.imul(hash ^ id.charCodeAt(index), 0x01000193) >>> 0
-      color = hash % colors + 1
-      if (taken.size < colors) while (taken.has(color)) color = color % colors + 1
-    }
+    let hash = 0x811c9dc5
+    for (let index = 0; index < id.length; index++) hash = Math.imul(hash ^ id.charCodeAt(index), 0x01000193) >>> 0
+    let color = hash % colors + 1
+    if (taken.size < colors) while (taken.has(color)) color = color % colors + 1
     taken.add(color)
     given.set(id, color)
   }
