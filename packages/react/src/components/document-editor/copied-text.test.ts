@@ -61,4 +61,14 @@ test("plain-text mode ignores literal <code> tags and strips stray U+200B outsid
   assert.equal(copiedText("a\u200Bb and Note:\u200Btext", { html: false, preserveCodeFlags: [true, false] }), "a\u200Bb and Note:text")
 })
 
+test("copiedText cleans large HTML with 20,000 U+200B occurrences in linear time", () => {
+  const input = `<p>${"Note:\u200Btext ".repeat(20_000)}</p>`
+  const start = performance.now()
+  const output = copiedText(input, { html: true })
+  const elapsed = performance.now() - start
+  assert.equal(output, `<p>${"Note:text ".repeat(20_000)}</p>`)
+  assert.ok(elapsed < 500, `expected linear-time cleaning (<500ms), got ${elapsed.toFixed(1)}ms`)
+})
+
+
 

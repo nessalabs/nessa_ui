@@ -4,31 +4,31 @@ import { TextApi, type Descendant, type SlateEditor, type TElement } from "plate
 const unspaced = String.raw`[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Tibetan}\p{Script=Javanese}\p{Script=Balinese}]`
 const unspacedBefore = new RegExp(String.raw`${unspaced}\p{M}*$`, "u")
 const unspacedAfter = new RegExp(String.raw`^${unspaced}`, "u")
-const inlineTag = /<\/?(?:a|abbr|b|bdi|bdo|cite|del|em|font|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|u|var)\b[^>]*>/gi
+const inlineTagSticky = /<\/?(?:a|abbr|b|bdi|bdo|cite|del|em|font|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|u|var)\b[^>]*>/iy
 const codeTag = /<(\/?)(?:code|pre)\b[^>]*>/gi
-
 const singleInlineTag = /^<\/?(?:a|abbr|b|bdi|bdo|cite|del|em|font|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|u|var)\b[^>]*>$/i
 
-/** Strips inline formatting tags from the edge of a string when checking adjacent scripts in HTML. O(tag length). */
-function stripTrailingInlineTags(text: string): string {
-  let end = text.length
+/** Advances backward past inline formatting tags immediately before `offset` in `text`. O(tag length). */
+function indexBeforeInlineTags(text: string, offset: number): number {
+  let end = offset
   while (end > 0 && text[end - 1] === ">") {
     const start = text.lastIndexOf("<", end - 1)
     if (start < 0 || !singleInlineTag.test(text.slice(start, end))) break
     end = start
   }
-  return text.slice(0, end)
+  return end
 }
 
-function stripLeadingInlineTags(text: string): string {
-  let start = 0
-  while (start < text.length) {
-    inlineTag.lastIndex = start
-    const match = inlineTag.exec(text)
-    if (!match || match.index !== start) break
-    start = match.index + match[0].length
+/** Advances forward past inline formatting tags immediately at `offset` in `text`. O(tag length). */
+function indexAfterInlineTags(text: string, offset: number): number {
+  let start = offset
+  while (start < text.length && text[start] === "<") {
+    inlineTagSticky.lastIndex = start
+    const match = inlineTagSticky.exec(text)
+    if (!match) break
+    start = inlineTagSticky.lastIndex
   }
-  return text.slice(start)
+  return start
 }
 
 /** Records whether each U+200B in a Slate fragment sits inside a code block, code line, or inline code leaf. */
@@ -85,7 +85,14 @@ export function copiedText(text: string, options: CopiedTextOptions = {}): strin
     if (depth > 0) codeSpans.push([spanStart, text.length])
   }
 
-  const inCodeSpan = (index: number) => codeSpans.some(([start, end]) => index >= start && index < end)
+  let codeSpanIndex = 0
+  const inCodeSpan = (index: number) => {
+    while (codeSpanIndex < codeSpans.length && codeSpans[codeSpanIndex]![1] <= index) {
+      codeSpanIndex++
+    }
+    const span = codeSpans[codeSpanIndex]
+    return span !== undefined && index >= span[0] && index < span[1]
+  }
   const useFlags =
     preserveCodeFlags !== undefined &&
     preserveCodeFlags.length === (text.match(/\u200B/g)?.length ?? 0)
@@ -95,9 +102,12 @@ export function copiedText(text: string, options: CopiedTextOptions = {}): strin
     const index = occurrence++
     if (useFlags && preserveCodeFlags[index]) return "\u200B"
     if (parseHtml && inCodeSpan(offset)) return "\u200B"
-    const before = parseHtml ? stripTrailingInlineTags(text.slice(0, offset)) : text.slice(0, offset)
-    const after = parseHtml ? stripLeadingInlineTags(text.slice(offset + 1)) : text.slice(offset + 1)
-    return unspacedBefore.test(before) && unspacedAfter.test(after) ? "\u200B" : ""
+    const beforeEnd = parseHtml ? indexBeforeInlineTags(text, offset) : offset
+    const afterStart = parseHtml ? indexAfterInlineTags(text, offset + 1) : offset + 1
+    // Only inspect a small local window around the boundary so each U+200B stays O(1).
+    const beforeWindow = text.slice(Math.max(0, beforeEnd - 16), beforeEnd)
+    const afterWindow = text.slice(afterStart, afterStart + 4)
+    return unspacedBefore.test(beforeWindow) && unspacedAfter.test(afterWindow) ? "\u200B" : ""
   })
 }
 
