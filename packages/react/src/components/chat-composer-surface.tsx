@@ -91,6 +91,10 @@ function mapText(node: JSONContent, rewrite: (node: JSONContent, block: boolean)
 
 const marksOf = (node: JSONContent) => node.marks ?? []
 
+/** How much of the text a node inside a line stands for. */
+const lengthOf = (node: ProseMirrorNode) =>
+  node.isText ? node.nodeSize : (node.attrs.chip?.textValue ?? node.attrs.chip?.label ?? " ").length
+
 /** Where a character of the text stands in the document; one inside a chip's word is after the chip. */
 function positionAt(doc: ProseMirrorNode, offset: number): number {
   let left = offset
@@ -105,13 +109,30 @@ function positionAt(doc: ProseMirrorNode, offset: number): number {
       return true
     }
     if (!node.isInline) return true
-    const length = node.isText ? node.nodeSize : (node.attrs.chip?.textValue ?? node.attrs.chip?.label ?? " ").length
+    const length = lengthOf(node)
     last = pos + node.nodeSize
     if (left <= length) found = node.isText ? pos + left : last
     left -= length
     return false
   })
   return found ?? last
+}
+
+/** How many characters of the text come before a place in the document. */
+function offsetAt(doc: ProseMirrorNode, position: number): number {
+  let offset = 0
+  let lines = 0
+  doc.descendants((node, pos) => {
+    if (pos >= position) return false
+    if (node.isTextblock) {
+      if (lines++ > 0) offset++
+      return true
+    }
+    if (!node.isInline) return true
+    offset += node.isText ? Math.min(lengthOf(node), position - pos) : lengthOf(node)
+    return false
+  })
+  return offset
 }
 
 /** Native events a host's bubble handler stopped, which it saw while they were still on their way down. */
@@ -373,6 +394,7 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
       noteUnfinished(editor)
       editor.view.focus()
     },
+    caret: () => offsetAt(editor.state.doc, editor.state.selection.to),
     clear: () => { editor?.commands.clearContent() },
     insertText: (text) => { if (!latest.current.props.disabled) insertDraft(text) },
     insertChip: (chip) => {

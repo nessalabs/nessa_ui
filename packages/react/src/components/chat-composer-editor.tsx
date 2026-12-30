@@ -52,6 +52,8 @@ export interface ChatComposerEditorHandle {
    * box counts its own: a line break is one, and a pill is as long as its word.
    */
   select: (start: number, end?: number) => void
+  /** Where the caret is, counted as `select` counts. It is the end of a selection, and stays known without focus. */
+  caret: () => number
   /** Empties the editor and reports the empty content. */
   clear: () => void
   /** Inserts an atomic chip at the caret, followed by a space. */
