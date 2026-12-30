@@ -291,6 +291,23 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
     current.view.dom.dataset.empty = String(showsPlaceholder(current))
   }
 
+  /** The host's text, on its way in. */
+  const arriving = React.useRef<(() => void) | null>(null)
+  /** Puts text that is on its way in now, for a host that asks about it or places the caret in it. */
+  function settle() {
+    const run = arriving.current
+    arriving.current = null
+    run?.()
+  }
+  function arrive(run: () => void) {
+    arriving.current = run
+    const cancel = scheduleMicrotaskRestore(settle)
+    return () => {
+      cancel()
+      if (arriving.current === run) arriving.current = null
+    }
+  }
+
   const initialContent = React.useRef(props.defaultContent)
   React.useLayoutEffect(() => {
     if (!editor || initialized.current) return
@@ -302,7 +319,7 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
     // Tiptap's ReactRenderer calls flushSync when mounting node views after
     // EditorContent has initialized; deferring to a microtask keeps restore
     // before paint while staying outside React's commit lifecycle.
-    return scheduleMicrotaskRestore(() => {
+    return arrive(() => {
       if (editor.isDestroyed || initialized.current) return
       initialized.current = true
       if (latest.current.props.value === undefined) restore(editor, initial)
@@ -313,7 +330,7 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
   const { value } = props
   React.useLayoutEffect(() => {
     if (!editor || value === undefined || value === shown.current || editor.view.composing) return
-    return scheduleMicrotaskRestore(() => {
+    return arrive(() => {
       if (editor.isDestroyed || editor.view.composing) return
       if (latest.current.props.value !== value || value === shown.current) return
       shown.current = value
@@ -414,16 +431,18 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
   React.useImperativeHandle<ChatComposerEditorHandle | null, ChatComposerEditorHandle | null>(props.ref, () => editor ? ({
     focus: () => { editor?.commands.focus() },
     select: (start, end = start) => {
+      settle()
       const { doc, tr } = editor.state
       editor.view.dispatch(tr.setSelection(TextSelection.between(doc.resolve(positionAt(doc, start)), doc.resolve(positionAt(doc, end)))).scrollIntoView())
       noteUnfinished(editor)
       editor.view.focus()
     },
-    caret: () => offsetAt(editor.state.doc, editor.state.selection.to),
-    clear: () => { editor?.commands.clearContent() },
-    insertText: (text) => { if (!latest.current.props.disabled) insertDraft(text) },
+    caret: () => { settle(); return offsetAt(editor.state.doc, editor.state.selection.to) },
+    clear: () => { settle(); editor?.commands.clearContent() },
+    insertText: (text) => { if (latest.current.props.disabled) return; settle(); insertDraft(text) },
     insertChip: (chip) => {
       if (latest.current.props.disabled) return
+      settle()
       const { state, view } = editor
       const spaced = /^\s/.test(state.selection.$to.nodeAfter?.text ?? "")
       const nodes = [chipNode(state.schema, chip), ...(spaced ? [] : [state.schema.text(" ")])]
@@ -434,7 +453,7 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
       view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(end), -1)).scrollIntoView())
       view.focus()
     },
-    getContent: readContent,
+    getContent: () => { settle(); return readContent() },
   }) : null, [editor])
 
   React.useLayoutEffect(() => {
