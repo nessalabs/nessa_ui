@@ -2362,9 +2362,6 @@
       "type": "registry:ui",
       "title": "Mini View",
       "description": "A small view an agent shows in a conversation, such as a timer or a bill to split: a rounded card or one-line bar with at most one tone, its touch-sized actions, an icon tile, and the small note card it becomes once finished.",
-      "dependencies": [
-        "class-variance-authority"
-      ],
       "registryDependencies": [
         "nessalabs/nessa_ui/nessa-base",
         "nessalabs/nessa_ui/utils",

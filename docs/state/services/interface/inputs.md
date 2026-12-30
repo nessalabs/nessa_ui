@@ -13,6 +13,7 @@ sources:
     "packages/react/src/components/model-capabilities.ts",
     "packages/react/src/components/model-capability-controls.tsx",
     "packages/react/src/components/checkbox.tsx",
+    "packages/react/src/components/slider.tsx",
     "packages/react/src/components/tabs.tsx",
     "packages/react/src/components/kbd.tsx",
     "packages/react/src/components/folder-tile.tsx",

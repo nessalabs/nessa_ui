@@ -92,7 +92,7 @@ function TimerView({ time = "19:42", label = "Timer" }: { time?: string; label?:
       <MiniViewAction size="round" label="Cancel the timer" onClick={() => setState("gone")}>
         <X />
       </MiniViewAction>
-      <Stat className="flex-1" size="lg" captionSide="start" caption="Timer" value={time} />
+      <Stat size="lg" captionSide="start" caption="Timer" value={time} />
     </MiniView>
   )
 }
@@ -123,12 +123,20 @@ export const Playground: Story = {
 
 export const Hours: Story = {
   parameters: storyDocumentation(
-    "A timer of many hours. The play test proves the caption is whole and the figure stays inside the bar, under the caption where one line cannot hold both. A bar is for 320px and up.",
+    "A timer of many hours. The play test proves the caption is whole and the figure stays inside the bar, at 320px and at the largest scale too, under the caption or on its own line where one line cannot hold them.",
   ),
   render: () => (
     <div className="flex flex-col gap-3">
       <TimerView label="Bread timer" time="1:19:42" />
       <TimerView label="Stock timer" time="12:19:42" />
+      <div className="flex w-80 flex-col gap-3">
+        <TimerView label="Narrow" />
+        <TimerView label="Narrow, hours" time="12:19:42" />
+      </div>
+      <div className="flex w-[320px] flex-col gap-3" data-nessa-scale="125">
+        <TimerView label="Large" />
+        <TimerView label="Large, hours" time="12:19:42" />
+      </div>
     </div>
   ),
   play: async ({ canvasElement }) => {

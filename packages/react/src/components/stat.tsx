@@ -16,7 +16,7 @@ export type StatSize = "sm" | "md" | "lg"
  * beside it.
  */
 const statVariants = {
-  figure: cva(
+  figure: /* @__PURE__ */ cva(
     "flex min-w-0 flex-wrap items-baseline gap-x-2 whitespace-nowrap",
     {
       variants: {
@@ -28,7 +28,7 @@ const statVariants = {
       },
     },
   ),
-  value: cva("font-medium tabular-nums text-(--nessa-stat-ink,var(--foreground))", {
+  value: /* @__PURE__ */ cva("font-medium tabular-nums text-(--nessa-stat-ink,var(--foreground))", {
     variants: {
       size: {
         sm: "",
@@ -37,7 +37,7 @@ const statVariants = {
       } satisfies Record<StatSize, string>,
     },
   }),
-  of: cva("font-normal text-muted-foreground", {
+  of: /* @__PURE__ */ cva("font-normal text-muted-foreground", {
     variants: {
       size: {
         sm: "",
@@ -46,7 +46,7 @@ const statVariants = {
       } satisfies Record<StatSize, string>,
     },
   }),
-  delta: cva("font-medium tabular-nums", {
+  delta: /* @__PURE__ */ cva("font-medium tabular-nums", {
     variants: {
       size: {
         sm: "nessa-text-2",
@@ -55,7 +55,7 @@ const statVariants = {
       } satisfies Record<StatSize, string>,
     },
   }),
-  caption: cva("block min-w-0 truncate text-(--nessa-stat-caption-ink,var(--muted-foreground))", {
+  caption: /* @__PURE__ */ cva("block min-w-0 truncate text-(--nessa-stat-caption-ink,var(--muted-foreground))", {
     variants: {
       size: {
         sm: "nessa-text-2",
@@ -144,7 +144,7 @@ function Stat({
         "flex min-w-0 flex-col gap-1 font-sans",
         size === "lg" && "gap-2",
         captionSide === "start" &&
-          "flex-row flex-wrap items-baseline justify-end gap-x-2.5 gap-y-0 text-end *:data-[slot=stat-caption]:min-w-12 *:data-[slot=stat-caption]:flex-1 *:data-[slot=stat-caption]:basis-12 [&>:nth-child(n+3)]:basis-full",
+          "flex-row flex-wrap items-baseline justify-end gap-x-2.5 gap-y-0 text-end *:data-[slot=stat-caption]:min-w-12 *:data-[slot=stat-caption]:flex-1 *:data-[slot=stat-caption]:basis-12 [&>:nth-child(n+3)]:mt-2 [&>:nth-child(n+3)]:basis-full",
         className,
       )}
       {...props}

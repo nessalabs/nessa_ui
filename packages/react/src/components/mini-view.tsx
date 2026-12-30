@@ -1,5 +1,4 @@
 import * as React from "react"
-import { cva } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 import { Button, type ButtonProps } from "./button"
@@ -20,24 +19,23 @@ const toneInk = {
   red: "[--nessa-view-ink:var(--nessa-view-red)]",
 } satisfies Record<MiniViewTone, string>
 
-const miniViewVariants = cva(
-  "box-border flex min-w-0 bg-card font-sans text-card-foreground ring-1 ring-hairline ring-inset forced-colors:outline-1 forced-colors:outline-solid forced-colors:-outline-offset-1",
-  {
-    variants: {
-      shape: {
-        card: "flex-col gap-4.5 rounded-[1.75rem] p-4.5",
-        bar: "min-h-21 items-center gap-2.5 rounded-[2.625rem] py-4 ps-4 pe-6.5",
-      },
-    },
-  },
-)
+const surface =
+  "box-border flex min-w-0 bg-card font-sans text-card-foreground ring-1 ring-hairline ring-inset forced-colors:outline-1 forced-colors:outline-solid forced-colors:-outline-offset-1"
+
+const surfaceShape = {
+  card: "flex-col gap-4.5 rounded-[1.75rem] p-4.5",
+  // A stat grows into the line, or takes the next one where its figure does
+  // not fit beside the controls.
+  bar: "min-h-21 flex-wrap items-center *:data-[slot=stat]:grow *:data-[slot=stat]:basis-[min-content] gap-2.5 rounded-[2.625rem] py-4 ps-4 pe-6.5",
+}
 
 export interface MiniViewProps extends React.ComponentProps<"section"> {
   /** What the view is, for assistive technology: "Timer", "Split the bill". */
   label: string
   /**
    * `card` (the default) stacks its parts; `bar` sets them on one line in a
-   * rounded bar, for a control and one figure.
+   * rounded bar, for a control and one figure; from 320px wide, where a
+   * figure too long for the line takes the next one.
    */
   shape?: "card" | "bar"
   /**
@@ -72,7 +70,8 @@ function MiniView({
       data-tone={tone}
       aria-label={label}
       className={cn(
-        miniViewVariants({ shape }),
+        surface,
+        surfaceShape[shape],
         toneInk[tone],
         "[--nessa-slider-color:var(--nessa-view-ink)]",
         // Neutral clears them, so a view inside a toned host is not coloured.
