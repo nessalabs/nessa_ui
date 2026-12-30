@@ -34,7 +34,7 @@ export interface LiveDocumentEditorProps extends Omit<DocumentEditorProps, "defa
 }
 
 /** Follows one shared document with whichever editor shows it. */
-class LiveBinding implements DocumentBinding {
+export class LiveBinding implements DocumentBinding {
   opened?: { readonly live: LiveDocument; readonly editor: PlateEditor; readonly caret: BrowserCaret }
   readonly remarkPlugins = livePlugins
   private readonly listeners = new Set<() => void>()
@@ -63,9 +63,14 @@ class LiveBinding implements DocumentBinding {
   open(editor: PlateEditor, { pictureLeftOut, markdownChanged }: DocumentBindingListener) {
     const caret = new BrowserCaret(editor)
     const live = new LiveDocument({ editor, clock: browserClock, markdown: this.last, hearCaret: () => caret.hear() })
+    const prevUndo = editor.undo
+    const prevRedo = editor.redo
+    const prevTfUndo = editor.tf.undo
+    const prevTfRedo = editor.tf.redo
+    const prevWithNewBatch = editor.tf.withNewBatch
+    const { insertFragment } = editor.tf
     const history = { undo: () => live.undo(), redo: () => live.redo() }
     Object.assign(editor, history)
-    const { insertFragment } = editor.tf
     Object.assign(editor.tf, history, {
       withNewBatch: (change: () => void) => live.alone(change),
       insertFragment: ((fragment, options) => {
@@ -83,8 +88,11 @@ class LiveBinding implements DocumentBinding {
     const unwatch = caret.watch()
     const page = editor.api.toDOMNode(editor)
     const composing = ({ type }: Event) => live.composing(type === "compositionstart")
+    const endComposing = () => live.composing(false)
     page?.addEventListener("compositionstart", composing)
     page?.addEventListener("compositionend", composing)
+    page?.addEventListener("compositioncancel", endComposing)
+    page?.addEventListener("blur", endComposing)
     this.opened = { live, editor, caret }
     live.readOnly(this.readOnly)
     const leave = live.join(this.session)
@@ -96,6 +104,14 @@ class LiveBinding implements DocumentBinding {
       unwatch()
       page?.removeEventListener("compositionstart", composing)
       page?.removeEventListener("compositionend", composing)
+      page?.removeEventListener("compositioncancel", endComposing)
+      page?.removeEventListener("blur", endComposing)
+      editor.undo = prevUndo
+      editor.redo = prevRedo
+      editor.tf.undo = prevTfUndo
+      editor.tf.redo = prevTfRedo
+      editor.tf.withNewBatch = prevWithNewBatch
+      editor.tf.insertFragment = insertFragment
       this.opened = undefined
     }
   }

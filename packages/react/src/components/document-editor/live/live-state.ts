@@ -71,6 +71,7 @@ function decide(state: LiveState, event: LiveEvent): LiveStep {
     case "status":
       return [{ ...state, status: event.status }, []]
     case "composing":
+      if (state.composing === event.composing) return [state, []]
       return [{ ...state, composing: event.composing }, !event.composing && state.waiting.length ? [{ do: "schedule" }] : []]
     case "frame":
       if (state.composing || !state.waiting.length) return [state, []]
