@@ -549,3 +549,14 @@ test("LIVE-EDIT-017 leaving hands over what was just typed, once, and reports no
   pass(1_000)
   assert.equal(live.view.text, "XHello world\n")
 })
+
+test("LIVE-EDIT-010 MemoryWriter discards unsent local text when starting over", () => {
+  const room = new MemoryRoom("Hello\n", run => run())
+  const session = room.session(person("a"))
+  const writer = new MemoryWriter(session)
+  session.drop()
+  writer.type("Hello", " offline")
+  assert.equal(writer.markdown, "Hello offline\n")
+  session.rejoin(true)
+  assert.equal(writer.markdown, "Hello\n")
+})

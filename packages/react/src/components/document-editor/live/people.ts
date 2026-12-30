@@ -10,9 +10,17 @@ const colors = 8
 /** Gives everyone a color. Who had one keeps it, and two share one only when all are taken. */
 export function colored(people: readonly DocPerson[], before: readonly LivePerson[]): LivePerson[] {
   const had = new Map(before.map(person => [person.id, person.color]))
-  const given = new Map(people.flatMap(({ id }) => had.has(id) ? [[id, had.get(id)!]] : []))
-  const taken = new Set(given.values())
-  for (const id of people.map(person => person.id).sort()) {
+  const given = new Map<string, number>()
+  const taken = new Set<number>()
+  const sortedIds = people.map(person => person.id).sort()
+  for (const id of sortedIds) {
+    const prior = had.get(id)
+    if (prior !== undefined && !taken.has(prior)) {
+      given.set(id, prior)
+      taken.add(prior)
+    }
+  }
+  for (const id of sortedIds) {
     if (given.has(id)) continue
     let hash = 0x811c9dc5
     for (let index = 0; index < id.length; index++) hash = Math.imul(hash ^ id.charCodeAt(index), 0x01000193) >>> 0

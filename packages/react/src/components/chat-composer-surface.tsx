@@ -284,16 +284,35 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
   const initialized = React.useRef(false)
   React.useLayoutEffect(() => {
     if (!editor || initialized.current) return
-    initialized.current = true
-    if (initialContent.current && latest.current.props.value === undefined) restore(editor, initialContent.current)
+    const initial = initialContent.current
+    if (!initial || latest.current.props.value !== undefined) {
+      initialized.current = true
+      return
+    }
+    let cancelled = false
+    // Tiptap's ReactRenderer calls flushSync when mounting node views after
+    // EditorContent has initialized; deferring to a microtask keeps restore
+    // before paint while staying outside React's commit lifecycle.
+    queueMicrotask(() => {
+      if (cancelled || editor.isDestroyed || initialized.current) return
+      initialized.current = true
+      if (latest.current.props.value === undefined) restore(editor, initial)
+    })
+    return () => { cancelled = true }
   }, [editor])
 
   // As with any controlled input, once an edit has been answered the draft is the host's text.
   const { value } = props
   React.useLayoutEffect(() => {
     if (!editor || value === undefined || value === shown.current || editor.view.composing) return
-    shown.current = value
-    restore(editor, { text: value, parts: [] })
+    let cancelled = false
+    queueMicrotask(() => {
+      if (cancelled || editor.isDestroyed || editor.view.composing) return
+      if (latest.current.props.value !== value || value === shown.current) return
+      shown.current = value
+      restore(editor, { text: value, parts: [] })
+    })
+    return () => { cancelled = true }
   }, [editor, value, edits])
 
   /** Reads draft text into the document's shape, with its tokens and the words the rules answer for as chips. */

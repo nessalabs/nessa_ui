@@ -108,6 +108,8 @@ export function covered(editor: SlateEditor, text: string): { flat: string; line
   const crowded = new Map<number, Set<RegExp>>()
   let at = 0
   let stretch: Line[] = []
+  let markedTo = 0
+  let cutAll = false
   let marks = 0
   let ahead = false
   let length = 0
@@ -131,6 +133,8 @@ export function covered(editor: SlateEditor, text: string): { flat: string; line
     const nested = nestedLine.test(line)
     if (stretches.begins(nested ? spaces + hidden : line)) {
       stretch = []
+      markedTo = 0
+      cutAll = false
       marks = 0
       ahead = false
       length = 0
@@ -145,10 +149,18 @@ export function covered(editor: SlateEditor, text: string): { flat: string; line
       marks += line.match(mark)?.length ?? 0
       ahead ||= lookingAhead.test(line)
       length += line.length
-      stretch.push(here)
-      if (marks > mostMarks || ahead && length > mostAhead || length > longestStretch) {
-        for (const each of stretch) crowd(each, length > longestStretch ? cut : mark)
-        stretch = []
+      if (cutAll) {
+        crowd(here, cut)
+      } else {
+        stretch.push(here)
+        if (length > longestStretch) {
+          for (const each of stretch) crowd(each, cut)
+          stretch = []
+          markedTo = 0
+          cutAll = true
+        } else if (marks > mostMarks || ahead && length > mostAhead) {
+          for (; markedTo < stretch.length; markedTo++) crowd(stretch[markedTo], mark)
+        }
       }
     }
     at += line.length + (parts[index + 1]?.length ?? 0)
@@ -169,8 +181,8 @@ export function covered(editor: SlateEditor, text: string): { flat: string; line
         const shown = line.slice(from, to)
         const patterns = crowded.get(index)!
         const marked = [...patterns].reduce(hide, shown)
-        if (marked === shown) continue
         const flat = patterns.has(cut) ? hide(marked, everything) : marked
+        if (flat === shown) continue
         lines.add(at + from)
         touched.add(words[each].start)
         parts[index] = line.slice(0, from) + flat + line.slice(to)

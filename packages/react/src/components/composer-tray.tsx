@@ -973,12 +973,15 @@ function TrayPanel({
         pillBox.left - root.getBoundingClientRect().left - root.clientLeft + pillBox.width / 2
       const width = panel.offsetWidth
       const left = Math.max(0, Math.min(root.clientWidth - width, x - width / 2))
-      panel.style.setProperty("--tray-panel-left", `${Math.round(left)}px`)
-      panel.style.setProperty("--tray-panel-origin", `${Math.round(x - left)}px`)
+      const roundedLeft = Math.round(left)
+      panel.style.setProperty("--tray-panel-left", `${roundedLeft}px`)
+      panel.style.setProperty("--tray-panel-origin", `${x - roundedLeft}px`)
     }
     place()
     root.addEventListener("scroll", place, true)
     const view = root.ownerDocument.defaultView
+    const fonts = root.ownerDocument.fonts
+    fonts?.addEventListener?.("loadingdone", place)
     const watch = view?.ResizeObserver ? new view.ResizeObserver(place) : null
     watch?.observe(root)
     watch?.observe(pill)
@@ -987,6 +990,7 @@ function TrayPanel({
     moves?.observe(root, { childList: true, subtree: true, characterData: true })
     return () => {
       root.removeEventListener("scroll", place, true)
+      fonts?.removeEventListener?.("loadingdone", place)
       watch?.disconnect()
       moves?.disconnect()
     }

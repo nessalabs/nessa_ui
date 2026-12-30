@@ -122,24 +122,29 @@ function Table({
     // Both axes: a host that caps the height with `containerClassName`
     // scrolls vertically even when every column fits, and that region needs
     // the same keyboard reachability.
+    let isRtl = false
+    const updateFade = () => {
+      if (!edgeFade) return
+      // Physical sides, as the fade draws them. Right to left, scrollLeft
+      // runs from 0 at the right edge down to minus the overflow.
+      const overflow = element.scrollWidth - element.clientWidth
+      const fromLeft = isRtl
+        ? overflow + element.scrollLeft
+        : element.scrollLeft
+      const left = fromLeft > 1
+      const right = overflow - fromLeft > 1
+      setHidden((current) =>
+        current.left === left && current.right === right ? current : { left, right },
+      )
+    }
     const measure = () => {
       setOverflows(
         element.scrollWidth > element.clientWidth + 1 ||
           element.scrollHeight > element.clientHeight + 1,
       )
       if (!edgeFade) return
-      // Physical sides, as the fade draws them. Right to left, scrollLeft
-      // runs from 0 at the right edge down to minus the overflow.
-      const overflow = element.scrollWidth - element.clientWidth
-      const fromLeft =
-        getComputedStyle(element).direction === "rtl"
-          ? overflow + element.scrollLeft
-          : element.scrollLeft
-      const left = fromLeft > 1
-      const right = overflow - fromLeft > 1
-      setHidden((current) =>
-        current.left === left && current.right === right ? current : { left, right },
-      )
+      isRtl = getComputedStyle(element).direction === "rtl"
+      updateFade()
     }
     // Measured once first, so the initial layout is handled before any
     // report arrives. Rows arriving, a cell's text wrapping and a web font
@@ -148,12 +153,12 @@ function Table({
     measure()
     // Scrolling changes only which side is hidden, so only a fading table
     // follows it.
-    if (edgeFade) element.addEventListener("scroll", measure, { passive: true })
+    if (edgeFade) element.addEventListener("scroll", updateFade, { passive: true })
     const stopObserving = observeSize(element, measure, {
       boxes: (container) => [container.firstElementChild],
     })
     return () => {
-      element.removeEventListener("scroll", measure)
+      element.removeEventListener("scroll", updateFade)
       stopObserving()
     }
   }, [edgeFade])

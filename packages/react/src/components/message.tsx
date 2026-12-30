@@ -215,10 +215,16 @@ const STREAM_FOLD_SLACK_MS = 50
  */
 const STREAM_BUDGET_CAP = 24
 
+let graphemeSegmenter: Intl.Segmenter | null | undefined
+
 /** Splits on grapheme boundaries so the reveal never lands inside an emoji. */
 function segmentGraphemes(text: string): string[] {
-  if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
-    return Array.from(new Intl.Segmenter().segment(text), (s) => s.segment)
+  if (graphemeSegmenter === undefined) {
+    graphemeSegmenter =
+      typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter() : null
+  }
+  if (graphemeSegmenter) {
+    return Array.from(graphemeSegmenter.segment(text), (s) => s.segment)
   }
   return Array.from(text)
 }
@@ -270,11 +276,11 @@ function useMessageStreamText(
     if (state.revealed >= text.length && state.staticLength >= state.revealed) {
       return
     }
-    const graphemes = segmentGraphemes(text)
-    let total = 0
+    const base = state.revealed
+    const graphemes = base < text.length ? segmentGraphemes(text.slice(base)) : []
+    let total = base
     const cumulative = graphemes.map((grapheme) => (total += grapheme.length))
-    let index = cumulative.findIndex((end) => end > state.revealed)
-    if (index === -1) index = graphemes.length
+    let index = 0
     let frame: number
     let last = performance.now()
     const step = (now: number) => {
@@ -303,7 +309,7 @@ function useMessageStreamText(
         }
         // Cap the carried budget so a pause never banks an instant burst.
         state.budget = Math.min(advance, STREAM_BUDGET_CAP)
-        const revealed = index > 0 ? cumulative[index - 1]! : 0
+        const revealed = index > 0 ? cumulative[index - 1]! : base
         if (revealed !== state.revealed) {
           state.revealed = revealed
           state.pending.push({ length: revealed, at: now })

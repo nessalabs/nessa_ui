@@ -62,7 +62,10 @@ export function VirtualList<T>({ items, getKey, children, rowHeight = 40, height
   React.useEffect(() => {
     const element = ref.current
     if (!element) return
-    const observer = new ResizeObserver(() => setViewport(element.clientHeight))
+    const observer = new ResizeObserver(() => {
+      setTop(element.scrollTop)
+      setViewport(element.clientHeight)
+    })
     observer.observe(element)
     return () => observer.disconnect()
   }, [Component])
@@ -70,7 +73,7 @@ export function VirtualList<T>({ items, getKey, children, rowHeight = 40, height
   const maximum = Math.max(0, items.length * rowHeight - viewport)
   React.useEffect(() => {
     if (ref.current && ref.current.scrollTop > maximum) ref.current.scrollTop = maximum
-    setTop((value) => Math.min(value, maximum))
+    setTop((value) => Math.min(ref.current?.scrollTop ?? value, maximum))
   }, [maximum])
   const start = virtualize ? Math.max(0, Math.floor(Math.min(top, maximum) / rowHeight) - overscan) : 0
   const end = virtualize ? Math.min(items.length, Math.ceil((Math.min(top, maximum) + viewport) / rowHeight) + overscan) : items.length
@@ -99,9 +102,14 @@ export function VirtualList<T>({ items, getKey, children, rowHeight = 40, height
         trace.current.events.push({ ev: "scroll", top: next, start: committedRange.current.start, end: committedRange.current.end, time: performance.now() })
         if (trace.current.events.length > 400) trace.current.events.splice(0, trace.current.events.length - 400)
       }
-      // Continuous React scroll updates can be deferred past the browser paint.
-      // Commit the new window before returning from the scroll event.
-      flushSync(() => setTop(next))
+      const clamped = Math.min(Math.max(0, next), maximum)
+      const nextStart = virtualize ? Math.max(0, Math.floor(clamped / rowHeight) - overscan) : 0
+      const nextEnd = virtualize ? Math.min(items.length, Math.ceil((clamped + viewport) / rowHeight) + overscan) : items.length
+      if (nextStart !== committedRange.current.start || nextEnd !== committedRange.current.end) {
+        // Continuous React scroll updates can be deferred past the browser paint.
+        // Commit the new window before returning from the scroll event.
+        flushSync(() => setTop(next))
+      }
       onScroll?.(event)
     }}>
       <Item role="presentation" aria-hidden="true" className="pointer-events-none" style={{ height: items.length * rowHeight }} />

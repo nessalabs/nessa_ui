@@ -171,6 +171,10 @@ test("LIVE-EDIT-015 words that would take the square of their length to read are
     assert.equal(blocks.length, 3)
     assert.ok(wordsOf(blocks[1].nodes).replace(/\s/g, "").includes(text.slice(20, 220).replace(/\s/g, "")), text.slice(0, 20))
   }
+  const cutStretch = `a ${"<!-- word\n11. ".repeat(12_000)}`
+  const cutFlat = covered(editor, cutStretch).flat
+  assert.ok(!cutFlat.slice(0, 200).includes("11."), "earlier lines upgraded to cut once stretch exceeds longestStretch")
+  assert.ok(!cutFlat.slice(-200).includes("11."), "trailing lines without cut characters are also covered")
   for (const text of ["lorem ipsum ".repeat(3_000), `[a](b) ${"lorem ipsum ".repeat(1_500)}`, `${"see `a` and <b>c</b> ".repeat(80)}`, `a${".".repeat(400)}`]) assert.deepEqual(covered(editor, text).lines, [])
 })
 

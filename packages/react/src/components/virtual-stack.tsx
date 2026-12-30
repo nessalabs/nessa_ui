@@ -217,6 +217,7 @@ export function VirtualStack<T>({
 }: VirtualStackProps<T>) {
   const stackRef = React.useRef<HTMLDivElement | null>(null)
   const floorRef = React.useRef<HTMLDivElement | null>(null)
+  const floorTopRef = React.useRef(0)
   const ownSizes = React.useRef(new Map<string, number>())
   // The host's store when it keeps one, so the same rows drawn again later
   // (the list opened again) start at their real heights. A render reads it;
@@ -338,8 +339,8 @@ export function VirtualStack<T>({
   }, [debug, traceId, scrollRef])
 
   /** Where the stack's top sits in the scroller's content. */
-  const stackTop = (scroller: HTMLElement, stack: HTMLElement) =>
-    (stack.getBoundingClientRect().top - scroller.getBoundingClientRect().top) / paintScale(scroller) +
+  const stackTop = (scroller: HTMLElement, stack: HTMLElement, scale = paintScale(scroller)) =>
+    (stack.getBoundingClientRect().top - scroller.getBoundingClientRect().top) / scale +
     scroller.scrollTop
 
   /**
@@ -360,12 +361,11 @@ export function VirtualStack<T>({
       return current.first === null && current.last === null ? null : { first: null, last: null }
     }
     const before = layoutRef.current!
-    const origin = stackTop(scroller, stack)
-    const top = scroller.scrollTop - origin
-
     // Painted sizes are in screen pixels, which a scaled ancestor (a dialog
     // opening) changes; spacers, scrollTop and clientHeight are layout pixels.
     const scale = paintScale(scroller)
+    const origin = stackTop(scroller, stack, scale)
+    const top = scroller.scrollTop - origin
     let changed = false
     // Rows wrap at the stack's width: sizes measured at another one are stale,
     // drawn or not. Checked here, on every pass, because what narrows it (a
@@ -405,7 +405,10 @@ export function VirtualStack<T>({
     }
 
     const floor = floorRef.current
-    if (floor) floor.style.top = "0px"
+    if (floor && (changed || cause !== "scroll") && floorTopRef.current !== 0) {
+      floor.style.top = "0px"
+      floorTopRef.current = 0
+    }
     const current = drawnRef.current
     const first = current.first === null ? undefined : layout.index.get(current.first)
     const last = current.last === null ? undefined : layout.index.get(current.last)
@@ -429,7 +432,13 @@ export function VirtualStack<T>({
     settledTop.current = scroller.scrollTop
     settledReach.current = scroller.scrollHeight
     settledOrigin.current = origin
-    if (floor) floor.style.top = `${Math.max(0, settledReach.current - origin + scroller.clientTop - stack.clientTop - 1)}px`
+    if (floor) {
+      const nextFloorTop = Math.max(0, settledReach.current - origin + scroller.clientTop - stack.clientTop - 1)
+      if (nextFloorTop !== floorTopRef.current) {
+        floor.style.top = `${nextFloorTop}px`
+        floorTopRef.current = nextFloorTop
+      }
+    }
     anchor.current = settled.anchor
     if (settled.following !== following.current) {
       following.current = settled.following

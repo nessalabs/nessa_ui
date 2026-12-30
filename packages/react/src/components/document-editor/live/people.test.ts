@@ -23,6 +23,11 @@ test("LIVE-EDIT-018 a person keeps their color while others come and go", () => 
     const fewer = colored(everyone.slice(first), together)
     for (const { id, color } of fewer) assert.equal(color, colorsOf(together)[id])
   }
+  const crowded = colored(people(12), [])
+  const collidingColor = crowded.find((person, index) => crowded.some((other, otherIndex) => otherIndex !== index && other.color === person.color))!.color
+  const colliding = crowded.filter(person => person.color === collidingColor).slice(0, 2)
+  const afterLeaving = colored(colliding, crowded)
+  assert.equal(new Set(afterLeaving.map(person => person.color)).size, colliding.length)
 })
 
 test("LIVE-EDIT-018 a person with several windows is listed once, by the window with a caret", () => {

@@ -40,3 +40,15 @@ A host that keeps the draft itself passes it as `value`. It gives back the text 
 The host must provide a keyboard-accessible attach control reaching the same handler and announce what the files became. The composer announces drag feedback only. ChatComposerAttachment, ChatTray and ChatAnnotations display host data and actions; removal callbacks do not delete remote bytes. Large paste handling is another callback boundary, so define whether your host turns it into text, an attachment or a refusal.
 
 The composer measures footer/attachment chrome when height is constrained so the input can scroll without hiding controls. PillComposer offers a compact presentation. None of these components promises to restore an unsaved draft after unmount or reload; keep durable draft and attachment state above the view.
+
+## Requirements
+
+- **COMPOSER-001**: `ComposerSurface` restores `defaultContent` and controlled `value` updates outside React's commit lifecycle (via a cancellable microtask) so Tiptap `ReactNodeViewRenderer` chip mounts do not trigger React 19 `flushSync` lifecycle errors.
+  Required scenarios: mount-with-default-chips, controlled-value-update-with-chips, strictmode-remount-and-unmount-cancellation
+- **COMPOSER-002**: `ComposerTray` `TrayPanel` computes `--tray-panel-origin` relative to the rounded `--tray-panel-left` without double rounding and re-places on web-font loads so the panel stays within 1 px of its pill's horizontal center.
+  Required scenarios: plan-panel-centered-over-pill, font-load-recenter
+
+## Adversarial review
+
+- In `ComposerSurface`, deferring `restore()` to a microtask must guard against unmount (`cancelled || editor.isDestroyed`), React StrictMode double-invocation (`initialized.current` only set when the microtask actually runs), active IME composition (`editor.view.composing`), and superseded controlled `value` props (`latest.current.props.value !== value`).
+- In `ComposerTray`, rounding both `left` and `x - left` independently can accumulate up to 1.0–1.5 px of error; anchoring `--tray-panel-origin` to `x - roundedLeft` keeps `offsetLeft + origin === x` to subpixel precision.
