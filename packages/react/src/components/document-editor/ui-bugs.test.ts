@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { upsertLink } from "@platejs/link"
 import { createSlateEditor } from "platejs"
 import type { PlateEditor } from "platejs/react"
 import * as Y from "yjs"
@@ -294,4 +295,24 @@ test("bindToolbarPanelDismiss closes on outside pointerdown and non-composing Es
   dispatch("keydown", { key: "Escape", isComposing: false, preventDefault() {}, stopPropagation() {} })
   assert.equal(outside, 1)
   assert.equal(escaped, 1)
+})
+
+test("listedPlugins LinkPlugin accepts tel: and mailto: URLs via upsertLink", () => {
+  const editor = createSlateEditor({
+    plugins: listedPlugins(livePlugins) as never,
+    value: [{ type: "p", children: [{ text: "Call us" }] }],
+  }) as unknown as PlateEditor
+
+  editor.tf.select({ anchor: { path: [0, 0], offset: 0 }, focus: { path: [0, 0], offset: 7 } })
+  assert.equal(upsertLink(editor, { url: "tel:+15551234567" }), true)
+  const linkNode = (editor.children[0] as { children: { type?: string; url?: string }[] }).children.find(
+    (child) => child.type === "a",
+  )
+  assert.equal(linkNode?.url, "tel:+15551234567")
+
+  assert.equal(upsertLink(editor, { url: "mailto:team@example.com" }), true)
+  const mailNode = (editor.children[0] as { children: { type?: string; url?: string }[] }).children.find(
+    (child) => child.type === "a",
+  )
+  assert.equal(mailNode?.url, "mailto:team@example.com")
 })

@@ -220,7 +220,7 @@ const documentList = ListPlugin.configure({
 /** Lists what the editor can show, for one Markdown syntax. */
 const pluginsWith = (remarkPlugins: typeof documentRemarkPlugins) => [
   CodeBlockPlugin.withComponent(DocumentCode), CodeLinePlugin,
-  ParagraphPlugin.withComponent(DocumentParagraph), IndentPlugin, documentList, LinkPlugin.withComponent(DocumentLink),
+  ParagraphPlugin.withComponent(DocumentParagraph), IndentPlugin, documentList, LinkPlugin.configure({ options: { isUrl: url => parseEditableLinkUrl(url) !== undefined } }).withComponent(DocumentLink),
   H1Plugin.withComponent(DocumentTitle), H2Plugin, H3Plugin, H4Plugin, H5Plugin, H6Plugin, BlockquotePlugin, BoldPlugin, ItalicPlugin, StrikethroughPlugin, CodePlugin.withComponent(DocumentInlineCode),
   createPlatePlugin({ key: "img", node: { isElement: true, isVoid: true, component: DocumentImage } }),
   toPlatePlugin(MarkdownPlugin).configure({ options: { remarkPlugins } }),
@@ -520,7 +520,11 @@ export function DocumentSurface({
   function saveLink(url: string) {
     const chosen = chosenLink()
     editor.tf.select((chosen && editor.api.range(chosen[1])) ?? editor.selection ?? editor.api.end([]))
-    upsertLink(editor, { url })
+    if (!upsertLink(editor, { url })) {
+      urlField.current?.setCustomValidity("Enter an http, https, mailto, or tel URL.")
+      urlField.current?.reportValidity()
+      return
+    }
     setLink(undefined)
   }
   /** Removes the link intersecting the current selection while keeping its text. */
@@ -599,7 +603,10 @@ export function DocumentSurface({
         <div ref={toolbarRef} className="nessa-document-toolbar" role="group" aria-label="Document formatting"
           data-idle={!toolbarVisible && !panel || undefined}
           onFocus={revealToolbar} onPointerEnter={revealToolbar}
-          onMouseDown={event => { if ((event.target as HTMLElement).closest("button")) event.preventDefault() }}
+          onMouseDown={event => {
+            const target = event.target as HTMLElement
+            if (target.closest("button") || (target.closest(".nessa-document-popover") && !target.closest("input"))) event.preventDefault()
+          }}
           onKeyDown={event => { if (event.key === "Escape") { setPanel(undefined); editor.tf.focus() } }}>
           <DocumentToolButton wide label="Text style" aria-expanded={panel === "text"} onClick={() => setPanel(panel === "text" ? undefined : "text")}><Type /><ChevronDown className="nessa-document-tool-caret" /></DocumentToolButton>
           <span className="nessa-document-tool-gap" aria-hidden="true" />

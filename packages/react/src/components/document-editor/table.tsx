@@ -418,7 +418,7 @@ function DocumentTable(props: PlateElementProps) {
           const state = resize.current
           if (!state) return
           const currentColumns = tableRef.current?.rows[0]?.cells.length
-          if (!hover?.isConnected || currentColumns !== state.widths.length || state.column >= state.widths.length) {
+          if (activeCellIndex(hover) !== state.column || currentColumns !== state.widths.length || state.column >= state.widths.length) {
             resize.current = undefined
             setPreview(undefined)
             return
@@ -431,7 +431,7 @@ function DocumentTable(props: PlateElementProps) {
           const state = resize.current
           const path = editor.api.findPath(node)
           const currentColumns = tableRef.current?.rows[0]?.cells.length
-          if (state && state.latest !== state.widths && path && currentColumns === state.widths.length) {
+          if (state && state.latest !== state.widths && path && activeCellIndex(hover) === state.column && currentColumns === state.widths.length) {
             const latest = saved(state.latest, roomFor(scroller.current, tableRef.current))
             editor.tf.withNewBatch(() => editor.tf.setNodes({ colSizes: latest }, { at: path }))
           }
