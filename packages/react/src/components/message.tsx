@@ -218,7 +218,7 @@ const STREAM_BUDGET_CAP = 24
 let graphemeSegmenter: Intl.Segmenter | null | undefined
 
 /** Splits on grapheme boundaries so the reveal never lands inside an emoji. */
-function segmentGraphemes(text: string): string[] {
+export function segmentGraphemes(text: string): string[] {
   if (graphemeSegmenter === undefined) {
     graphemeSegmenter =
       typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter() : null
@@ -227,6 +227,14 @@ function segmentGraphemes(text: string): string[] {
     return Array.from(graphemeSegmenter.segment(text), (s) => s.segment)
   }
   return Array.from(text)
+}
+
+/** Segments only the unrevealed suffix starting at `base` and returns its graphemes and cumulative character end offsets. */
+export function segmentStreamSuffix(text: string, base: number): { graphemes: string[]; cumulative: number[] } {
+  const graphemes = base < text.length ? segmentGraphemes(text.slice(base)) : []
+  let total = base
+  const cumulative = graphemes.map((grapheme) => (total += grapheme.length))
+  return { graphemes, cumulative }
 }
 
 /**
@@ -277,9 +285,7 @@ function useMessageStreamText(
       return
     }
     const base = state.revealed
-    const graphemes = base < text.length ? segmentGraphemes(text.slice(base)) : []
-    let total = base
-    const cumulative = graphemes.map((grapheme) => (total += grapheme.length))
+    const { graphemes, cumulative } = segmentStreamSuffix(text, base)
     let index = 0
     let frame: number
     let last = performance.now()

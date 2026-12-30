@@ -173,6 +173,11 @@ function rowKey(node: Node | null, stack: HTMLElement): string | null {
   return null
 }
 
+/** Whether a layout pass must reset the virtual floor to 0 before measuring scrollHeight. */
+export function shouldResetVirtualFloor(cause: string, changed: boolean, floorTop: number): boolean {
+  return floorTop !== 0 && (changed || cause !== "scroll")
+}
+
 /** The one mounted stack writing each host size store. */
 const heldSizes = sizeHolders<Map<string, number>, object>()
 
@@ -405,7 +410,7 @@ export function VirtualStack<T>({
     }
 
     const floor = floorRef.current
-    if (floor && (changed || cause !== "scroll") && floorTopRef.current !== 0) {
+    if (floor && shouldResetVirtualFloor(cause, changed, floorTopRef.current)) {
       floor.style.top = "0px"
       floorTopRef.current = 0
     }

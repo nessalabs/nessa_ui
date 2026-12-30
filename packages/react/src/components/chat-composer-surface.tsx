@@ -152,6 +152,15 @@ function early<Event extends React.SyntheticEvent>(name: "Paste" | "Drop" | "Key
   }
 }
 
+/** Schedules a restore callback in a microtask outside React's commit lifecycle and returns a cancel handle. */
+export function scheduleMicrotaskRestore(run: () => void): () => void {
+  let cancelled = false
+  queueMicrotask(() => {
+    if (!cancelled) run()
+  })
+  return () => { cancelled = true }
+}
+
 /** The editor both composers share, over the format of its draft. */
 export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorProps & { format: ComposerFormat; slot: string }) {
   const context = React.useContext(ChatComposerContext)
@@ -168,6 +177,7 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
   const pressing = React.useRef(false)
   /** The draft's text as the host last heard or gave it. */
   const shown = React.useRef("")
+  const initialized = React.useRef(false)
   const [edits, countEdit] = React.useReducer((count: number) => count + 1, 0)
   const editor = useEditor({
     extensions,
@@ -247,6 +257,7 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
       },
     },
     onUpdate: ({ editor: current }) => {
+      initialized.current = true
       unfinished.current = null
       current.view.dom.dataset.empty = String(showsPlaceholder(current))
       const content = readContent()
@@ -281,7 +292,6 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
   }
 
   const initialContent = React.useRef(props.defaultContent)
-  const initialized = React.useRef(false)
   React.useLayoutEffect(() => {
     if (!editor || initialized.current) return
     const initial = initialContent.current
@@ -289,30 +299,26 @@ export function ComposerSurface({ format, slot, ...props }: ChatComposerEditorPr
       initialized.current = true
       return
     }
-    let cancelled = false
     // Tiptap's ReactRenderer calls flushSync when mounting node views after
     // EditorContent has initialized; deferring to a microtask keeps restore
     // before paint while staying outside React's commit lifecycle.
-    queueMicrotask(() => {
-      if (cancelled || editor.isDestroyed || initialized.current) return
+    return scheduleMicrotaskRestore(() => {
+      if (editor.isDestroyed || initialized.current) return
       initialized.current = true
       if (latest.current.props.value === undefined) restore(editor, initial)
     })
-    return () => { cancelled = true }
   }, [editor])
 
   // As with any controlled input, once an edit has been answered the draft is the host's text.
   const { value } = props
   React.useLayoutEffect(() => {
     if (!editor || value === undefined || value === shown.current || editor.view.composing) return
-    let cancelled = false
-    queueMicrotask(() => {
-      if (cancelled || editor.isDestroyed || editor.view.composing) return
+    return scheduleMicrotaskRestore(() => {
+      if (editor.isDestroyed || editor.view.composing) return
       if (latest.current.props.value !== value || value === shown.current) return
       shown.current = value
       restore(editor, { text: value, parts: [] })
     })
-    return () => { cancelled = true }
   }, [editor, value, edits])
 
   /** Reads draft text into the document's shape, with its tokens and the words the rules answer for as chips. */

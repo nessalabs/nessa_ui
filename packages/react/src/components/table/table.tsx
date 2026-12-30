@@ -91,6 +91,23 @@ const edgeFadeClassName = {
   "false-false": undefined,
 } as const
 
+/** Computes physical left/right overflow fade visibility from cached text direction. */
+export function computeTableEdgeFade(
+  scrollWidth: number,
+  clientWidth: number,
+  scrollLeft: number,
+  isRtl: boolean,
+): { left: boolean; right: boolean } {
+  // Physical sides, as the fade draws them. Right to left, scrollLeft
+  // runs from 0 at the right edge down to minus the overflow.
+  const overflow = scrollWidth - clientWidth
+  const fromLeft = isRtl ? overflow + scrollLeft : scrollLeft
+  return {
+    left: fromLeft > 1,
+    right: overflow - fromLeft > 1,
+  }
+}
+
 /**
  * The table element inside a scroll container. Establishes the table's
  * compact type scale; renders standalone as a plain table, or inside a
@@ -125,16 +142,14 @@ function Table({
     let isRtl = false
     const updateFade = () => {
       if (!edgeFade) return
-      // Physical sides, as the fade draws them. Right to left, scrollLeft
-      // runs from 0 at the right edge down to minus the overflow.
-      const overflow = element.scrollWidth - element.clientWidth
-      const fromLeft = isRtl
-        ? overflow + element.scrollLeft
-        : element.scrollLeft
-      const left = fromLeft > 1
-      const right = overflow - fromLeft > 1
+      const next = computeTableEdgeFade(
+        element.scrollWidth,
+        element.clientWidth,
+        element.scrollLeft,
+        isRtl,
+      )
       setHidden((current) =>
-        current.left === left && current.right === right ? current : { left, right },
+        current.left === next.left && current.right === next.right ? current : next,
       )
     }
     const measure = () => {

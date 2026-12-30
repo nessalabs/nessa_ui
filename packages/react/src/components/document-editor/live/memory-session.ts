@@ -130,6 +130,7 @@ export class MemoryWriter {
         if (origin !== "room") this.connection.change(update)
       })
     }
+    attach()
     this.connection = session.open({
       have: () => Y.encodeStateVector(this.doc),
       joined: ({ writer, update, startOver }) => {
@@ -145,7 +146,6 @@ export class MemoryWriter {
       changed: update => Y.applyUpdate(this.doc, update, "room"),
       people: () => {}, access: () => {}, status: () => {}, ended: () => {},
     })
-    attach()
   }
 
   get markdown() {

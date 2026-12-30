@@ -931,6 +931,17 @@ export interface TrayPanelProps extends Omit<React.ComponentProps<"div">, "title
   closeLabel?: string
 }
 
+/** Computes clamped integer left offset and exact transform-origin x relative to that offset. */
+export function computeTrayPanelPlacement(
+  pillCenterX: number,
+  rootWidth: number,
+  panelWidth: number,
+): { left: number; origin: number } {
+  const idealLeft = Math.max(0, Math.min(rootWidth - panelWidth, pillCenterX - panelWidth / 2))
+  const left = Math.round(idealLeft)
+  return { left, origin: pillCenterX - left }
+}
+
 /**
  * The panel a pill opens, just above the tray's row: a title, a count, a
  * close button and whatever the item shows. It is centred over its pill and
@@ -971,11 +982,9 @@ function TrayPanel({
       const pillBox = pill.getBoundingClientRect()
       const x =
         pillBox.left - root.getBoundingClientRect().left - root.clientLeft + pillBox.width / 2
-      const width = panel.offsetWidth
-      const left = Math.max(0, Math.min(root.clientWidth - width, x - width / 2))
-      const roundedLeft = Math.round(left)
-      panel.style.setProperty("--tray-panel-left", `${roundedLeft}px`)
-      panel.style.setProperty("--tray-panel-origin", `${x - roundedLeft}px`)
+      const { left, origin } = computeTrayPanelPlacement(x, root.clientWidth, panel.offsetWidth)
+      panel.style.setProperty("--tray-panel-left", `${left}px`)
+      panel.style.setProperty("--tray-panel-origin", `${origin}px`)
     }
     place()
     root.addEventListener("scroll", place, true)

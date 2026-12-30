@@ -22,10 +22,15 @@ export function colored(people: readonly DocPerson[], before: readonly LivePerso
   }
   for (const id of sortedIds) {
     if (given.has(id)) continue
-    let hash = 0x811c9dc5
-    for (let index = 0; index < id.length; index++) hash = Math.imul(hash ^ id.charCodeAt(index), 0x01000193) >>> 0
-    let color = hash % colors + 1
-    if (taken.size < colors) while (taken.has(color)) color = color % colors + 1
+    let color: number
+    if (taken.size >= colors && had.has(id)) {
+      color = had.get(id)!
+    } else {
+      let hash = 0x811c9dc5
+      for (let index = 0; index < id.length; index++) hash = Math.imul(hash ^ id.charCodeAt(index), 0x01000193) >>> 0
+      color = hash % colors + 1
+      if (taken.size < colors) while (taken.has(color)) color = color % colors + 1
+    }
     taken.add(color)
     given.set(id, color)
   }

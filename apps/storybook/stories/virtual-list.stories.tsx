@@ -70,9 +70,12 @@ export const RapidScroll: Story = {
       }
     }
     // VLIST-001: scrolling within the same rendered window does not trigger redundant flushSync commits.
+    list.scrollTop = 1
+    list.dispatchEvent(new Event("scroll"))
     const traces = Object.values((window as typeof window & { __nessaVirtualList?: Record<string, { events: { ev: string }[] }> }).__nessaVirtualList ?? {})
+    await expect(traces.length).toBeGreaterThan(0)
     const commitsBefore = traces.reduce((sum, entry) => sum + entry.events.filter((e) => e.ev === "commit").length, 0)
-    for (const top of [1, 5, 10, 20, 30]) {
+    for (const top of [5, 10, 20, 30, 39]) {
       list.scrollTop = top
       list.dispatchEvent(new Event("scroll"))
     }
