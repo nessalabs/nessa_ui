@@ -459,6 +459,43 @@ export const MentionTrigger: Story = {
   },
 }
 
+/** Puts words into the middle of its draft and the caret after them, in one commit, as dictation does. */
+function PlacedCaretExample() {
+  const [draft, setDraft] = React.useState({ text: "one @src/a.ts three", caret: 4 })
+  const [asked, setAsked] = React.useState("")
+  const editor = React.useRef<ChatComposerEditorHandle>(null)
+  React.useLayoutEffect(() => {
+    editor.current?.select(draft.caret)
+    setAsked(`${editor.current?.caret()}: ${editor.current?.getContent().text}`)
+  }, [draft.caret])
+  return <div className="mx-auto w-full max-w-xl space-y-4">
+    <ChatComposer>
+      <ChatComposerEditor ref={editor} value={draft.text} chips={[fileChip]} placeholder="Message" onContentChange={(content) => setDraft((now) => ({ ...now, text: content.text }))} />
+    </ChatComposer>
+    <Button onClick={() => setDraft({ text: "one two and @src/a.ts three", caret: 8 })}>Say two and</Button>
+    <pre data-testid="held-text" className="whitespace-pre-wrap">{draft.text}</pre>
+    <pre data-testid="asked" className="whitespace-pre-wrap">{asked}</pre>
+  </div>
+}
+
+export const PlacedCaret: Story = {
+  parameters: storyDocumentation(
+    "A host may give new text and place the caret in it in one commit. The editor holds the new text by the time it is asked for anything, so the caret stays where the host put it.",
+  ),
+  render: () => <PlacedCaretExample />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const text = (id: string) => canvas.getByTestId(id).textContent
+    await waitFor(() => expect(text("asked")).toBe("4: one @src/a.ts three"))
+    await userEvent.keyboard("x")
+    await waitFor(() => expect(text("held-text")).toBe("one x@src/a.ts three"))
+    await userEvent.click(canvas.getByRole("button", { name: "Say two and" }))
+    await waitFor(() => expect(text("asked")).toBe("8: one two and @src/a.ts three"))
+    await userEvent.keyboard("y")
+    await waitFor(() => expect(text("held-text")).toBe("one two yand @src/a.ts three"))
+  },
+}
+
 /** Holds the draft's text itself, the way a host with its own store does. */
 function HeldTextExample() {
   const [text, setText] = React.useState("**not bold** @src/my_file.ts")

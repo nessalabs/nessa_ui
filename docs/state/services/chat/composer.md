@@ -33,7 +33,7 @@ ChatComposerEditor and ChatComposerMarkdownEditor are one editor over two draft 
 
 In either editor a chip is one character of the text around it: the caret steps over it, a selection covers it, and deleting, copying, pasting and undo treat it like a letter. `chips` is the host's list of rules for which words are drawn as chips. A rule is a pattern, a function that turns the match into a label, and an icon; `githubChips`, `skillChip` and `fileChip` are ready-made, and a host adds its own beside them. The first rule that matches a whole word wins. The word stays in the draft's text, so the pill is only how it is drawn. Words are asked about when they are pasted, restored, or finished with a space, and never inside code.
 
-A host that keeps the draft itself passes it as `value`. It gives back the text `onContentChange` reported; any other text, such as a cleared draft, a dictated word or another conversation's draft, replaces what is there with the caret after it.
+A host that keeps the draft itself passes it as `value`. It gives back the text `onContentChange` reported; any other text, such as a cleared draft, a dictated word or another conversation's draft, replaces what is there with the caret after it. A host may place the caret in that text in the same commit that gives it: whatever it asks of the editor's handle finds the new text already there.
 
 `fileDrop` merges FileDropZone into the form and filters by accepted type, size and count. The host receives Files and creates its own attachments. Without that prop, the composer takes no attachments but still cancels file drops over itself to prevent browser navigation. Directory expansion and rejection are explicit FileDropZone options; rejected entries carry type, size, count or folder reasons. A partial accepted set is not an uploaded set.
 
@@ -45,6 +45,8 @@ The composer measures footer/attachment chrome when height is constrained so the
 
 - **COMPOSER-001**: `ComposerSurface` restores `defaultContent` and controlled `value` updates outside React's commit lifecycle (via a cancellable microtask) so Tiptap `ReactNodeViewRenderer` chip mounts do not trigger React 19 `flushSync` lifecycle errors.
   Required scenarios: mount-with-default-chips, controlled-value-update-with-chips, strictmode-remount-and-unmount-cancellation
+- **COMPOSER-003**: A call on the editor's handle that reads the draft, places the caret or changes the text first puts in host text that is still on its way, so the late restore of COMPOSER-001 cannot move the caret. Inside a React commit this mounts chips there, which React's development build may report; the draft is right either way. `focus()` reads nothing and waits. Text held back by an input method stays held.
+  Required scenarios: caret-on-mount, caret-with-new-text
 - **COMPOSER-002**: `ComposerTray` `TrayPanel` computes `--tray-panel-origin` relative to the rounded `--tray-panel-left` without double rounding and re-places on web-font loads so the panel stays within 1 px of its pill's horizontal center.
   Required scenarios: plan-panel-centered-over-pill, font-load-recenter
 
