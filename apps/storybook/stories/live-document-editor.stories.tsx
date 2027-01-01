@@ -1,6 +1,6 @@
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { DocumentPeople, LiveDocumentEditor, type DocPerson, type LiveDocumentEditorHandle, type LivePerson, type LiveStatus } from "@nessalabs/ui"
+import { Button, DocumentPeople, LiveDocumentEditor, type DocPerson, type LiveDocumentEditorHandle, type LivePerson, type LiveStatus } from "@nessalabs/ui"
 import { MemoryRoom, MemoryWriter } from "@/components/document-editor/live/memory-session"
 import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test"
 import { storyDocumentation } from "./story-documentation"
@@ -204,7 +204,7 @@ function FillingIn() {
   const [working, setWorking] = React.useState(true)
   return <>
     <LiveWindow others={[scout]} text={outline} writer={working ? "Scout" : undefined} />
-    <button type="button" onClick={() => setWorking(false)}>Scout is done</button>
+    <Button type="button" onClick={() => setWorking(false)}>Scout is done</Button>
   </>
 }
 

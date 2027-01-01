@@ -4475,6 +4475,47 @@
           ".nessa-document-content h3": {
             "font-size": "var(--_nessa-font-size-5)"
           },
+          ".nessa-document-content [data-unwritten]": {
+            "position": "relative",
+            "color": "color-mix(in srgb, var(--foreground) 60%, var(--background))"
+          },
+          ".nessa-document-content [data-unwritten=\"later\"]": {
+            "margin-block": "14px 0",
+            "font-size": "inherit",
+            "font-weight": "400",
+            "letter-spacing": "normal"
+          },
+          ".nessa-document-content [data-unwritten=\"later\"]::before": {
+            "content": "\"[\""
+          },
+          ".nessa-document-content [data-unwritten=\"later\"]::after": {
+            "content": "\"]\""
+          },
+          ".nessa-document-content [data-unwritten=\"next\"]::before": {
+            "content": "attr(data-writer)",
+            "position": "absolute",
+            "bottom": "calc(100% - 4px)",
+            "inset-inline-start": "-14px",
+            "max-inline-size": "140px",
+            "padding": "2px 9px",
+            "border-radius": "12px",
+            "overflow": "hidden",
+            "text-overflow": "ellipsis",
+            "white-space": "nowrap",
+            "font": "var(--font-weight-semibold) var(--_nessa-font-size-1)/16px var(--nessa-font-sans)",
+            "letter-spacing": "normal",
+            "background": "var(--nessa-chart-series-1)",
+            "color": "var(--nessa-chart-label-ink)"
+          },
+          ".nessa-document-content [data-unwritten=\"next\"]::after": {
+            "content": "\"\"",
+            "position": "absolute",
+            "inset-block": "0",
+            "inset-inline-start": "-6px",
+            "inline-size": "3px",
+            "border-radius": "99px",
+            "background": "var(--nessa-chart-series-1)"
+          },
           ".nessa-document-content blockquote": {
             "border-inline-start": "2px solid color-mix(in srgb, var(--foreground) 35%, var(--background))",
             "margin-block": "14px 0",
