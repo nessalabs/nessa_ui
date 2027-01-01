@@ -18,10 +18,9 @@
   .nessa-document-content [data-unwritten="later"] { margin-block: 14px 0; font-size: inherit; font-weight: 400; letter-spacing: normal; }
   .nessa-document-content [data-unwritten="later"]::before { content: "["; }
   .nessa-document-content [data-unwritten="later"]::after { content: "]"; }
-  .nessa-document-content [data-unwritten="next"] { margin-block-start: 38px; }
   .nessa-document-content [data-unwritten="next"]::before {
-    content: attr(data-writer); position: absolute; bottom: 100%; inset-inline-start: -8px; max-inline-size: 140px; padding: 2px 9px; border-radius: 12px;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--_nessa-font-size-1)/16px system-ui, sans-serif; letter-spacing: normal;
+    content: attr(data-writer); position: absolute; bottom: calc(100% - 4px); inset-inline-start: -14px; max-inline-size: 140px; padding: 2px 9px; border-radius: 12px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--_nessa-font-size-1)/16px var(--nessa-font-sans); letter-spacing: normal;
     background: var(--nessa-chart-series-1); color: var(--nessa-chart-label-ink);
   }
   .nessa-document-content [data-unwritten="next"]::after {
