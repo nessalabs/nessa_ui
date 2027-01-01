@@ -24,6 +24,7 @@ sources:
     "packages/react/src/components/document-editor/live/browser-caret.ts",
     "packages/react/src/components/document-editor/live/memory-session.ts",
     "packages/react/src/components/document-editor/copied-text.ts",
+    "packages/react/src/components/document-editor/unwritten.ts",
   ]
 sourceRevision: "e1cc8a95e16df4060e0473004c44542e54d9f713"
 diagramLinks: {}
@@ -53,6 +54,23 @@ stateDiagram-v2
 Whether the person may write has one answer: the document is open, the session allows it, and the host did not set `readOnly`. The text field, undo and the caret others see all follow it. Losing it writes what the editor holds. The word an input method is still composing is lost, because the browser gives its letters to the editor only when the word is done.
 
 While it is joining, the editor is read-only and shows the `markdown` the host passed. Losing the connection does not leave Open: the person keeps typing and the session keeps their changes. When a document ends because access was taken away, it was deleted, or the owner stopped sharing, the text leaves the screen. `getMarkdown` still returns it, so a host never saves an empty document over a full one. When it ends because of a sign-out or a failure, the text stays and can be read and copied.
+
+## While an agent fills in an outline
+
+An agent can write the headings first and the text under them after. While it works, the host passes its name as `outlineWriter`. The editor then works out from the text which sections still hold nothing, subsections included. Those headings are faint, and the first carries the name. Nothing about this is stored: a heading turns solid once text stands under it, whoever wrote it, and every heading is solid once the host stops passing a name.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Later: A heading with nothing under it, and a writer
+  Later --> Next: Every empty section before it was filled in or taken out
+  Later --> Solid: Text stands under it
+  Next --> Solid: Text stands under it
+  Next --> Solid: The writer is done
+  Later --> Solid: The writer is done
+  Solid --> Later: Its text was taken out and the writer still works
+```
+
+The name stands at the first empty section, which is where an agent that works from top to bottom writes next. It is not a caret: `unwritten.ts` decides it from the headings alone, and its test goes through every document of up to six blocks.
 
 ## How one change travels
 

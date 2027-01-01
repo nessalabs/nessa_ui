@@ -1,6 +1,6 @@
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { DocumentPeople, LiveDocumentEditor, type DocPerson, type LiveDocumentEditorHandle, type LivePerson, type LiveStatus } from "@nessalabs/ui"
+import { Button, DocumentPeople, LiveDocumentEditor, type DocPerson, type LiveDocumentEditorHandle, type LivePerson, type LiveStatus } from "@nessalabs/ui"
 import { MemoryRoom, MemoryWriter } from "@/components/document-editor/live/memory-session"
 import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test"
 import { storyDocumentation } from "./story-documentation"
@@ -43,7 +43,7 @@ type Room = ReturnType<typeof useRoom>
 let current: Room & { editor: React.RefObject<LiveDocumentEditorHandle | null> }
 
 /** One window on the document, with everyone else in its header. */
-function LiveWindow({ others = [maya, tom, scout], text, width, onStart }: { others?: readonly DocPerson[]; text?: string; width?: number; onStart?: (room: Room) => () => void }) {
+function LiveWindow({ others = [maya, tom, scout], text, width, onStart, writer }: { others?: readonly DocPerson[]; text?: string; width?: number; writer?: string; onStart?: (room: Room) => () => void }) {
   const room = useRoom(others, text)
   const editor = React.useRef<LiveDocumentEditorHandle>(null)
   const [people, setPeople] = React.useState<readonly LivePerson[]>([])
@@ -57,7 +57,7 @@ function LiveWindow({ others = [maya, tom, scout], text, width, onStart }: { oth
       <output>{status?.ended ?? status?.status}</output>
       <DocumentPeople people={people} onShowPerson={other => editor.current?.showPerson(other)} />
     </header>
-    <LiveDocumentEditor session={room.session} markdown={markdown} ref={editor} onPeople={setPeople} onStatus={setStatus} label="Trip" />
+    <LiveDocumentEditor session={room.session} markdown={text ?? markdown} outlineWriter={writer} ref={editor} onPeople={setPeople} onStatus={setStatus} label="Trip" />
   </div>
 }
 
@@ -193,6 +193,33 @@ export const Nesting: Story = {
     await waitFor(() => expect(text).toHaveTextContent("flat shoes!"))
     await userEvent.keyboard("Line 28")
     await waitFor(() => expect(current.room.markdown).toBe(markdown.replace("flat shoes", "flat shoes!").replace("Book the tram", "Book the tram\n  - Line 28")))
+    await rested(canvasElement)
+  },
+}
+
+const outline = "# Trip to Lisbon\n\n## Where we stay\n\n## Getting around\n\n### By tram\n\n## What it costs\n"
+const waits = (text: HTMLElement) => [...text.querySelectorAll<HTMLElement>("[data-unwritten]")].map(heading => [heading.textContent, heading.dataset.unwritten, heading.dataset.writer])
+
+function FillingIn() {
+  const [working, setWorking] = React.useState(true)
+  return <>
+    <LiveWindow others={[scout]} text={outline} writer={working ? "Scout" : undefined} />
+    <Button type="button" onClick={() => setWorking(false)}>Scout is done</Button>
+  </>
+}
+
+export const Outline: Story = {
+  render: () => <FillingIn />,
+  parameters: storyDocumentation("An agent writes the headings first and then fills in each section. Name it with outlineWriter while it works: sections that are still empty are faint, and the first of them carries its name."),
+  play: async ({ canvasElement }) => {
+    const { canvas, text } = await ready(canvasElement)
+    await waitFor(() => expect(waits(text)).toEqual([["Where we stay", "next", "Scout"], ["Getting around", "later", undefined], ["By tram", "later", undefined], ["What it costs", "later", undefined]]))
+    current.writers[0].type("Where we stay", "\n\nA flat in Alfama.")
+    await waitFor(() => expect(waits(text)).toEqual([["Getting around", "next", "Scout"], ["By tram", "later", undefined], ["What it costs", "later", undefined]]))
+    current.writers[0].type("By tram", "\n\nLine 28.")
+    await waitFor(() => expect(waits(text)).toEqual([["What it costs", "next", "Scout"]]))
+    await userEvent.click(canvas.getByRole("button", { name: "Scout is done" }))
+    await waitFor(() => expect(waits(text)).toEqual([]))
     await rested(canvasElement)
   },
 }
