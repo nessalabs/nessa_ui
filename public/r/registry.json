@@ -4394,6 +4394,11 @@
           "target": "components/ui/document-editor/source-map.ts"
         },
         {
+          "path": "packages/react/src/components/document-editor/unwritten.ts",
+          "type": "registry:ui",
+          "target": "components/ui/document-editor/unwritten.ts"
+        },
+        {
           "path": "packages/react/src/components/document-editor/remark.ts",
           "type": "registry:ui",
           "target": "components/ui/document-editor/remark.ts"

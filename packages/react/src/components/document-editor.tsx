@@ -14,7 +14,7 @@ import { BulletedListRules, OrderedListRules, TaskListRules, getListAbove, inden
 import { MarkdownPlugin, deserializeMd, markdownToAstProcessor, serializeMd } from "@platejs/markdown"
 import { TextApi, type NodeEntry } from "platejs"
 import {
-  Plate, PlateContent, PlateElement, PlateLeaf, ParagraphPlugin, createPlatePlugin, toPlatePlugin, useEditorReadOnly, usePlateEditor,
+  Plate, PlateContent, PlateElement, PlateLeaf, ParagraphPlugin, createPlatePlugin, toPlatePlugin, useEditorReadOnly, useEditorVersion, usePlateEditor,
   type PlateEditor, type PlateElementProps, type PlateLeafProps,
 } from "platejs/react"
 import { Bold, ChevronDown, Strikethrough, ImagePlus, Italic, Link2, List, ListChecks, ListOrdered, Table2, Type, X } from "lucide-react"
@@ -31,6 +31,7 @@ import { MAX_SPREADSHEET_CELLS, spreadsheetFragment } from "./document-editor/cl
 import { countItems, countsOneItem } from "./document-editor/list-numbers"
 import { documentRemarkPlugins } from "./document-editor/remark"
 import { shownToSource, sourceMapping, sourceToShown, type SourceMapping, type SourceNode, type SourceSpan } from "./document-editor/source-map"
+import { unwrittenSections, type OutlineBlock, type Unwritten } from "./document-editor/unwritten"
 
 /** Returns a fresh editable insertion block. */
 const emptyParagraph = () => ({ type: "p", children: [{ text: "" }] })
@@ -118,11 +119,44 @@ interface DocumentBlockSlots extends Pick<DocumentEditorProps, "afterTitle" | "r
 }
 const DocumentSlots = React.createContext<DocumentBlockSlots>({})
 
+type Waiting = ReadonlyMap<object, { readonly state: Unwritten; readonly writer: string }>
+const nothingWaits: Waiting = new Map()
+const WaitingSections = React.createContext(nothingWaits)
+
+const headingLevel = ({ type }: PlateEditor["children"][number]) => typeof type === "string" && /^h[1-6]$/.test(type) ? Number(type[1]) : undefined
+
+/** Tells the headings which of their sections `writer` has still to write. */
+function DocumentOutline({ editor, writer, children }: { editor: PlateEditor; writer?: string; children: React.ReactNode }) {
+  useEditorVersion(editor.id)
+  const blocks = editor.children
+  const waiting = React.useMemo(() => {
+    if (!writer) return nothingWaits
+    const sections = unwrittenSections(blocks.map((block): OutlineBlock => {
+      const level = headingLevel(block)
+      if ((level || block.type === "p" && !block.listStyleType) && !editor.api.string(block as never).trim()) return "empty"
+      return level ? { heading: level } : "content"
+    }))
+    return new Map([...sections].map(([at, state]) => [blocks[at]!, { state, writer }]))
+  }, [blocks, editor, writer])
+  return <WaitingSections.Provider value={waiting}>{children}</WaitingSections.Provider>
+}
+
+/** Renders a heading, faint while its section waits to be written. */
+function DocumentHeading(props: PlateElementProps) {
+  const waiting = React.useContext(WaitingSections).get(props.element)
+  const as = props.element.type as "h1"
+  return <PlateElement {...props} as={as} attributes={{
+    ...props.attributes,
+    "data-unwritten": waiting?.state,
+    "data-writer": waiting?.state === "next" ? waiting.writer : undefined,
+  } as PlateElementProps["attributes"]} />
+}
+
 /** Renders the title and optional application metadata outside the editable heading. */
 function DocumentTitle(props: PlateElementProps) {
   const { afterTitle } = React.useContext(DocumentSlots)
   return <>
-    <PlateElement {...props} as="h1" />
+    <DocumentHeading {...props} />
     {afterTitle && props.editor.children[0] === props.element && <div contentEditable={false} className="nessa-document-byline">{afterTitle}</div>}
   </>
 }
@@ -221,7 +255,7 @@ const documentList = ListPlugin.configure({
 const pluginsWith = (remarkPlugins: typeof documentRemarkPlugins) => [
   CodeBlockPlugin.withComponent(DocumentCode), CodeLinePlugin,
   ParagraphPlugin.withComponent(DocumentParagraph), IndentPlugin, documentList, LinkPlugin.configure({ options: { isUrl: isAllowedLinkUrl } }).withComponent(DocumentLink),
-  H1Plugin.withComponent(DocumentTitle), H2Plugin, H3Plugin, H4Plugin, H5Plugin, H6Plugin, BlockquotePlugin, BoldPlugin, ItalicPlugin, StrikethroughPlugin, CodePlugin.withComponent(DocumentInlineCode),
+  H1Plugin.withComponent(DocumentTitle), ...[H2Plugin, H3Plugin, H4Plugin, H5Plugin, H6Plugin].map(plugin => plugin.withComponent(DocumentHeading)), BlockquotePlugin, BoldPlugin, ItalicPlugin, StrikethroughPlugin, CodePlugin.withComponent(DocumentInlineCode),
   createPlatePlugin({ key: "img", node: { isElement: true, isVoid: true, component: DocumentImage } }),
   toPlatePlugin(MarkdownPlugin).configure({ options: { remarkPlugins } }),
   ...documentTablePlugins,
@@ -264,6 +298,8 @@ export interface DocumentEditorProps {
   toolbarEnd?: React.ReactNode
   /** Opens a link on click when reading, or on Command- or Control-click when editing, instead of navigating the page. */
   onOpenLink?: (href: string) => void
+  /** Who is filling in this document's outline right now, by name. Headings with nothing under them yet are faint, and the first one carries the name. */
+  outlineWriter?: string
   readOnly?: boolean
   label?: string
   placeholder?: string
@@ -323,7 +359,7 @@ export function DocumentEditor(props: DocumentEditorProps) {
 
 /** The editing surface that ordinary and live documents share. */
 export function DocumentSurface({
-  binding, overlay, defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, renderImage, toolbarEnd, onOpenLink, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
+  binding, overlay, defaultMarkdown = "", onMarkdownChange, getTableActions, afterTitle, renderCodeBlock, renderImage, toolbarEnd, onOpenLink, outlineWriter, readOnly = false, label = "Document text", placeholder = "Start writing…", className, ref,
 }: DocumentSurfaceProps) {
   const [initialMarkdown, setInitialMarkdown] = React.useState(defaultMarkdown)
   const [revision, setRevision] = React.useState(0)
@@ -594,9 +630,9 @@ export function DocumentSurface({
         if (!editor.selection) editor.tf.select(editor.api.end([]))
         editor.tf.withNewBatch(() => editor.tf.insertFragment(fragment))
       }}>
-      <BeforeRedraw run={binding && (() => binding.redrawing())}><PlateContent className="nessa-document-content" aria-label={label} placeholder={placeholder}
+      <BeforeRedraw run={binding && (() => binding.redrawing())}><DocumentOutline editor={editor} writer={outlineWriter}><PlateContent className="nessa-document-content" aria-label={label} placeholder={placeholder}
         {...binding && readOnly ? { role: "textbox", "aria-readonly": true, "aria-multiline": true } : undefined}
-        onFocus={() => { if (!readOnly) revealToolbar() }} /></BeforeRedraw>
+        onFocus={() => { if (!readOnly) revealToolbar() }} /></DocumentOutline></BeforeRedraw>
       {overlay}
       <div role="status" className={pasteNotice ? "mx-auto max-w-fit rounded-md bg-muted px-3 py-2 nessa-text-2" : "sr-only"}>{pasteNotice}</div>
       {!readOnly && <div className="nessa-document-dock">

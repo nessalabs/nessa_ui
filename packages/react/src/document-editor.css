@@ -14,6 +14,19 @@
   .nessa-document-content :is(h2,h3,h4,h5,h6) { margin-block: 23px 7px; font-weight: var(--font-weight-semibold); line-height: 1.35; letter-spacing: -.025em; }
   .nessa-document-content h2 { font-size: calc(var(--_nessa-font-size-6) * 1.0556); }
   .nessa-document-content h3 { font-size: var(--_nessa-font-size-5); }
+  .nessa-document-content [data-unwritten] { position: relative; color: color-mix(in srgb, var(--foreground) 60%, var(--background)); }
+  .nessa-document-content [data-unwritten="later"] { margin-block: 14px 0; font-size: inherit; font-weight: 400; letter-spacing: normal; }
+  .nessa-document-content [data-unwritten="later"]::before { content: "["; }
+  .nessa-document-content [data-unwritten="later"]::after { content: "]"; }
+  .nessa-document-content [data-unwritten="next"] { margin-block-start: 38px; }
+  .nessa-document-content [data-unwritten="next"]::before {
+    content: attr(data-writer); position: absolute; bottom: 100%; inset-inline-start: -8px; max-inline-size: 140px; padding: 2px 9px; border-radius: 12px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--_nessa-font-size-1)/16px system-ui, sans-serif; letter-spacing: normal;
+    background: var(--nessa-chart-series-1); color: var(--nessa-chart-label-ink);
+  }
+  .nessa-document-content [data-unwritten="next"]::after {
+    content: ""; position: absolute; inset-block: 0; inset-inline-start: -6px; inline-size: 3px; border-radius: 99px; background: var(--nessa-chart-series-1);
+  }
   .nessa-document-content blockquote { border-inline-start: 2px solid color-mix(in srgb, var(--foreground) 35%, var(--background)); margin-block: 14px 0; padding: 3px 0 3px 13px; }
   .nessa-document-content a { color: var(--nessa-chart-series-1-strong); text-decoration: underline; }
   .nessa-document-content strong { font-weight: var(--font-weight-bold); }
