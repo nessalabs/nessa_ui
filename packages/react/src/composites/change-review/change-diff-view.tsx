@@ -21,6 +21,8 @@ export interface ChangeDiffViewProps extends Omit<React.ComponentProps<"div">, "
   layout: "unified" | "split"
   /** Shows "Some files are not listed" above the files. */
   truncated?: boolean
+  /** What the host shows after the last file, in the same scroller. */
+  afterFiles?: React.ReactNode
   /** Fold control shared with other modes; the view keeps its own when absent. */
   folds?: ChangeFolds
   /** Text requests shared with other modes, so a file is asked for once; the view keeps its own when absent. */
@@ -69,6 +71,7 @@ function ChangeDiffView({
   onReviewedChange,
   layout,
   truncated = false,
+  afterFiles,
   folds: givenFolds,
   requests: givenRequests,
   className,
@@ -128,6 +131,7 @@ function ChangeDiffView({
           />
         ))}
       </div>
+      {afterFiles}
     </div>
   )
 }

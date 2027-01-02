@@ -2,6 +2,7 @@ import * as React from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
 import {
+  Button,
   ChangeDiffView,
   ChangeGuideView,
   ChangeOverview,
@@ -53,6 +54,9 @@ interface HostProps {
   intro?: React.ComponentProps<typeof ChangesView>["intro"];
   guideOffer?: React.ComponentProps<typeof ChangesView>["guideOffer"];
   truncated?: boolean;
+  hideModes?: boolean;
+  scope?: React.ReactNode;
+  afterFiles?: React.ReactNode;
   initialMode?: ChangeReviewMode;
   sidebarShown?: boolean;
   initialReviewed?: readonly string[];
@@ -67,6 +71,9 @@ function ChangesHost({
   guideOffer,
   intro,
   truncated = false,
+  hideModes = false,
+  scope,
+  afterFiles,
   initialMode = "overview",
   sidebarShown = false,
   initialReviewed = ["crates/nessa-workspace/src/layout.rs"],
@@ -105,6 +112,9 @@ function ChangesHost({
       }}
       mode={mode}
       onModeChange={setMode}
+      hideModes={hideModes}
+      scope={scope}
+      afterFiles={afterFiles}
       layout={layout}
       onLayoutChange={setLayout}
     >
@@ -260,6 +270,34 @@ export const Diff: Story = {
     await waitFor(() =>
       expect([...view.querySelectorAll<HTMLElement>("[data-slot=diff-file]")].every((section) => section.dataset.open === "true")).toBe(true),
     );
+  },
+};
+
+export const PartOfAChange: Story = {
+  parameters: storyDocumentation(
+    "A change that only has a diff, such as what one turn of a chat changed. The host names what it covers at the start of the toolbar, leaves out the choice of Overview, Guide and Diff, and adds its own lines after the last file.",
+  ),
+  render: () => (
+    <ChangesHost
+      initialMode="diff"
+      guide={null}
+      hideModes
+      scope={<Button variant="tinted" size="sm">Latest turn</Button>}
+      afterFiles={<p className="px-1 pt-5 nessa-text-2 text-muted-foreground">README.md changed too</p>}
+    />
+  ),
+  play: async () => {
+    const body = within(document.body);
+    const view = await waitFor(() => {
+      const found = scroller("change-diff-view");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    const toolbar = document.querySelector<HTMLElement>("[data-slot=changes-view-toolbar]")!;
+    await expect(toolbar.firstElementChild).toBe(body.getByRole("button", { name: "Latest turn" }));
+    await expect(body.queryByRole("group", { name: "Review mode" })).toBeNull();
+    await waitFor(() => expect(body.getByRole("button", { name: "Collapse all" })).toBeVisible());
+    await expect(view.lastElementChild).toHaveTextContent("README.md changed too");
   },
 };
 

@@ -50,6 +50,12 @@ export interface ChangesViewProps {
   onReviewedChange(path: string, reviewed: boolean): void
   mode: ChangeReviewMode
   onModeChange(mode: ChangeReviewMode): void
+  /** Leaves out the choice of Overview, Guide and Diff, for a change that only has a diff. */
+  hideModes?: boolean
+  /** What the change covers, at the start of the toolbar. */
+  scope?: React.ReactNode
+  /** What the host shows after the last file of Diff. */
+  afterFiles?: React.ReactNode
   layout: "unified" | "split"
   onLayoutChange(layout: "unified" | "split"): void
   children(frame: ChangesViewFrame): React.ReactNode
@@ -86,6 +92,9 @@ function ChangesView({
   onReviewedChange,
   mode,
   onModeChange,
+  hideModes = false,
+  scope,
+  afterFiles,
   layout,
   onLayoutChange,
   children,
@@ -145,16 +154,19 @@ function ChangesView({
 
   const toolbar = (
     <div data-slot="changes-view-toolbar" data-mode={mode} className="@container flex w-full min-w-0 items-center gap-3 ps-2">
-      <SegmentedControl
-        variant="glass"
-        aria-label="Review mode"
-        value={mode}
-        onValueChange={(value) => onModeChange(value as ChangeReviewMode)}
-      >
-        <SegmentedControlOption value="overview" className={optionClass}>Overview</SegmentedControlOption>
-        <SegmentedControlOption value="guide" className={optionClass}>Guide</SegmentedControlOption>
-        <SegmentedControlOption value="diff" className={optionClass}>Diff</SegmentedControlOption>
-      </SegmentedControl>
+      {scope}
+      {hideModes ? null : (
+        <SegmentedControl
+          variant="glass"
+          aria-label="Review mode"
+          value={mode}
+          onValueChange={(value) => onModeChange(value as ChangeReviewMode)}
+        >
+          <SegmentedControlOption value="overview" className={optionClass}>Overview</SegmentedControlOption>
+          <SegmentedControlOption value="guide" className={optionClass}>Guide</SegmentedControlOption>
+          <SegmentedControlOption value="diff" className={optionClass}>Diff</SegmentedControlOption>
+        </SegmentedControl>
+      )}
       <button
         type="button"
         aria-hidden={!canFoldAll || undefined}
@@ -267,6 +279,7 @@ function ChangesView({
           onReviewedChange={onReviewedChange}
           layout={layout}
           truncated={truncated}
+          afterFiles={afterFiles}
           folds={diffFolds}
           requests={requests}
         />
